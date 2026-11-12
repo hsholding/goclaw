@@ -37,6 +37,12 @@ func readTarGzEntries(r io.Reader) (map[string][]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("tar read: %w", err)
 		}
+		// Only regular files carry content. A directory entry (bsdtar and GNU
+		// tar emit one per folder) would otherwise be stored as an empty file
+		// named like the folder and block every file inside it on extraction.
+		if hdr.Typeflag != tar.TypeReg {
+			continue
+		}
 		data, err := io.ReadAll(io.LimitReader(tr, maxImportBodySize))
 		if err != nil {
 			return nil, fmt.Errorf("read entry %s: %w", hdr.Name, err)
