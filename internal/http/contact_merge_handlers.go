@@ -80,7 +80,10 @@ func (h *ChannelInstancesHandler) handleMergeContacts(w http.ResponseWriter, r *
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": i18n.T(locale, i18n.MsgRequired, "user_id")})
 			return
 		}
-		tu, err := h.tenantStore.CreateTenantUserReturning(r.Context(), tid, userID, displayName, store.TenantRoleMember)
+		// A merged identity is a person reached through channels, not a
+		// dashboard account: give it the lowest dashboard role. Company rank
+		// lives in metadata.level, never in this role.
+		tu, err := h.tenantStore.CreateTenantUserReturning(r.Context(), tid, userID, displayName, store.TenantRoleViewer)
 		if err != nil {
 			slog.Error("contacts.merge.create_user", "error", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": i18n.T(locale, i18n.MsgFailedToCreate, "tenant user", err.Error())})
@@ -356,7 +359,9 @@ func (h *ChannelInstancesHandler) handleCreateTenantUser(w http.ResponseWriter, 
 		}
 	}
 
-	tu, err := h.tenantStore.CreateTenantUserReturning(ctx, tid, userID, displayName, store.TenantRoleMember)
+	// People in the directory are not dashboard accounts: lowest dashboard
+	// role. Company rank is the level attribute, not this role.
+	tu, err := h.tenantStore.CreateTenantUserReturning(ctx, tid, userID, displayName, store.TenantRoleViewer)
 	if err != nil {
 		slog.Error("tenant_users.create", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": i18n.T(locale, i18n.MsgFailedToCreate, "tenant user", err.Error())})

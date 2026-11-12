@@ -69,7 +69,7 @@
     "department": "Department",
     "departmentPlaceholder": "e.g. Sales",
     "level": "Level",
-    "levelHint": "Access rules are based on the level, on your organisation's own scale. The job title is only used to address the person.",
+    "levelHint": "Access rules are based on the level, on your organisation's own scale. The job title is only used to address the person. This is a company rank, not a dashboard permission.",
     "save": "Save",
     "success": "Person details saved",
     "error": "Failed to save person details",

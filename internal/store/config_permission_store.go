@@ -111,6 +111,29 @@ type ConfigPermissionStore interface {
 	ListFileWriters(ctx context.Context, agentID uuid.UUID, scope string) ([]ConfigPermission, error)
 }
 
+// ConfigPermissionMultiChecker is an optional ConfigPermissionStore extension
+// that evaluates one caller known by several IDs at once — typically the
+// platform sender ID plus the person code (tenant user) that sender is linked
+// to. A rule keyed by any of the IDs counts as an individual rule, so a grant
+// made to the person covers every account they use, and a deny on either ID
+// still wins over any allow.
+type ConfigPermissionMultiChecker interface {
+	CheckPermissionAny(ctx context.Context, agentID uuid.UUID, scope, configType string, userIDs []string) (bool, error)
+}
+
+// CheckCallerPermission checks configType for the calling sender in scope. When
+// the sender is linked to a person (VerifiedPerson in ctx) and the store
+// supports it, grants and denials keyed by the person code apply too, so
+// access follows the person rather than one platform account.
+func CheckCallerPermission(ctx context.Context, permStore ConfigPermissionStore, agentID uuid.UUID, scope, configType, senderNumericID string) (bool, error) {
+	if p := VerifiedPersonFromContext(ctx); p != nil && p.UserID != "" && p.UserID != senderNumericID {
+		if multi, ok := permStore.(ConfigPermissionMultiChecker); ok {
+			return multi.CheckPermissionAny(ctx, agentID, scope, configType, []string{senderNumericID, p.UserID})
+		}
+	}
+	return permStore.CheckPermission(ctx, agentID, scope, configType, senderNumericID)
+}
+
 // CheckFileWriterPermission returns an error if the caller is in a group context
 // and is not a file writer. Returns nil if write is allowed.
 //
@@ -153,12 +176,12 @@ func CheckFileWriterPermission(ctx context.Context, permStore ConfigPermissionSt
 		return fmt.Errorf("permission denied: system context cannot write files in group chats. If this is a legitimate user action, ensure the acting sender is preserved through the tool chain")
 	}
 	numericID := strings.SplitN(senderID, "|", 2)[0]
-	allowed, err := permStore.CheckPermission(ctx, agentID, userID, ConfigTypeFileWriter, numericID)
+	allowed, err := CheckCallerPermission(ctx, permStore, agentID, userID, ConfigTypeFileWriter, numericID)
 	if err != nil {
 		return fmt.Errorf("permission denied: file writer permission check failed: %w", err)
 	}
 	if !allowed {
-		return fmt.Errorf("permission denied: only file writers can modify files in this group. Use /addwriter to get write access")
+		return fmt.Errorf("permission denied: only file writers can modify files in this group; ask the workspace owner to grant file-writer access for this group")
 	}
 	return nil
 }
@@ -189,7 +212,7 @@ func CheckContextFilePermission(ctx context.Context, permStore ConfigPermissionS
 	}
 	numericID := strings.SplitN(senderID, "|", 2)[0]
 
-	allowed, err := permStore.CheckPermission(ctx, agentID, userID, ConfigTypeContextFiles, numericID)
+	allowed, err := CheckCallerPermission(ctx, permStore, agentID, userID, ConfigTypeContextFiles, numericID)
 	if err != nil {
 		return fmt.Errorf("permission denied: context file permission check failed: %w", err)
 	}
@@ -197,7 +220,7 @@ func CheckContextFilePermission(ctx context.Context, permStore ConfigPermissionS
 		return nil
 	}
 
-	allowed, err = permStore.CheckPermission(ctx, agentID, userID, ConfigTypeFileWriter, numericID)
+	allowed, err = CheckCallerPermission(ctx, permStore, agentID, userID, ConfigTypeFileWriter, numericID)
 	if err != nil {
 		return fmt.Errorf("permission denied: file writer permission check failed: %w", err)
 	}
@@ -260,7 +283,7 @@ func CheckCronPermission(ctx context.Context, permStore ConfigPermissionStore) e
 	numericID := strings.SplitN(senderID, "|", 2)[0]
 
 	// Check cron-specific permission first.
-	allowed, err := permStore.CheckPermission(ctx, agentID, userID, ConfigTypeCron, numericID)
+	allowed, err := CheckCallerPermission(ctx, permStore, agentID, userID, ConfigTypeCron, numericID)
 	if err != nil {
 		return fmt.Errorf("permission denied: cron permission check failed: %w", err)
 	}
@@ -268,7 +291,7 @@ func CheckCronPermission(ctx context.Context, permStore ConfigPermissionStore) e
 		return nil
 	}
 	// Fall back to file_writer (implies full mutation access).
-	allowed, err = permStore.CheckPermission(ctx, agentID, userID, ConfigTypeFileWriter, numericID)
+	allowed, err = CheckCallerPermission(ctx, permStore, agentID, userID, ConfigTypeFileWriter, numericID)
 	if err != nil {
 		return fmt.Errorf("permission denied: file writer permission check failed: %w", err)
 	}

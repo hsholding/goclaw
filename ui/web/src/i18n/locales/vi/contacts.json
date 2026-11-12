@@ -69,7 +69,7 @@
     "department": "Phòng ban",
     "departmentPlaceholder": "VD: Kinh doanh",
     "level": "Cấp",
-    "levelHint": "Quy tắc phân quyền dựa trên cấp, theo thang riêng của tổ chức. Chức danh chỉ dùng để xưng hô.",
+    "levelHint": "Quy tắc phân quyền dựa trên cấp, theo thang riêng của tổ chức. Chức danh chỉ dùng để xưng hô. Đây là cấp bậc trong công ty, không phải quyền đăng nhập trang quản trị.",
     "save": "Lưu",
     "success": "Đã lưu thông tin người",
     "error": "Không lưu được thông tin người",

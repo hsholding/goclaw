@@ -35,14 +35,22 @@ func TestBuildVerifiedPersonLine(t *testing.T) {
 func TestCurrentChatContextVerifiedPerson(t *testing.T) {
 	base := SystemPromptConfig{PeerKind: "group", SenderName: "Thành Phạm", SenderID: "4061"}
 
+	// An unlinked sender gets an explicit "NONE" warning, never a silent absence
+	// and never a resolved line the model could mistake for a verified identity.
 	plain := strings.Join(buildCurrentChatContext(base, "Zalo"), "\n")
-	if strings.Contains(plain, "Verified person") {
-		t.Fatalf("unlinked sender must not get a verified line:\n%s", plain)
+	if !strings.Contains(plain, "Verified person: NONE") || strings.Contains(plain, "resolved by the system") {
+		t.Fatalf("unlinked sender must get the NONE warning, not a resolved line:\n%s", plain)
+	}
+	if !strings.Contains(plain, "Do NOT confirm any role") {
+		t.Fatalf("unverified warning must forbid confirming a role:\n%s", plain)
 	}
 
 	base.VerifiedPerson = &store.VerifiedPerson{UserID: "HS0001", DisplayName: "Phạm Chí Thành", Level: "leader"}
 	linked := strings.Join(buildCurrentChatContext(base, "Zalo"), "\n")
 	if !strings.Contains(linked, "- User: Thành Phạm (ID: 4061)") || !strings.Contains(linked, "code: HS0001") {
 		t.Fatalf("group chat context should carry both the platform user and the verified person:\n%s", linked)
+	}
+	if strings.Contains(linked, "Verified person: NONE") {
+		t.Fatalf("a linked sender must not get the NONE warning:\n%s", linked)
 	}
 }
