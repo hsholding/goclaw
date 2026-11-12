@@ -17,7 +17,7 @@ import (
 )
 
 // extractContentAndMedia returns text content with media tags plus local media paths.
-func extractContentAndMedia(content protocol.Content) (string, []string) {
+func extractContentAndMedia(content protocol.Content, maxBytes int64) (string, []string) {
 	if text := content.Text(); text != "" {
 		return text, nil
 	}
@@ -26,7 +26,7 @@ func extractContentAndMedia(content protocol.Content) (string, []string) {
 		return "", nil
 	}
 
-	filePath, err := downloadFile(context.Background(), att.URL())
+	filePath, err := downloadFile(context.Background(), att.URL(), maxBytes)
 	if err != nil {
 		slog.Warn("zalo_personal: failed to download attachment", "url", att.URL(), "error", err)
 		if text := content.AttachmentText(); text != "" {
@@ -75,10 +75,14 @@ func displayNameOrID(displayName, id string) string {
 	return id
 }
 
-const maxMediaBytes = 20 * 1024 * 1024
+// defaultMediaMaxMB bounds an inbound attachment download. Attachments stay
+// on disk only until the agent has handled them (and, when a long-term link
+// provider is configured, uploaded them), so the limit is about download time
+// and temporary disk use rather than storage.
+const defaultMediaMaxMB = 200
 
 // downloadFile validates URL safety and stores the attachment in a bounded temp file.
-func downloadFile(ctx context.Context, fileURL string) (string, error) {
+func downloadFile(ctx context.Context, fileURL string, maxBytes int64) (string, error) {
 	if err := tools.CheckSSRF(fileURL); err != nil {
 		return "", fmt.Errorf("ssrf check: %w", err)
 	}
@@ -113,14 +117,14 @@ func downloadFile(ctx context.Context, fileURL string) (string, error) {
 	}
 	defer tmpFile.Close()
 
-	written, err := io.Copy(tmpFile, io.LimitReader(resp.Body, maxMediaBytes+1))
+	written, err := io.Copy(tmpFile, io.LimitReader(resp.Body, maxBytes+1))
 	if err != nil {
 		os.Remove(tmpFile.Name())
 		return "", fmt.Errorf("save: %w", err)
 	}
-	if written > maxMediaBytes {
+	if written > maxBytes {
 		os.Remove(tmpFile.Name())
-		return "", fmt.Errorf("file too large: %d bytes (max %d)", written, maxMediaBytes)
+		return "", fmt.Errorf("file too large: %d bytes (max %d)", written, maxBytes)
 	}
 	return fixDownloadedExt(tmpFile.Name()), nil
 }
@@ -171,7 +175,7 @@ func fixDownloadedExt(path string) string {
 // extractQuoteMedia downloads the image attached to a quoted message, so a
 // reply like “make a poster from this photo” actually carries the photo.
 // Non-image quotes (files, stickers) stay text-only placeholders.
-func extractQuoteMedia(quote *protocol.TQuote) []string {
+func extractQuoteMedia(quote *protocol.TQuote, maxBytes int64) []string {
 	if quote == nil {
 		return nil
 	}
@@ -179,7 +183,7 @@ func extractQuoteMedia(quote *protocol.TQuote) []string {
 	if att == nil || !att.IsImage() || att.URL() == "" {
 		return nil
 	}
-	filePath, err := downloadFile(context.Background(), att.URL())
+	filePath, err := downloadFile(context.Background(), att.URL(), maxBytes)
 	if err != nil {
 		slog.Warn("zalo_personal: failed to download quoted attachment", "url", att.URL(), "error", err)
 		return nil

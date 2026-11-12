@@ -205,6 +205,15 @@ func (c *Channel) quoteMode() string {
 	}
 }
 
+// mediaMaxBytes is the largest inbound attachment this channel downloads.
+func (c *Channel) mediaMaxBytes() int64 {
+	mb := c.config.MediaMaxMB
+	if mb <= 0 {
+		mb = defaultMediaMaxMB
+	}
+	return int64(mb) * 1024 * 1024
+}
+
 // textStyleEnabled reports whether Markdown and colour tags are rendered as
 // Zalo text styles (default) instead of being stripped to plain text.
 func (c *Channel) textStyleEnabled() bool {

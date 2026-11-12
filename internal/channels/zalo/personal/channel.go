@@ -127,9 +127,20 @@ func (c *Channel) ListGroups(ctx context.Context) ([]channels.GroupInfo, error) 
 		return nil, err
 	}
 	out := make([]channels.GroupInfo, len(groups))
+	cc := c.ContactCollector()
+	// Persist group names up front so every group is referable by name (in the
+	// delivery-target picker and anywhere a group is shown) without waiting for
+	// the next inbound message. Scope to this channel's tenant — ListGroups
+	// runs from Start with a bare context that carries none.
+	persistCtx := store.WithTenantID(ctx, c.TenantID())
 	for i, g := range groups {
 		out[i] = channels.GroupInfo{GroupID: g.GroupID, Name: g.Name, TotalMember: g.TotalMember}
 		c.MarkGroupApproved(g.GroupID)
+		name := channels.SanitizeDisplayName(g.Name)
+		c.groupTitles.Store(g.GroupID, name)
+		if cc != nil && name != "" {
+			cc.RefreshContact(persistCtx, c.Type(), c.Name(), g.GroupID, "", name, "", "group", "group", "", "")
+		}
 	}
 	return out, nil
 }

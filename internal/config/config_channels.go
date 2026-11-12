@@ -226,6 +226,7 @@ type ZaloPersonalConfig struct {
 	ReactionDoneMode  string              `json:"reaction_done_mode,omitempty"`  // when the reply is sent: "remove" the reaction (default) or "change" it to reaction_done_emoji
 	ReactionDoneEmoji string              `json:"reaction_done_emoji,omitempty"` // reaction left on the message in "change" mode (default "/-ok")
 	TextStyle         *bool               `json:"text_style,omitempty"`          // render markdown + colour tags as Zalo text styles (default true); false = plain text
+	MediaMaxMB        int                 `json:"media_max_mb,omitempty"`        // largest inbound attachment to download, in MB (default 200)
 	IdentitySync      *bool               `json:"identity_sync,omitempty"`       // store each sender's globalId and re-link known people after a bot-account change (default true)
 
 	// Outgoing send pacing: at most RateLimitMax sends per RateLimitWindowSec.

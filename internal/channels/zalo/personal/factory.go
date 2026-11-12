@@ -36,6 +36,7 @@ type zaloInstanceConfig struct {
 	ReactionDoneMode  string                     `json:"reaction_done_mode,omitempty"`
 	ReactionDoneEmoji string                     `json:"reaction_done_emoji,omitempty"`
 	TextStyle         *bool                      `json:"text_style,omitempty"`
+	MediaMaxMB        int                        `json:"media_max_mb,omitempty"`
 	IdentitySync      *bool                      `json:"identity_sync,omitempty"`
 
 	RateLimitEnabled   *bool `json:"rate_limit_enabled,omitempty"`
@@ -85,6 +86,7 @@ func Factory(name string, creds json.RawMessage, cfg json.RawMessage,
 		ReactionDoneMode:   ic.ReactionDoneMode,
 		ReactionDoneEmoji:  ic.ReactionDoneEmoji,
 		TextStyle:          ic.TextStyle,
+		MediaMaxMB:         ic.MediaMaxMB,
 		IdentitySync:       ic.IdentitySync,
 		RateLimitEnabled:   ic.RateLimitEnabled,
 		RateLimitMax:       ic.RateLimitMax,
@@ -148,6 +150,7 @@ func FactoryWithPendingStore(pendingStore store.PendingMessageStore) channels.Ch
 			ReactionDoneMode:   ic.ReactionDoneMode,
 			ReactionDoneEmoji:  ic.ReactionDoneEmoji,
 			TextStyle:          ic.TextStyle,
+			MediaMaxMB:         ic.MediaMaxMB,
 			IdentitySync:       ic.IdentitySync,
 			RateLimitEnabled:   ic.RateLimitEnabled,
 			RateLimitMax:       ic.RateLimitMax,

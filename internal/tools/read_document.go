@@ -50,7 +50,10 @@ func MediaDocRefsFromCtx(ctx context.Context) []providers.MediaRef {
 // --- ReadDocumentTool ---
 
 // documentMaxBytes is the max file size for document analysis (20MB).
-const documentMaxBytes = 20 * 1024 * 1024
+// documentMaxBytes caps the file size whose TEXT is extracted and read. A
+// bigger file can still be sent and linked; only reading its contents is
+// refused, because extraction holds the whole document in memory.
+const documentMaxBytes = 60 * 1024 * 1024
 
 // documentLocalPathParam forwards the resolved local file path so the budget estimator can measure the real file.
 const documentLocalPathParam = "_local_path"
