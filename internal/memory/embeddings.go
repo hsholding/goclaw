@@ -238,10 +238,17 @@ func (p *OpenAIEmbeddingProvider) Embed(ctx context.Context, texts []string) ([]
 	for responseIndex, d := range result.Data {
 		targetIndex := responseIndex
 		if indexed {
-			if d.Index == nil || *d.Index < 0 || *d.Index >= len(result.Data) || seen[*d.Index] {
+			// A missing index is the zero value: proto-backed endpoints (Gemini's
+			// OpenAI-compatible API) omit "index": 0 on the first item of a batch.
+			// The duplicate check below still rejects a response that omits it twice.
+			idx := 0
+			if d.Index != nil {
+				idx = *d.Index
+			}
+			if idx < 0 || idx >= len(result.Data) || seen[idx] {
 				return nil, fmt.Errorf("embedding response has invalid index at position %d", responseIndex)
 			}
-			targetIndex = *d.Index
+			targetIndex = idx
 		}
 		seen[targetIndex] = true
 		if len(d.Embedding) == 0 {
