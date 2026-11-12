@@ -71,6 +71,8 @@ func wireExtraTools(
 	toolsReg.Register(tools.NewListGroupsTool())
 	// Zalo directory access tool (owner grants/revokes who may chat with the bot)
 	toolsReg.Register(tools.NewDirectoryAccessTool())
+	// Google Drive upload tool (long-lived link for a file the bot sends)
+	toolsReg.Register(tools.NewDriveUploadTool(workspace, agentCfg.RestrictToWorkspace))
 	// Telegram manager tool (admin/forum/message management; gated by tool policy)
 	// create_forum_topic is kept as a backward-compatible wrapper for topic.create.
 	toolsReg.Register(tools.NewCreateForumTopicTool(nil))

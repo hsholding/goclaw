@@ -7628,7 +7628,7 @@
           "Tenants"
         ],
         "summary": "Add a person to the tenant directory",
-        "description": "Creates a tenant user that contacts can later be merged into. Idempotent on user_id: an existing person keeps their role and has the supplied fields applied. Requires tenant admin.",
+        "description": "Creates a tenant user that contacts can later be merged into, with the viewer dashboard role (company rank is the level attribute, not the role). Idempotent on user_id: an existing person keeps their role and has the supplied fields applied. Requires tenant admin.",
         "parameters": [
           {
             "name": "X-GoClaw-User-Id",

@@ -147,6 +147,11 @@ func (m *Manager) deliverOutbound(ctx context.Context, msg bus.OutboundMessage) 
 	defer m.releaseTempMedia(claimed)
 	msg.Media = kept
 
+	// Give every attachment a durable link before the platform's own copy
+	// expires. Runs before the "nothing to send" check below so a message
+	// that is only media still gains its link text.
+	msg = m.attachMediaLinks(ctx, msg)
+
 	// If only media was in this message and every file is gone, skip entirely.
 	// Exception: empty content carrying placeholder routing metadata is the
 	// agent loop's NO_REPLY / silent-reply cleanup signal — channels such as

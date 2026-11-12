@@ -81,6 +81,9 @@ type Manager struct {
 	mu               sync.RWMutex
 	contactCollector *store.ContactCollector
 	systemMessages   *systemmessages.Resolver
+	// mediaLinker stores outgoing attachments somewhere durable and returns a
+	// link, because chat platforms delete attachments over time. Nil = off.
+	mediaLinker MediaLinker
 }
 
 type asyncTask struct {

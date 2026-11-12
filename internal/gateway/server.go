@@ -875,6 +875,9 @@ func (s *Server) SetRestoreHandler(h *httpapi.RestoreHandler) { s.handlers = app
 // SetBackupS3Handler sets the S3 backup integration handler.
 func (s *Server) SetBackupS3Handler(h *httpapi.BackupS3Handler) { s.handlers = append(s.handlers, h) }
 
+// SetGDriveHandler sets the Google Drive integration handler.
+func (s *Server) SetGDriveHandler(h *httpapi.GDriveHandler) { s.handlers = append(s.handlers, h) }
+
 // SetTenantBackupHandler sets the tenant-scoped backup/restore handler.
 func (s *Server) SetTenantBackupHandler(h *httpapi.TenantBackupHandler) {
 	s.handlers = append(s.handlers, h)

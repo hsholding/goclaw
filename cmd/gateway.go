@@ -37,6 +37,7 @@ import (
 	"github.com/nextlevelbuilder/goclaw/internal/eventbus"
 	"github.com/nextlevelbuilder/goclaw/internal/gateway"
 	"github.com/nextlevelbuilder/goclaw/internal/gateway/methods"
+	"github.com/nextlevelbuilder/goclaw/internal/gdrive"
 	"github.com/nextlevelbuilder/goclaw/internal/hooks"
 	httpapi "github.com/nextlevelbuilder/goclaw/internal/http"
 	kg "github.com/nextlevelbuilder/goclaw/internal/knowledgegraph"
@@ -746,6 +747,9 @@ func runGateway() {
 
 	// S3 backup integration — admin + owner only.
 	server.SetBackupS3Handler(httpapi.NewBackupS3Handler(cfg, cfg.Database.PostgresDSN, Version, pgStores.ConfigSecrets, permPE.IsOwner))
+	if pgStores != nil && pgStores.ConfigSecrets != nil {
+		server.SetGDriveHandler(httpapi.NewGDriveHandler(pgStores.ConfigSecrets))
+	}
 
 	// Tenant-scoped backup/restore — owner or tenant admin.
 	if pgStores.Tenants != nil {
@@ -875,6 +879,40 @@ func runGateway() {
 	if t, ok := toolsReg.Get("list_group_members"); ok {
 		if gl, ok := t.(tools.GroupMemberListerAware); ok {
 			gl.SetGroupMemberLister(channelMgr.ListGroupMembers)
+		}
+	}
+	// Every outgoing attachment also goes to Google Drive, so the person keeps
+	// a link that works after the chat platform deletes its own copy. Off
+	// automatically while no Google account is connected.
+	if pgStores != nil && pgStores.ConfigSecrets != nil {
+		driveSecrets := pgStores.ConfigSecrets
+		channelMgr.SetMediaLinker(func(ctx context.Context, path, filename string) (string, error) {
+			client, err := gdrive.NewFromStore(ctx, driveSecrets)
+			if err != nil {
+				if err == gdrive.ErrNotConnected {
+					return "", nil // feature simply off
+				}
+				return "", err
+			}
+			file, err := client.UploadFile(ctx, path, gdrive.UploadOptions{
+				Name: filename, Public: true, Reuse: true,
+			})
+			if err != nil {
+				return "", err
+			}
+			return file.ViewLink, nil
+		})
+	}
+
+	// Wire the Drive client factory on drive_upload. The client is built per
+	// call so connecting or disconnecting an account takes effect without a
+	// gateway restart.
+	if t, ok := toolsReg.Get("drive_upload"); ok {
+		if du, ok := t.(tools.DriveUploadAware); ok && pgStores != nil && pgStores.ConfigSecrets != nil {
+			secrets := pgStores.ConfigSecrets
+			du.SetDriveClientFactory(func(ctx context.Context) (*gdrive.Client, error) {
+				return gdrive.NewFromStore(ctx, secrets)
+			})
 		}
 	}
 	// Wire stores on zalo_directory_access tool (owner-only access grants from chat)
@@ -1022,6 +1060,7 @@ func runGateway() {
 		backfillTraceCostsAfterPricingSync(syncCtx, pgStores, snapshotWorker)
 	})
 	server.StartUpdateChecker(ctx)
+	startMediaRetention(ctx, cfg, workspace, pgStores)
 
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
