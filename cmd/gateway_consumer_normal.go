@@ -488,6 +488,10 @@ func processNormalMessage(
 	// upstream dispatch set MetaOriginRole.
 	effectiveRole := msg.Metadata[tools.MetaOriginRole]
 
+	// A model chosen with /swmodel applies to this conversation only, so it is
+	// read back from the session rather than from the agent's configuration.
+	modelOverride, providerOverride := sessionModelRunOverrides(ctx, deps, sessionKey, msg.TenantID)
+
 	// Schedule through main lane (per-session concurrency controlled by maxConcurrent)
 	outCh := deps.Sched.ScheduleWithOpts(schedCtx, "main", agent.RunRequest{
 		SessionKey:   sessionKey,
@@ -518,6 +522,8 @@ func processNormalMessage(
 		ExtraSystemPrompt:          extraPrompt,
 		TeamWorkDirective:          gate.Directive,
 		SkillFilter:                skillFilter,
+		ModelOverride:              modelOverride,
+		ProviderOverride:           providerOverride,
 	}, scheduler.ScheduleOpts{
 		MaxConcurrent: maxConcurrent,
 	})

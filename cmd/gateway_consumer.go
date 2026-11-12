@@ -133,6 +133,12 @@ func consumeInboundMessages(ctx context.Context, msgBus *bus.MessageBus, agents 
 		if handleTeammateMessage(ctx, msg, deps) {
 			continue
 		}
+		// Slash commands are answered from the registry, never by the model,
+		// and must not be merged with a neighbouring message, so they are
+		// taken out before the debouncer.
+		if handleChatCommand(msg, deps) {
+			continue
+		}
 		if handleResetCommand(msg, deps) {
 			continue
 		}

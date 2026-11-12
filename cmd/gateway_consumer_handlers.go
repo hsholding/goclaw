@@ -13,7 +13,6 @@ import (
 
 	"github.com/nextlevelbuilder/goclaw/internal/agent"
 	"github.com/nextlevelbuilder/goclaw/internal/bus"
-	"github.com/nextlevelbuilder/goclaw/internal/providers"
 	"github.com/nextlevelbuilder/goclaw/internal/safego"
 	"github.com/nextlevelbuilder/goclaw/internal/scheduler"
 	"github.com/nextlevelbuilder/goclaw/internal/sessions"
@@ -265,18 +264,18 @@ func handleTeammateMessage(
 	schedCtx := tools.WithTaskActionFlags(ctx, taskActionFlags)
 
 	outCh := deps.Sched.Schedule(schedCtx, scheduler.LaneTeam, agent.RunRequest{
-		SessionKey:      sessionKey,
-		Message:         msg.Content,
-		Channel:         origChannel,
-		ChannelType:     origChannelType,
-		ChatID:          origChatID,
-		ChatTitle:       resolveGroupDisplayTitle(schedCtx, deps.ChannelMgr, origChannel, origChatID, origPeerKind, ""),
-		PeerKind:        origPeerKind,
-		LocalKey:        origLocalKey,
-		UserID:          announceUserID,
-		SenderID:        teammateSenderID, // real user who triggered the teammate dispatch (#915)
-		Role:            teammateRole,     // RBAC role for admin bypass during teammate turn (#915)
-		RunID:           fmt.Sprintf("teammate-%s-%s", msg.Metadata[tools.MetaFromAgent], msg.Metadata[tools.MetaToAgent]),
+		SessionKey:  sessionKey,
+		Message:     msg.Content,
+		Channel:     origChannel,
+		ChannelType: origChannelType,
+		ChatID:      origChatID,
+		ChatTitle:   resolveGroupDisplayTitle(schedCtx, deps.ChannelMgr, origChannel, origChatID, origPeerKind, ""),
+		PeerKind:    origPeerKind,
+		LocalKey:    origLocalKey,
+		UserID:      announceUserID,
+		SenderID:    teammateSenderID, // real user who triggered the teammate dispatch (#915)
+		Role:        teammateRole,     // RBAC role for admin bypass during teammate turn (#915)
+		RunID:       fmt.Sprintf("teammate-%s-%s", msg.Metadata[tools.MetaFromAgent], msg.Metadata[tools.MetaToAgent]),
 		// Streamed for connection liveness, not for delivery. A teammate run is
 		// never registered with the channel manager, so HandleAgentEvent drops its
 		// chunks on the first line and nothing is delivered incrementally; the task
@@ -434,27 +433,9 @@ func handleResetCommand(
 		return false
 	}
 
-	agentID := msg.AgentID
-	if agentID == "" {
-		ctx := inboundMessageTenantContext(context.Background(), msg)
-		agentID = resolveAgentRouteForInbound(ctx, deps.Cfg, deps.AgentStore, msg.Channel, msg.ChatID, msg.PeerKind)
-	}
-	peerKind := msg.PeerKind
-	if peerKind == "" {
-		peerKind = string(sessions.PeerDirect)
-	}
-	sessionKey := sessions.BuildScopedSessionKey(agentID, msg.Channel, sessions.PeerKind(peerKind), msg.ChatID)
-	if msg.Metadata[tools.MetaIsForum] == "true" && peerKind == string(sessions.PeerGroup) {
-		var topicID int
-		fmt.Sscanf(msg.Metadata[tools.MetaMessageThreadID], "%d", &topicID)
-		if topicID > 0 {
-			sessionKey = sessions.BuildGroupTopicSessionKey(agentID, msg.Channel, msg.ChatID, topicID)
-		}
-	}
+	_, sessionKey := inboundCommandTarget(msg, deps)
 	ctx := store.WithTenantID(context.Background(), msg.TenantID)
-	deps.SessStore.Reset(ctx, sessionKey)
-	deps.SessStore.Save(ctx, sessionKey)
-	providers.ResetCLISession("", sessionKey)
+	resetChatSession(ctx, deps, sessionKey)
 	slog.Info("inbound: /reset command", "session", sessionKey)
 
 	return true
@@ -471,34 +452,7 @@ func handleStopCommand(
 		return false
 	}
 
-	agentID := msg.AgentID
-	if agentID == "" {
-		ctx := inboundMessageTenantContext(context.Background(), msg)
-		agentID = resolveAgentRouteForInbound(ctx, deps.Cfg, deps.AgentStore, msg.Channel, msg.ChatID, msg.PeerKind)
-	}
-	peerKind := msg.PeerKind
-	if peerKind == "" {
-		peerKind = string(sessions.PeerDirect)
-	}
-	sessionKey := sessions.BuildScopedSessionKey(agentID, msg.Channel, sessions.PeerKind(peerKind), msg.ChatID)
-	if msg.Metadata[tools.MetaIsForum] == "true" && peerKind == string(sessions.PeerGroup) {
-		var topicID int
-		fmt.Sscanf(msg.Metadata[tools.MetaMessageThreadID], "%d", &topicID)
-		if topicID > 0 {
-			sessionKey = sessions.BuildGroupTopicSessionKey(agentID, msg.Channel, msg.ChatID, topicID)
-		}
-	}
-	if msg.Metadata[tools.MetaDMThreadID] != "" && peerKind == string(sessions.PeerDirect) {
-		var threadID int
-		fmt.Sscanf(msg.Metadata[tools.MetaDMThreadID], "%d", &threadID)
-		if threadID > 0 {
-			sessionKey = sessions.BuildDMThreadSessionKey(agentID, msg.Channel, msg.ChatID, threadID)
-		}
-	}
-
-	// sessStore is referenced in the original code but not used in this branch beyond
-	// session key construction; kept as parameter for API consistency.
-	_ = deps.SessStore
+	_, sessionKey := inboundCommandTarget(msg, deps)
 
 	var cancelled bool
 	if cmd == "stopall" {

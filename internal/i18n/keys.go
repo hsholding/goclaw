@@ -388,4 +388,37 @@ const (
 	MsgGitCredHostScopeInvalid         = "error.git_cred_host_scope_invalid"         // "host_scope %q is not a valid hostname"
 	MsgGitCredBlobMissingField         = "error.git_cred_blob_missing_field"         // "blob missing required field %q"
 	MsgGitCredUnsupportedCredType      = "error.git_cred_unsupported_cred_type"      // "credential_type %q is not supported"
+
+	// --- Chat slash commands (internal/channels/chatcmd) ---
+	// Descriptions shown by /help, one per registered command.
+	MsgCmdDescHelp    = "cmd.desc.help"    // "list the commands"
+	MsgCmdDescModel   = "cmd.desc.model"   // "show the model in use"
+	MsgCmdDescSwModel = "cmd.desc.swmodel" // "switch model"
+	MsgCmdDescNew     = "cmd.desc.new"     // "start a new conversation"
+	MsgCmdDescStop    = "cmd.desc.stop"    // "stop what is running"
+	MsgCmdDescStatus  = "cmd.desc.status"  // "show the bot's status"
+
+	// Replies.
+	MsgCmdHelpTitle      = "cmd.help_title"      // "Commands:"
+	MsgCmdHelpHint       = "cmd.help_hint"       // hint line under the list
+	MsgCmdUnknown        = "cmd.unknown"         // "No command /%s. Type /help."
+	MsgCmdOwnerOnly      = "cmd.owner_only"      // "Only the owner can use /%s."
+	MsgCmdModelCurrent   = "cmd.model_current"   // "Model in use: %s (%s)"
+	MsgCmdModelListTitle = "cmd.model_list"      // "Switch with /swmodel <number>:"
+	MsgCmdModelNoList    = "cmd.model_no_list"   // no alternatives configured
+	MsgCmdModelBadPick   = "cmd.model_bad_pick"  // "No model number %s."
+	MsgCmdModelSwitched  = "cmd.model_switched"  // "Switched to %s (%s)."
+	MsgCmdModelSame      = "cmd.model_same"      // "Already using %s."
+	MsgCmdModelReset     = "cmd.model_reset"     // "Back to the default model %s (%s)."
+	MsgCmdModelPickWhich = "cmd.model_pick"      // "Type /swmodel <number> to choose."
+	MsgCmdNewDone        = "cmd.new_done"        // "New conversation started..."
+	MsgCmdStopDone       = "cmd.stop_done"       // "Stopped."
+	MsgCmdStopNothing    = "cmd.stop_nothing"    // "Nothing was running."
+	MsgCmdStatusTitle    = "cmd.status_title"    // "Bot status"
+	MsgCmdStatusAgent    = "cmd.status_agent"    // "Agent: %s"
+	MsgCmdStatusModel    = "cmd.status_model"    // "Model: %s (%s)"
+	MsgCmdStatusMessages = "cmd.status_messages" // "Messages in this conversation: %d"
+	MsgCmdStatusTokens   = "cmd.status_tokens"   // "Tokens used: %s in / %s out"
+	MsgCmdStatusChannel  = "cmd.status_channel"  // "Channel: %s"
+	MsgCmdUnavailable    = "cmd.unavailable"     // "Command not available right now."
 )

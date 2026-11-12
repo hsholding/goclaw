@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/nextlevelbuilder/goclaw/internal/bootstrap"
+	"github.com/nextlevelbuilder/goclaw/internal/channels/chatcmd"
+	"github.com/nextlevelbuilder/goclaw/internal/i18n"
 	"github.com/nextlevelbuilder/goclaw/internal/store"
 )
 
@@ -577,6 +579,36 @@ func buildChannelFormattingHint(channelType string) []string {
 	default:
 		return nil
 	}
+}
+
+// buildChatCommandHint tells the model which slash commands the channel
+// actually has, on channels that have them.
+//
+// The gateway answers those commands itself, so the model never sees one. It
+// does, however, get asked about them in plain words — "what can I type?" —
+// and used to answer by inventing commands that did not exist. The list below
+// is generated from the one registry the gateway runs, so the two cannot
+// drift apart.
+func buildChatCommandHint(channelType string) []string {
+	if channelType != "zalo_personal" {
+		return nil
+	}
+	lines := []string{
+		"## Chat Commands",
+		"",
+		"This channel has the commands below. The system runs them — you never receive one, so there is nothing for you to execute.",
+	}
+	for _, c := range chatcmd.All() {
+		line := "- " + c.Usage + " — " + i18n.T(i18n.LocaleEN, c.DescKey)
+		if c.OwnerOnly {
+			line += " (owner only)"
+		}
+		lines = append(lines, line)
+	}
+	return append(lines,
+		"If someone asks what they can type, give them exactly this list, or tell them to type /help. Never invent a command that is not listed here.",
+		"",
+	)
 }
 
 // buildGroupChatReplyHint returns guidance for group chats about not responding

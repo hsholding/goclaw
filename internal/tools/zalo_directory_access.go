@@ -135,6 +135,12 @@ func grantLevels() map[string]struct{} {
 	return out
 }
 
+// IsDirectoryGrantLevel reports whether a person's directory level is one that
+// may administer the bot. It is exported so that other privileged entry points
+// — the chat slash commands, for one — gate on the same configured set of
+// levels instead of each inventing its own idea of who the owner is.
+func IsDirectoryGrantLevel(level string) bool { return isGrantLevel(level) }
+
 func isGrantLevel(level string) bool {
 	_, ok := grantLevels()[strings.ToLower(strings.TrimSpace(level))]
 	return ok

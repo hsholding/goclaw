@@ -704,6 +704,111 @@ Zalo Personal uses an unofficial, reverse-engineered protocol. The account used 
 - Special handling for error code 3000: 60-second initial delay
 - Typing controller per thread
 
+### Media Retention
+
+Every attachment a person sends, and every file the bot sends back, is
+persisted to `{workspace}/<agent>/<user>/.uploads/` and nothing used to remove
+it: a public bot handling photos, PDFs and video fills a VPS disk within weeks.
+Long-term storage belongs in Google Drive; the local directory is a cache of
+what is still warm.
+
+`internal/mediaretention` sweeps on a schedule (default every 6 hours), started
+from `cmd/gateway_media_retention.go`.
+
+**What it may touch is a whitelist, not a blacklist.** The sweep is given the
+workspace root but collects files only from directories named `.uploads` (where
+the agent loop persists channel media, `internal/agent/media.go`) or `.media`
+(the older session-scoped store), at any depth. The rest of the workspace —
+`SOUL.md`, memory, skills, anything the agent has written — is never scanned,
+so it can never be a candidate. A new kind of file added to the workspace
+tomorrow is safe by default.
+
+**The rule it will not break:** a file never leaves local disk unless Drive
+already holds the same bytes. A file past its age, or the oldest file when the
+directory is over budget, is uploaded to Drive first — **privately, with no
+shareable link** — and removed only once Drive confirms it. If Drive is not
+connected, or the upload fails, the file stays exactly where it is. Running out
+of disk is a problem; losing somebody's document is a worse one.
+
+"Already on Drive" is answered by Drive itself, via the `goclawSHA256`
+`appProperties` hash each upload records (`Client.FindByHash`), not by a local
+ledger that could drift out of step. That is also why a file the bot already
+sent with a public Drive link is removed without being uploaded twice.
+
+| Setting | Config (`media`) | Env | Default |
+|---------|------------------|-----|---------|
+| Age limit | `retention_days` | `GOCLAW_MEDIA_RETENTION_DAYS` | 30 days |
+| Size cap | `max_gb` | `GOCLAW_MEDIA_MAX_GB` | 20 GB |
+| Sweep interval | `sweep_hours` | `GOCLAW_MEDIA_SWEEP_HOURS` | 6 hours |
+| Off switch | `disabled` | `GOCLAW_MEDIA_RETENTION_DISABLED` | off |
+
+A negative `retention_days` or `max_gb` turns that one rule off while leaving
+the other in force. Further guards:
+
+- Files are archived oldest first, and only until the directory fits — the
+  size cap does not empty the cache, it trims it.
+- A file modified within the last hour is never removed, even far over budget:
+  it may still be being written or sent.
+- At most 500 files are archived per sweep, so a first run over a large backlog
+  does not spend hours in Drive's API. The rest wait for the next sweep.
+- Emptied per-session subdirectories are pruned; the `.uploads` directories
+  themselves are kept, because the agent loop expects to find them.
+
+### Slash Commands
+
+A message that starts with a registered command word is answered by the gateway
+itself, never by the model. Before this, "/help" was handed to the LLM like any
+other message and answered from its own imagination, listing commands that did
+not exist.
+
+| Command | Aliases | Who | What it does |
+|---------|---------|-----|--------------|
+| `/help` | `/?`, `/lenh`, `/trogiup` | everyone | lists the commands the caller may run |
+| `/moi` | `/new`, `/reset` | everyone | starts a new conversation in this chat |
+| `/dung` | `/stop`, `/huy` | everyone | cancels what is running for this chat |
+| `/model [n]` | `/m` | owner | shows the model in use and the numbered alternatives; with a number, switches |
+| `/swmodel [n]` | `/sw`, `/doimodel` | owner | switches to the numbered model |
+| `/tinhtrang` | `/status` | owner | agent, model, channel, message and token counts for this conversation |
+
+Pieces:
+
+- `internal/channels/chatcmd` — the registry and the parser. Both the channel
+  (to recognise a command) and the gateway (to run it) read the same list, so
+  what `/help` advertises and what the gateway answers cannot drift apart.
+- `internal/channels/zalo/personal/commands.go` — recognises the command and
+  marks the inbound message with `chat_command` / `chat_command_args`.
+- `cmd/gateway_chat_commands.go` — runs it. Commands are taken out of the
+  inbound stream *before* the debouncer, so a command is never merged with the
+  message typed just before it.
+
+Parsing is deliberately narrow: the command word must be ASCII letters, digits,
+`_`, `-` or `?`, at most 20 characters, and end at a space. A file path
+(`/Users/me/report.pdf`), a date (`/10/11`) or a Vietnamese word with diacritics
+is left alone and reaches the agent as an ordinary message. A well-formed word
+that is *not* in the registry gets a "no such command" reply rather than being
+passed to the model.
+
+Authorisation: the owner-only commands gate on the same person levels that
+guard granting directory access (`GOCLAW_DIRECTORY_GRANT_LEVELS`, default
+`chu,owner`), resolved from the platform sender ID through the contact merge —
+never from a display name or from the message text.
+
+**Model switching** stores the choice on the *session*, in session metadata
+(`model_override` / `provider_override`), so one person switching model in their
+own chat does not change the model for everyone else talking to the same bot.
+The choice is read back in `processNormalMessage` and applied as
+`RunRequest.ModelOverride` / `ProviderOverride`. The menu is not free text: the
+only models offered are the agent's configured model (always number 1) and its
+configured fallback candidates, so a chat message cannot name an arbitrary
+model. Picking number 1 clears the override rather than pinning it, returning
+the conversation to the agent's own configuration.
+
+**Language.** Command replies are written by the gateway, so they use the
+operator's configured language rather than the sender's: `default_locale` under
+`system_messages` in the config file, or the `GOCLAW_DEFAULT_LOCALE` environment
+variable (`en`, `vi`, `zh`, `ko`, `ru`). Unset means English. The strings live
+in the `cmd.*` keys of `internal/i18n`.
+
 ---
 
 ## 12. Channel-Isolated Workspaces

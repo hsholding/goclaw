@@ -43,10 +43,19 @@ func (c *Channel) handleDM(msg protocol.UserMessage) {
 		return
 	}
 
-	body, media := extractContentAndMedia(msg.Data.Content)
+	// A slash command is answered by the gateway, not by the model: it skips
+	// the quote context, the media download and the typing indicator, and must
+	// not be merged with neighbouring messages by the inbound debouncer.
+	if c.dispatchCommand(msg.Data.Content.Text(), senderID, threadID, msg.Data.MsgID, msg.Data.DName, protocol.ThreadTypeUser) {
+		c.knownUsers.Store(threadID, struct{}{})
+		c.noteHandledMessage(threadID, protocol.ThreadTypeUser, msg.Data)
+		return
+	}
+
+	body, media := extractContentAndMedia(msg.Data.Content, c.mediaMaxBytes())
 	// A reply to an image should carry the image itself, not just the
 	// "[Quoted image]" placeholder — download it and attach as media.
-	quoteMedia := extractQuoteMedia(msg.Data.Quote)
+	quoteMedia := extractQuoteMedia(msg.Data.Quote, c.mediaMaxBytes())
 	media = append(media, quoteMedia...)
 	content := replycontext.Compose(c.buildReplyContext(threadID, msg.Data.Quote), body)
 	if content == "" {
@@ -114,10 +123,10 @@ func (c *Channel) handleGroupMessage(msg protocol.GroupMessage) {
 		senderName = senderID
 	}
 
-	body, media := extractContentAndMedia(msg.Data.Content)
+	body, media := extractContentAndMedia(msg.Data.Content, c.mediaMaxBytes())
 	// A reply to an image should carry the image itself, not just the
 	// "[Quoted image]" placeholder — download it and attach as media.
-	quoteMedia := extractQuoteMedia(msg.Data.Quote)
+	quoteMedia := extractQuoteMedia(msg.Data.Quote, c.mediaMaxBytes())
 	media = append(media, quoteMedia...)
 	content := replycontext.Compose(c.buildReplyContext(threadID, msg.Data.Quote), body)
 	if content == "" {
@@ -155,6 +164,14 @@ func (c *Channel) handleGroupMessage(msg protocol.GroupMessage) {
 			)
 			return
 		}
+	}
+
+	// A slash command addressed to the bot in a group is answered by the
+	// gateway. The pending history is left in place: a command is not part of
+	// the conversation the model will be shown.
+	if c.dispatchCommand(body, senderID, threadID, msg.Data.MsgID, senderName, protocol.ThreadTypeGroup) {
+		c.noteHandledMessage(threadID, protocol.ThreadTypeGroup, msg.Data.TMessage)
+		return
 	}
 
 	slog.Debug("zalo_personal group message received",
@@ -220,9 +237,9 @@ func (c *Channel) startTyping(threadID string, threadType protocol.ThreadType) {
 	ctrl.Start()
 }
 
-func extractContentAndMediaWithQuote(content protocol.Content, quote *protocol.TQuote) (string, []string) {
-	text, media := extractContentAndMedia(content)
-	quoteMedia := extractQuoteMedia(quote)
+func extractContentAndMediaWithQuote(content protocol.Content, quote *protocol.TQuote, maxBytes int64) (string, []string) {
+	text, media := extractContentAndMedia(content, maxBytes)
+	quoteMedia := extractQuoteMedia(quote, maxBytes)
 	media = append(media, quoteMedia...)
 	composed := replycontext.Compose(formatQuoteContext(quote), text)
 	if tag := buildQuoteMediaTag(quoteMedia); tag != "" {
