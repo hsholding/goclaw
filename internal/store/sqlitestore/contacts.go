@@ -323,3 +323,33 @@ func (s *SQLiteContactStore) ResolveTenantUserID(ctx context.Context, channelTyp
 	}
 	return tenantUserID, err
 }
+
+// ResolveTenantPerson returns the full person record a contact is merged
+// into, or (nil, nil) when the contact is not found or not merged.
+func (s *SQLiteContactStore) ResolveTenantPerson(ctx context.Context, channelType, senderID string) (*store.VerifiedPerson, error) {
+	tid := store.TenantIDFromContext(ctx)
+	var (
+		userID      string
+		displayName sql.NullString
+		metadata    sql.NullString
+	)
+	err := s.db.QueryRowContext(ctx,
+		`SELECT tu.user_id, tu.display_name, tu.metadata FROM channel_contacts cc
+		 JOIN tenant_users tu ON cc.merged_id = tu.id
+		 WHERE cc.tenant_id = ? AND cc.channel_type = ? AND cc.sender_id = ?
+		 AND cc.merged_id IS NOT NULL
+		 LIMIT 1`,
+		tid, channelType, senderID,
+	).Scan(&userID, &displayName, &metadata)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var dn *string
+	if displayName.Valid {
+		dn = &displayName.String
+	}
+	return store.NewVerifiedPerson(userID, dn, []byte(metadata.String)), nil
+}

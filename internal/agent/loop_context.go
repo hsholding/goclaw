@@ -96,6 +96,8 @@ func (l *Loop) injectContext(ctx context.Context, req *RunRequest) (contextSetup
 	if req.SenderName != "" {
 		ctx = store.WithSenderName(ctx, req.SenderName)
 	}
+	// Inject the person the sender is linked to (contact merge) for the prompt's chat context.
+	ctx = store.WithVerifiedPerson(ctx, req.VerifiedPerson)
 	// Inject caller role so RBAC-aware permission checks (CheckFileWriterPermission,
 	// CheckCronPermission) can bypass per-user grants for authenticated admins
 	// dispatched from dashboard or other trusted sources (#915).

@@ -1009,7 +1009,14 @@
     "logsTitle": "Логи Heartbeat",
     "refresh": "Обновить",
     "noLogs": "Логов heartbeat пока нет.",
-    "logsPagination": "{{from}}–{{to}} из {{total}}"
+    "logsPagination": "{{from}}–{{to}} из {{total}}",
+    "targetGroup": "Группа",
+    "targetNick": {
+      "primary": "основной аккаунт",
+      "secondary": "другой аккаунт"
+    },
+    "targetBot": "Бот",
+    "targetBotOld": "Старый бот"
   },
   "hooks": {
     "card": {

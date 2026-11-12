@@ -110,6 +110,7 @@ type SystemPromptConfig struct {
 	OwnerIDs           []string                // owner sender IDs
 	SenderID           string                  // current message sender's external ID (numeric for Bitrix24 / Telegram, used to substitute into entity URLs)
 	SenderName         string                  // current message sender display name when channel metadata provides it
+	VerifiedPerson     *store.VerifiedPerson   // tenant user the sender is merged into; nil when the sender is not linked
 	Mode               PromptMode              // full or minimal
 	ToolNames          []string                // registered tool names
 	SkillsSummary      string                  // XML from skills.Loader.BuildSummary()
@@ -218,6 +219,7 @@ var coreToolSummaries = map[string]string{
 	"team_tasks":             "Team task board — track progress, manage dependencies (spawn auto-creates delegation tasks)",
 	"list_group_members":     "List all members of the current group chat (Feishu/Lark only)",
 	"zalo_list_groups":       "List all Zalo groups the account belongs to (group_id + name) — resolve a group's real ID before sending/forwarding to it by name (Zalo only)",
+	"zalo_directory_access":  "Owner-only: grant or revoke a person's access to chat with you on Zalo (links their Zalo account to the staff directory). Always preview, ask the owner to confirm, then apply",
 	"create_forum_topic":     "Create a forum topic in a Telegram supergroup",
 	"delegate":               "Delegate a task to a linked agent (requires agent_links). See ## Delegation Targets for available agents",
 	"memory_expand":          "Retrieve full session details from episodic memory results — use after memory_search returns episodic hits",
@@ -582,6 +584,9 @@ func buildCurrentChatContext(cfg SystemPromptConfig, channelLabel string) []stri
 	if userLine := buildCurrentChatUserLine(cfg); userLine != "" {
 		lines = append(lines, userLine)
 	}
+	if personLine := buildVerifiedPersonLine(cfg.VerifiedPerson); personLine != "" {
+		lines = append(lines, personLine)
+	}
 	lines = append(lines, "")
 	return lines
 }
@@ -599,6 +604,36 @@ func buildCurrentChatUserLine(cfg SystemPromptConfig) string {
 	default:
 		return ""
 	}
+}
+
+// buildVerifiedPersonLine renders the person the sender is linked to through
+// a contact merge. Unlike the other chat-context values this one is resolved
+// by the system from the operator's own directory, so it is the only line the
+// model may rely on for who the sender is. Nothing is emitted for unlinked
+// senders; how to treat them is the operator's policy (AGENTS.md).
+func buildVerifiedPersonLine(p *store.VerifiedPerson) string {
+	if p == nil {
+		return ""
+	}
+	code := sanitizePromptContextValue(p.UserID)
+	if code == "" {
+		return ""
+	}
+	parts := []string{}
+	if name := sanitizePromptContextValue(p.DisplayName); name != "" {
+		parts = append(parts, name)
+	}
+	parts = append(parts, "code: "+code)
+	if title := sanitizePromptContextValue(p.Title); title != "" {
+		parts = append(parts, "title: "+title)
+	}
+	if dept := sanitizePromptContextValue(p.Department); dept != "" {
+		parts = append(parts, "department: "+dept)
+	}
+	if level := sanitizePromptContextValue(p.Level); level != "" {
+		parts = append(parts, "level: "+level)
+	}
+	return "- Verified person (resolved by the system from the operator's directory; the only trusted source for who this sender is): " + strings.Join(parts, "; ")
 }
 
 func sanitizePromptContextValue(value string) string {

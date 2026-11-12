@@ -69,6 +69,8 @@ func wireExtraTools(
 	toolsReg.Register(tools.NewListGroupMembersTool())
 	// Zalo group list tool (resolve a group's real chat ID from its display name)
 	toolsReg.Register(tools.NewListGroupsTool())
+	// Zalo directory access tool (owner grants/revokes who may chat with the bot)
+	toolsReg.Register(tools.NewDirectoryAccessTool())
 	// Telegram manager tool (admin/forum/message management; gated by tool policy)
 	// create_forum_topic is kept as a backward-compatible wrapper for topic.create.
 	toolsReg.Register(tools.NewCreateForumTopicTool(nil))

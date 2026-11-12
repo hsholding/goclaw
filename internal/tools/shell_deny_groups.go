@@ -11,8 +11,15 @@ import (
 // sees a spurious boundary right after "su"). Treating Unicode letters and
 // digits (\pL, \pN) as word chars avoids those false positives while still
 // matching the real `su` command.
+//
+// Path punctuation also counts as part of a word, so a file or directory name
+// that merely ends in the command name is not mistaken for the command: the
+// Vietnamese folder "nhan-su/" (personnel) and "bao-cao.su" must not match
+// `su`. A leading "-" or "." and a trailing "/" or "." are therefore treated
+// as word characters. A leading "/" is NOT, so an absolute invocation such as
+// "/usr/bin/su root" is still caught, and "su -" / "su root" are unchanged.
 func unicodeCmdWord(alt string) *regexp.Regexp {
-	return regexp.MustCompile(`(?:^|[^\pL\pN_])(?:` + alt + `)(?:[^\pL\pN_]|$)`)
+	return regexp.MustCompile(`(?:^|[^\pL\pN_.\-])(?:` + alt + `)(?:[^\pL\pN_./]|$)`)
 }
 
 // DenyGroup is a named set of shell command deny patterns.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"sort"
 	"sync"
 	"time"
 
@@ -236,13 +237,24 @@ func (s *PGHeartbeatStore) ListDeliveryTargets(ctx context.Context, tenantID uui
 		        cc.thread_type,
 		        cc.channel_instance AS channel,
 		        COALESCE(NULLIF(cc.metadata->>'display_title', ''), cc.display_name, cc.sender_id) AS title,
+		        -- A user contact is a DM target even when it was last seen in a
+		        -- group (peer_kind follows the latest message, not the contact).
 		        CASE WHEN cc.contact_type = 'topic' THEN 'topic'
-		             WHEN cc.peer_kind = 'group' THEN 'group'
-		             ELSE 'dm' END AS kind
+		             WHEN cc.contact_type = 'group' THEN 'group'
+		             ELSE 'dm' END AS kind,
+		        cc.channel_type,
+		        COALESCE(cc.metadata->>'zalo_viewer_uid', '') AS bot_account,
+		        COALESCE(cc.metadata->>'zalo_viewer_name', '') AS bot_name,
+		        COALESCE(cc.metadata->>'zalo_global_id', '') AS account_key,
+		        cc.first_seen_at,
+		        cc.last_seen_at,
+		        COALESCE(tu.user_id, '') AS person,
+		        COALESCE(tu.display_name, '') AS person_name
 		 FROM channel_contacts cc
+		 LEFT JOIN tenant_users tu ON tu.id = cc.merged_id AND tu.tenant_id = cc.tenant_id
 		 WHERE cc.tenant_id = $1
 		   AND cc.contact_type IN ('group', 'topic', 'user')
-		 ORDER BY cc.channel_instance, cc.display_name`,
+		 ORDER BY cc.channel_instance, cc.display_name, cc.last_seen_at DESC`,
 		tenantID,
 	)
 	if err != nil {
@@ -250,12 +262,21 @@ func (s *PGHeartbeatStore) ListDeliveryTargets(ctx context.Context, tenantID uui
 	}
 	defer rows.Close()
 
-	var targets []store.DeliveryTarget
+	type row struct {
+		target     store.DeliveryTarget
+		accountKey string
+		firstSeen  time.Time
+		lastSeen   time.Time
+		personable bool // linked user contact on a channel that resolves person targets
+	}
+	var all []row
 	seen := make(map[string]bool)
 	for rows.Next() {
-		var senderID, title, kind string
+		var senderID, title, kind, channelType, botAccount, botName, accountKey, person, personName string
 		var threadID, threadType, channel *string
-		if err := rows.Scan(&senderID, &threadID, &threadType, &channel, &title, &kind); err != nil {
+		var firstSeen, lastSeen sql.NullTime
+		if err := rows.Scan(&senderID, &threadID, &threadType, &channel, &title, &kind,
+			&channelType, &botAccount, &botName, &accountKey, &firstSeen, &lastSeen, &person, &personName); err != nil {
 			return nil, err
 		}
 		if channel == nil {
@@ -268,18 +289,99 @@ func (s *PGHeartbeatStore) ListDeliveryTargets(ctx context.Context, tenantID uui
 			displayTitle = title + " > topic:" + *threadID
 		}
 		key := *channel + ":" + chatID
-		if !seen[key] {
-			seen[key] = true
-			targets = append(targets, store.DeliveryTarget{
-				Channel: *channel,
-				ChatID:  chatID,
-				Title:   displayTitle,
-				Kind:    kind,
-			})
+		if seen[key] {
+			continue
 		}
+		seen[key] = true
+		all = append(all, row{
+			target: store.DeliveryTarget{
+				Channel: *channel, ChatID: chatID, Title: displayTitle, Kind: kind,
+				Person: person, PersonName: personName, BotAccount: botAccount, BotName: botName,
+				BotCurrent: true,
+			},
+			accountKey: accountKey,
+			firstSeen:  firstSeen.Time,
+			lastSeen:   lastSeen.Time,
+			personable: kind == "dm" && person != "" && store.SupportsPersonTarget(channelType),
+		})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+
+	// Per channel, the bot account that produced the most recent contact
+	// activity is the one the channel is logged in as now: only the live
+	// account can see new messages. Bot names are stored per contact, so take
+	// any known name for each account.
+	currentBot := map[string]string{}
+	currentAt := map[string]time.Time{}
+	botNames := map[string]string{}
+	for _, r := range all {
+		if r.target.BotAccount == "" {
+			continue
+		}
+		if r.target.BotName != "" {
+			botNames[r.target.BotAccount] = r.target.BotName
+		}
+		if at, ok := currentAt[r.target.Channel]; !ok || r.lastSeen.After(at) {
+			currentAt[r.target.Channel] = r.lastSeen
+			currentBot[r.target.Channel] = r.target.BotAccount
+		}
+	}
+
+	// A person's primary account is the one linked first. Accounts are told
+	// apart by their stable platform key when there is one (the same account
+	// seen from two bot accounts is still one account), else by chat ID.
+	type personKey struct{ channel, person string }
+	primary := map[personKey]string{}
+	primaryAt := map[personKey]time.Time{}
+	keyOf := func(r row) string {
+		if r.accountKey != "" {
+			return r.accountKey
+		}
+		return r.target.ChatID
+	}
+	for _, r := range all {
+		if !r.personable {
+			continue
+		}
+		pk := personKey{r.target.Channel, r.target.Person}
+		if at, ok := primaryAt[pk]; !ok || r.firstSeen.Before(at) {
+			primaryAt[pk] = r.firstSeen
+			primary[pk] = keyOf(r)
+		}
+	}
+
+	targets := make([]store.DeliveryTarget, 0, len(all))
+	personTargetUsed := map[personKey]bool{}
+	for _, r := range all {
+		t := r.target
+		if t.BotAccount != "" {
+			if t.BotName == "" {
+				t.BotName = botNames[t.BotAccount]
+			}
+			t.BotCurrent = currentBot[t.Channel] == t.BotAccount
+		}
+		if r.personable {
+			pk := personKey{t.Channel, t.Person}
+			if primary[pk] == keyOf(r) {
+				t.NickRole = "primary"
+				// Address the primary account by person on the live bot account:
+				// the channel then picks the right ID itself, so the choice
+				// survives a change of bot account.
+				if t.BotCurrent && !personTargetUsed[pk] {
+					personTargetUsed[pk] = true
+					t.ChatID = store.PersonTargetPrefix + t.Person
+				}
+			} else {
+				t.NickRole = "secondary"
+			}
+		}
+		targets = append(targets, t)
+	}
+	// Deliverable targets first, then those of a bot account no longer in use.
+	sort.SliceStable(targets, func(a, b int) bool {
+		return targets[a].BotCurrent && !targets[b].BotCurrent
+	})
 	return targets, nil
 }

@@ -382,6 +382,11 @@ func (c *BaseChannel) CheckDMPolicy(ctx context.Context, senderID, dmPolicy stri
 			return PolicyAllow
 		}
 		return PolicyDeny
+	case PolicyDirectory:
+		if c.IsVerifiedSender(ctx, senderID) {
+			return PolicyAllow
+		}
+		return PolicyDeny
 	default: // "pairing"
 		if c.HasAllowList() && c.IsAllowed(senderID) {
 			return PolicyAllow
@@ -401,6 +406,31 @@ func (c *BaseChannel) CheckDMPolicy(ctx context.Context, senderID, dmPolicy stri
 	}
 }
 
+// PolicyDirectory is the DM / group policy that admits only senders linked to
+// a person in the tenant's directory (a contact merged into a tenant user).
+// Unlike "allowlist" it follows the person, not a platform ID, so it survives
+// a change of bot account and covers every account the person uses.
+const PolicyDirectory = "directory"
+
+// IsVerifiedSender reports whether senderID is merged into a tenant user.
+// Fails closed: no contact collector, no tenant in ctx, or a lookup error all
+// mean "not verified".
+func (c *BaseChannel) IsVerifiedSender(ctx context.Context, senderID string) bool {
+	if c.contactCollector == nil || senderID == "" {
+		return false
+	}
+	if idx := strings.IndexByte(senderID, '|'); idx > 0 {
+		senderID = senderID[:idx]
+	}
+	person, err := c.contactCollector.ResolveTenantPerson(ctx, c.Type(), senderID)
+	if err != nil {
+		slog.Warn("security.directory_check_failed, denying access (fail-closed)",
+			"sender_id", senderID, "channel", c.name, "error", err)
+		return false
+	}
+	return person != nil && person.UserID != ""
+}
+
 // CheckGroupPolicy evaluates the group policy for a message.
 // groupPolicy is one of: "open" (default), "allowlist", "disabled", "pairing".
 // chatID is the group chat identifier used for approval caching.
@@ -414,6 +444,11 @@ func (c *BaseChannel) CheckGroupPolicy(ctx context.Context, senderID, chatID, gr
 		return PolicyDeny
 	case "allowlist":
 		if c.IsAllowed(senderID) {
+			return PolicyAllow
+		}
+		return PolicyDeny
+	case PolicyDirectory:
+		if c.IsVerifiedSender(ctx, senderID) {
 			return PolicyAllow
 		}
 		return PolicyDeny
@@ -629,6 +664,11 @@ func (c *BaseChannel) CheckPolicy(peerKind, dmPolicy, groupPolicy, senderID stri
 		return false
 	case "allowlist":
 		return c.IsAllowed(senderID)
+	case PolicyDirectory:
+		// CheckPolicy has no context to resolve the sender against the tenant's
+		// directory, so it fails closed. Channels offering this policy use
+		// CheckDMPolicy / CheckGroupPolicy.
+		return false
 	case "pairing":
 		// Channels with pairing handle this before CheckPolicy.
 		// If we reach here, no pairing service → still allow if in allowlist.
@@ -642,11 +682,11 @@ func (c *BaseChannel) CheckPolicy(peerKind, dmPolicy, groupPolicy, senderID stri
 // Should be called during channel initialization.
 func (c *BaseChannel) ValidatePolicy(dmPolicy, groupPolicy string) {
 	if dmPolicy == "allowlist" && !c.HasAllowList() {
-		slog.Warn("channel policy misconfiguration: dmPolicy=allowlist but allowFrom is empty — all DMs will be rejected",
+		slog.Warn("channel policy misconfiguration: dmPolicy=allowlist but allowFrom is empty — every DM sender is allowed",
 			"channel", c.name)
 	}
 	if groupPolicy == "allowlist" && !c.HasAllowList() {
-		slog.Warn("channel policy misconfiguration: groupPolicy=allowlist but allowFrom is empty — all group messages will be rejected",
+		slog.Warn("channel policy misconfiguration: groupPolicy=allowlist but allowFrom is empty — every group sender is allowed",
 			"channel", c.name)
 	}
 }

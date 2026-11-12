@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -23,8 +24,11 @@ type ChannelContact struct {
 	ThreadID        *string    `json:"thread_id,omitempty" db:"thread_id"`
 	ThreadType      *string    `json:"thread_type,omitempty" db:"thread_type"`
 	MergedID        *uuid.UUID `json:"merged_id,omitempty" db:"merged_id"`
-	FirstSeenAt     time.Time  `json:"first_seen_at" db:"first_seen_at"`
-	LastSeenAt      time.Time  `json:"last_seen_at" db:"last_seen_at"`
+	// Metadata is channel-specific presentation / identity data (for example a
+	// Zalo globalId). Populated by ListContacts only.
+	Metadata    json.RawMessage `json:"metadata,omitempty" db:"metadata"`
+	FirstSeenAt time.Time       `json:"first_seen_at" db:"first_seen_at"`
+	LastSeenAt  time.Time       `json:"last_seen_at" db:"last_seen_at"`
 }
 
 // ContactListOpts holds pagination and filter options for listing contacts.

@@ -1,0 +1,1 @@
+Golden vectors produced by the original JavaScript (@softtynet/zca-js 2.3.12): run `ZCA_JS_DIST=/path/to/node_modules/@softtynet/zca-js/dist node gen_all.mjs` from this directory to rewrite `../*_golden.json`.

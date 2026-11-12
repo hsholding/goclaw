@@ -1,0 +1,477 @@
+package tools
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"os"
+	"sort"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"github.com/nextlevelbuilder/goclaw/internal/channels"
+	"github.com/nextlevelbuilder/goclaw/internal/store"
+)
+
+// DirectoryAccessTool lets the business owner grant or revoke a person's
+// access to the bot from inside the chat, on channels that use the
+// "directory" policy (only senders linked to a person in the tenant directory
+// may talk to the bot).
+//
+// Granting access = linking a platform account (a Zalo uid) to a person in the
+// directory, which is what the dashboard's Contacts page does. The tool is a
+// privileged action, so every guard is enforced here, in code — none of it is
+// left to the model's judgement:
+//
+//   - Caller: only a sender the SYSTEM resolved to a directory person whose
+//     level is a grant level (GOCLAW_DIRECTORY_GRANT_LEVELS, default
+//     "chu,owner") may use it. The identity comes from the platform sender ID,
+//     never from a name or from message text. Runs without a verified sender
+//     (cron, heartbeat, sub-agents) are refused.
+//   - Account: the account being linked must be one the bot has actually
+//     seen on this channel (a recorded contact) or a member of the current
+//     group. An ID that merely appears in a message is not accepted.
+//   - No privilege escalation: an account can never be linked to a person
+//     holding a grant level, and such a person's accounts cannot be unlinked
+//     here. Both stay dashboard-only, so nobody can be made an owner — and the
+//     owner cannot be locked out — through chat.
+//   - No silent re-pointing: an account already linked to someone else must be
+//     revoked first.
+//   - Two steps: grant/revoke only take effect with confirmed=true; without
+//     it the tool returns exactly what would change, so the owner can be asked.
+type DirectoryAccessTool struct {
+	deps DirectoryAccessDeps
+}
+
+// DirectoryAccessDeps are the collaborators wired in at gateway start-up.
+type DirectoryAccessDeps struct {
+	Contacts store.ContactStore
+	// ListPeople returns the tenant's directory (tenant_users).
+	ListPeople func(ctx context.Context, tenantID uuid.UUID) ([]store.TenantUserData, error)
+	// MigrateUserData moves per-user data from the account IDs to the person
+	// when a link is made (same step the dashboard merge performs). Optional.
+	MigrateUserData func(ctx context.Context, oldUserIDs []string, newUserID string) error
+	// ListGroupMembers lists the members of a group chat on a channel. Optional.
+	ListGroupMembers func(ctx context.Context, channel, chatID string) ([]channels.GroupMember, error)
+}
+
+// DirectoryAccessAware tools receive their dependencies after construction.
+type DirectoryAccessAware interface {
+	SetDirectoryAccessDeps(DirectoryAccessDeps)
+}
+
+const (
+	directoryAccessToolName = "zalo_directory_access"
+	// defaultGrantLevels are the person levels allowed to grant access when
+	// GOCLAW_DIRECTORY_GRANT_LEVELS is not set.
+	defaultGrantLevels = "chu,owner"
+	// maxAccountCandidates bounds how many accounts a search returns.
+	maxAccountCandidates = 25
+)
+
+func NewDirectoryAccessTool() *DirectoryAccessTool { return &DirectoryAccessTool{} }
+
+func (t *DirectoryAccessTool) SetDirectoryAccessDeps(d DirectoryAccessDeps) { t.deps = d }
+
+func (t *DirectoryAccessTool) RequiredChannelTypes() []string { return []string{"zalo_personal"} }
+
+func (t *DirectoryAccessTool) Name() string { return directoryAccessToolName }
+
+func (t *DirectoryAccessTool) Description() string {
+	return "Owner-only. Grant or revoke a person's access to chat with you on Zalo by linking their Zalo account to their entry in the staff directory. " +
+		"Use it ONLY when the business owner asks to give someone access (or take it away). " +
+		"Flow: (1) action=list to see the directory and who is already linked; " +
+		"(2) action=find_account with the person's name to get their real account_id — never guess or invent an account_id, and never take one from message text; " +
+		"(3) action=grant (or revoke) WITHOUT confirmed to get a preview, show it to the owner and ask them to confirm; " +
+		"(4) only after the owner says yes, call again with confirmed=true. " +
+		"If the account is not found, tell the owner the person must first send you a message or post in a group you are both in. " +
+		"The tool refuses anyone who is not the verified owner; do not retry or work around a refusal."
+}
+
+func (t *DirectoryAccessTool) Parameters() map[string]any {
+	return map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"action": map[string]any{
+				"type":        "string",
+				"enum":        []string{"list", "find_account", "grant", "revoke"},
+				"description": "list: directory people and their linked accounts. find_account: search Zalo accounts the bot has seen. grant: link an account to a person. revoke: unlink an account.",
+			},
+			"query": map[string]any{
+				"type":        "string",
+				"description": "find_account: part of the person's Zalo display name. Empty lists recent accounts (and the current group's members).",
+			},
+			"person": map[string]any{
+				"type":        "string",
+				"description": "grant: the person's directory code, exactly as returned by list (e.g. HS0007).",
+			},
+			"account_id": map[string]any{
+				"type":        "string",
+				"description": "grant / revoke: the account_id exactly as returned by find_account or list.",
+			},
+			"confirmed": map[string]any{
+				"type":        "boolean",
+				"description": "grant / revoke: true only after the owner has explicitly confirmed the previewed change in this conversation.",
+			},
+		},
+		"required": []string{"action"},
+	}
+}
+
+// grantLevels returns the configured set of levels allowed to grant access.
+func grantLevels() map[string]struct{} {
+	raw := strings.TrimSpace(os.Getenv("GOCLAW_DIRECTORY_GRANT_LEVELS"))
+	if raw == "" {
+		raw = defaultGrantLevels
+	}
+	out := map[string]struct{}{}
+	for _, lvl := range strings.Split(raw, ",") {
+		if lvl = strings.ToLower(strings.TrimSpace(lvl)); lvl != "" {
+			out[lvl] = struct{}{}
+		}
+	}
+	return out
+}
+
+func isGrantLevel(level string) bool {
+	_, ok := grantLevels()[strings.ToLower(strings.TrimSpace(level))]
+	return ok
+}
+
+func (t *DirectoryAccessTool) Execute(ctx context.Context, args map[string]any) *Result {
+	if t.deps.Contacts == nil || t.deps.ListPeople == nil {
+		return ErrorResult(directoryAccessToolName + ": not available on this gateway")
+	}
+	channel := ToolChannelFromCtx(ctx)
+	channelType := ToolChannelTypeFromCtx(ctx)
+	if channel == "" || channelType == "" {
+		return ErrorResult("no current channel in context")
+	}
+
+	// Authorisation: the system-verified sender must hold a grant level.
+	caller := store.VerifiedPersonFromContext(ctx)
+	if caller == nil || !isGrantLevel(caller.Level) {
+		who := "an unverified sender"
+		if caller != nil {
+			who = caller.UserID
+		}
+		slog.Warn("security.directory_access.denied", "channel", channel, "caller", who,
+			"sender_id", store.SenderIDFromContext(ctx), "action", args["action"])
+		return ErrorResult("access denied: only the business owner, verified by their own Zalo account, can manage who may chat with the bot. Nothing was changed.")
+	}
+
+	tenantID := store.TenantIDFromContext(ctx)
+	people, err := t.deps.ListPeople(ctx, tenantID)
+	if err != nil {
+		return ErrorResult(fmt.Sprintf("failed to read the directory: %v", err))
+	}
+
+	action, _ := args["action"].(string)
+	switch action {
+	case "list":
+		return t.list(ctx, channelType, channel, people)
+	case "find_account":
+		query, _ := args["query"].(string)
+		return t.findAccount(ctx, channelType, channel, people, query)
+	case "grant":
+		person, _ := args["person"].(string)
+		account, _ := args["account_id"].(string)
+		confirmed, _ := args["confirmed"].(bool)
+		return t.grant(ctx, channelType, channel, people, caller, person, account, confirmed)
+	case "revoke":
+		account, _ := args["account_id"].(string)
+		confirmed, _ := args["confirmed"].(bool)
+		return t.revoke(ctx, channelType, channel, people, caller, account, confirmed)
+	default:
+		return ErrorResult("unknown action; use list, find_account, grant or revoke")
+	}
+}
+
+// --- views ---
+
+type directoryPersonView struct {
+	Person     string                 `json:"person"`
+	Name       string                 `json:"name,omitempty"`
+	Title      string                 `json:"title,omitempty"`
+	Department string                 `json:"department,omitempty"`
+	Level      string                 `json:"level,omitempty"`
+	HasAccess  bool                   `json:"has_access"`
+	Accounts   []directoryAccountView `json:"accounts,omitempty"`
+}
+
+type directoryAccountView struct {
+	AccountID string `json:"account_id"`
+	Name      string `json:"name,omitempty"`
+	LinkedTo  string `json:"linked_to,omitempty"` // directory code, when linked
+	Source    string `json:"source,omitempty"`    // "contact" or "group_member"
+}
+
+func personView(p store.TenantUserData) directoryPersonView {
+	vp := store.NewVerifiedPerson(p.UserID, p.DisplayName, p.Metadata)
+	return directoryPersonView{Person: vp.UserID, Name: vp.DisplayName, Title: vp.Title, Department: vp.Department, Level: vp.Level}
+}
+
+func strOr(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+// onChannel reports whether a contact belongs to this channel account. Zalo
+// personal account IDs are only meaningful for the bot account that saw them.
+func onChannel(c store.ChannelContact, channelType, channel string) bool {
+	return c.ChannelType == channelType && c.ContactType == "user" && strOr(c.ChannelInstance) == channel
+}
+
+func (t *DirectoryAccessTool) list(ctx context.Context, channelType, channel string, people []store.TenantUserData) *Result {
+	views := make([]directoryPersonView, 0, len(people))
+	for _, p := range people {
+		v := personView(p)
+		linked, err := t.deps.Contacts.GetContactsByMergedID(ctx, p.ID)
+		if err != nil {
+			return ErrorResult(fmt.Sprintf("failed to read linked accounts: %v", err))
+		}
+		for _, c := range linked {
+			if onChannel(c, channelType, channel) {
+				v.Accounts = append(v.Accounts, directoryAccountView{AccountID: c.SenderID, Name: strOr(c.DisplayName)})
+			}
+		}
+		v.HasAccess = len(v.Accounts) > 0
+		views = append(views, v)
+	}
+	sort.Slice(views, func(i, j int) bool { return views[i].Person < views[j].Person })
+	return jsonResult(map[string]any{"channel": channel, "count": len(views), "people": views})
+}
+
+func (t *DirectoryAccessTool) findAccount(ctx context.Context, channelType, channel string, people []store.TenantUserData, query string) *Result {
+	query = strings.TrimSpace(query)
+	codeByID := make(map[uuid.UUID]string, len(people))
+	for _, p := range people {
+		codeByID[p.ID] = p.UserID
+	}
+
+	seen := map[string]int{} // account_id → index in out
+	var out []directoryAccountView
+
+	contacts, err := t.deps.Contacts.ListContacts(ctx, store.ContactListOpts{
+		Search: query, ChannelType: channelType, ChannelInstance: channel, ContactType: "user", Limit: maxAccountCandidates,
+	})
+	if err != nil {
+		return ErrorResult(fmt.Sprintf("failed to search accounts: %v", err))
+	}
+	for _, c := range contacts {
+		if !onChannel(c, channelType, channel) {
+			continue
+		}
+		v := directoryAccountView{AccountID: c.SenderID, Name: strOr(c.DisplayName), Source: "contact"}
+		if c.MergedID != nil {
+			v.LinkedTo = codeByID[*c.MergedID]
+		}
+		seen[c.SenderID] = len(out)
+		out = append(out, v)
+	}
+
+	// Members of the current group who have not messaged yet are valid too.
+	if ToolPeerKindFromCtx(ctx) == "group" && t.deps.ListGroupMembers != nil {
+		if members, mErr := t.deps.ListGroupMembers(ctx, channel, ToolChatIDFromCtx(ctx)); mErr == nil {
+			needle := strings.ToLower(query)
+			for _, m := range members {
+				if _, dup := seen[m.MemberID]; dup || m.MemberID == "" {
+					continue
+				}
+				if needle != "" && !strings.Contains(strings.ToLower(m.Name), needle) {
+					continue
+				}
+				if len(out) >= maxAccountCandidates {
+					break
+				}
+				seen[m.MemberID] = len(out)
+				out = append(out, directoryAccountView{AccountID: m.MemberID, Name: m.Name, Source: "group_member"})
+			}
+		}
+	}
+
+	res := map[string]any{"channel": channel, "query": query, "count": len(out), "accounts": out}
+	if len(out) == 0 {
+		res["hint"] = "No matching Zalo account has been seen on this channel. The person must first send the bot a message, or post in a group the bot is in; then search again. Do not make up an account_id."
+	}
+	return jsonResult(res)
+}
+
+// --- changes ---
+
+func findPerson(people []store.TenantUserData, code string) *store.TenantUserData {
+	code = strings.TrimSpace(code)
+	for i := range people {
+		if strings.EqualFold(people[i].UserID, code) {
+			return &people[i]
+		}
+	}
+	return nil
+}
+
+// resolveAccount returns the contact for an account ID on this channel. When
+// the bot has not recorded the account yet, it is accepted only if it is a
+// member of the current group; name carries that member's display name.
+func (t *DirectoryAccessTool) resolveAccount(ctx context.Context, channelType, channel, accountID string) (contact *store.ChannelContact, groupMemberName string, err error) {
+	found, err := t.deps.Contacts.GetContactsBySenderIDs(ctx, []string{accountID})
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to look up the account: %w", err)
+	}
+	if c, ok := found[accountID]; ok && onChannel(c, channelType, channel) {
+		return &c, "", nil
+	}
+	if ToolPeerKindFromCtx(ctx) == "group" && t.deps.ListGroupMembers != nil {
+		members, mErr := t.deps.ListGroupMembers(ctx, channel, ToolChatIDFromCtx(ctx))
+		if mErr == nil {
+			for _, m := range members {
+				if m.MemberID == accountID {
+					name := m.Name
+					if name == "" {
+						name = accountID
+					}
+					return nil, name, nil
+				}
+			}
+		}
+	}
+	return nil, "", fmt.Errorf("account %q is not a Zalo account the bot has seen on this channel (and not a member of the current group). Use find_account to get a real account_id", accountID)
+}
+
+func (t *DirectoryAccessTool) grant(ctx context.Context, channelType, channel string, people []store.TenantUserData, caller *store.VerifiedPerson, personCode, accountID string, confirmed bool) *Result {
+	accountID = strings.TrimSpace(accountID)
+	if strings.TrimSpace(personCode) == "" || accountID == "" {
+		return ErrorResult("grant needs both person (directory code) and account_id")
+	}
+	person := findPerson(people, personCode)
+	if person == nil {
+		return ErrorResult(fmt.Sprintf("no person with code %q in the directory. Use action=list to see the codes; new people are added in the dashboard", personCode))
+	}
+	target := personView(*person)
+	if isGrantLevel(target.Level) {
+		return ErrorResult(fmt.Sprintf("%s holds an owner-level role. Linking an account to an owner would give that account full control, so it can only be done in the dashboard. Nothing was changed.", target.Person))
+	}
+
+	contact, memberName, err := t.resolveAccount(ctx, channelType, channel, accountID)
+	if err != nil {
+		return ErrorResult(err.Error())
+	}
+	accountName := memberName
+	if contact != nil {
+		accountName = strOr(contact.DisplayName)
+		if contact.MergedID != nil {
+			if *contact.MergedID == person.ID {
+				return jsonResult(map[string]any{"status": "already_linked", "person": target.Person, "account_id": accountID,
+					"message": "This account already has access as this person. Nothing to do."})
+			}
+			other := "another person"
+			for _, p := range people {
+				if p.ID == *contact.MergedID {
+					other = p.UserID
+				}
+			}
+			return ErrorResult(fmt.Sprintf("account %s is already linked to %s. Revoke that link first if it is wrong. Nothing was changed.", accountID, other))
+		}
+	}
+
+	change := map[string]any{
+		"action": "grant", "person": target.Person, "person_name": target.Name, "person_title": target.Title,
+		"account_id": accountID, "account_name": accountName,
+	}
+	if !confirmed {
+		change["status"] = "needs_confirmation"
+		change["message"] = "NOTHING HAS BEEN CHANGED YET. Show the owner this exact change — the Zalo account name and the person it will be linked to — and ask them to confirm. Call again with confirmed=true only after they say yes."
+		return jsonResult(change)
+	}
+
+	if contact == nil {
+		// A group member the bot has not recorded yet: record it, then link.
+		if err := t.deps.Contacts.UpsertContact(ctx, channelType, channel, accountID, "", accountName, "", "group", "user", "", ""); err != nil {
+			return ErrorResult(fmt.Sprintf("failed to record the account: %v", err))
+		}
+		found, err := t.deps.Contacts.GetContactsBySenderIDs(ctx, []string{accountID})
+		if err != nil {
+			return ErrorResult(fmt.Sprintf("failed to look up the account: %v", err))
+		}
+		c, ok := found[accountID]
+		if !ok || !onChannel(c, channelType, channel) {
+			return ErrorResult("the account could not be recorded on this channel. Nothing was changed.")
+		}
+		contact = &c
+	}
+
+	if err := t.deps.Contacts.MergeContacts(ctx, []uuid.UUID{contact.ID}, person.ID); err != nil {
+		return ErrorResult(fmt.Sprintf("failed to link the account: %v", err))
+	}
+	if t.deps.MigrateUserData != nil && accountID != person.UserID {
+		if err := t.deps.MigrateUserData(ctx, []string{accountID}, person.UserID); err != nil {
+			slog.Warn("directory_access.migrate_user_data", "error", err, "account", accountID, "person", person.UserID)
+		}
+	}
+	slog.Info("security.directory_access.granted", "channel", channel, "by", caller.UserID,
+		"person", person.UserID, "account", accountID, "account_name", accountName)
+
+	change["status"] = "granted"
+	change["message"] = "Done. This Zalo account can now chat with the bot as this person."
+	return jsonResult(change)
+}
+
+func (t *DirectoryAccessTool) revoke(ctx context.Context, channelType, channel string, people []store.TenantUserData, caller *store.VerifiedPerson, accountID string, confirmed bool) *Result {
+	accountID = strings.TrimSpace(accountID)
+	if accountID == "" {
+		return ErrorResult("revoke needs account_id (from action=list)")
+	}
+	found, err := t.deps.Contacts.GetContactsBySenderIDs(ctx, []string{accountID})
+	if err != nil {
+		return ErrorResult(fmt.Sprintf("failed to look up the account: %v", err))
+	}
+	contact, ok := found[accountID]
+	if !ok || !onChannel(contact, channelType, channel) {
+		return ErrorResult(fmt.Sprintf("account %q is not known on this channel. Use action=list to see linked accounts", accountID))
+	}
+	if contact.MergedID == nil {
+		return jsonResult(map[string]any{"status": "not_linked", "account_id": accountID, "message": "This account is not linked to anyone. Nothing to do."})
+	}
+	var person *store.TenantUserData
+	for i := range people {
+		if people[i].ID == *contact.MergedID {
+			person = &people[i]
+		}
+	}
+	if person == nil {
+		return ErrorResult("this account is linked to a person outside the directory; manage it in the dashboard. Nothing was changed.")
+	}
+	target := personView(*person)
+	if isGrantLevel(target.Level) {
+		return ErrorResult(fmt.Sprintf("%s holds an owner-level role. Removing an owner's account can only be done in the dashboard, so the owner cannot be locked out from chat. Nothing was changed.", target.Person))
+	}
+
+	change := map[string]any{
+		"action": "revoke", "person": target.Person, "person_name": target.Name,
+		"account_id": accountID, "account_name": strOr(contact.DisplayName),
+	}
+	if !confirmed {
+		change["status"] = "needs_confirmation"
+		change["message"] = "NOTHING HAS BEEN CHANGED YET. Show the owner this exact change and ask them to confirm. Call again with confirmed=true only after they say yes."
+		return jsonResult(change)
+	}
+	if err := t.deps.Contacts.UnmergeContacts(ctx, []uuid.UUID{contact.ID}); err != nil {
+		return ErrorResult(fmt.Sprintf("failed to unlink the account: %v", err))
+	}
+	slog.Info("security.directory_access.revoked", "channel", channel, "by", caller.UserID,
+		"person", person.UserID, "account", accountID)
+	change["status"] = "revoked"
+	change["message"] = "Done. This Zalo account can no longer chat with the bot."
+	return jsonResult(change)
+}
+
+func jsonResult(v any) *Result {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return ErrorResult(fmt.Sprintf("failed to encode result: %v", err))
+	}
+	return NewResult(string(data))
+}

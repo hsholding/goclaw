@@ -128,7 +128,8 @@
       "credentials": "Credentials",
       "groups": "Groups",
       "contexts": "Contexts",
-      "managers": "Managers"
+      "managers": "Managers",
+      "zalo": "Zalo settings"
     },
     "general": {
       "identity": "Identity",
@@ -314,6 +315,52 @@
           "groupUserRequired": "Group ID and User ID are required",
           "failedAdd": "Failed to add manager"
         }
+      }
+    },
+    "zalo": {
+      "rateLimit": {
+        "title": "Send rate limit",
+        "description": "Pace outgoing messages so a burst does not trip Zalo's \"sent too fast\" error (127), which means the message was not delivered. When the limit is reached, further messages wait instead of failing.",
+        "max": "Maximum sends",
+        "window": "Per window (seconds)",
+        "summary": "At most {{max}} sends every {{window}} seconds. Default: {{defMax}} every {{defWindow}} seconds.",
+        "off": "Off — messages are sent as fast as the agent produces them. A burst can be rejected by Zalo."
+      },
+      "reaction": {
+        "title": "Status reaction",
+        "description": "React to the customer's message while the agent is working on it. When the reply is sent, the reaction is removed or changed, as chosen below.",
+        "selected": "Selected:",
+        "basic": "Quick reactions",
+        "extended": "More reactions ({{count}})",
+        "note": "{{zca}} reactions from zca plus {{emoji}} emoji reactions. For the zca reactions the pictures here are the closest standard emoji; Zalo shows its own artwork.",
+        "selectedWorking": "While working:",
+        "doneTitle": "When the bot has replied",
+        "doneRemove": "Remove the reaction",
+        "doneChange": "Change it to another reaction",
+        "selectedDone": "After replying:",
+        "doneNote": "If the run fails, the reaction is removed instead."
+      },
+      "quote": {
+        "title": "Reply as quote",
+        "description": "Send the first message of each reply as a quote of the message being answered.",
+        "group": "In groups only",
+        "all": "Groups and direct messages",
+        "off": "Off"
+      },
+      "seen": {
+        "title": "Mark messages as seen",
+        "description": "Send a seen receipt for messages the agent handles."
+      },
+      "identitySync": {
+        "title": "Recognise people across bot accounts",
+        "description": "Store each sender's Zalo global ID and re-link people already in the directory when this channel moves to another Zalo account. Makes two extra profile requests the first time a sender is seen."
+      },
+      "restartNote": "Saving reconnects this Zalo account.",
+      "saving": "Saving...",
+      "save": "Save settings",
+      "textStyle": {
+        "title": "Text formatting",
+        "description": "Show bold, italic, underline, strikethrough, headings and colour (red, orange, yellow, green) in the bot's messages. When off, messages are sent as plain text."
       }
     }
   },
@@ -568,12 +615,14 @@
       "pairing": "Pairing (require code)",
       "open": "Open (accept all)",
       "allowlist": "Allowlist only",
+      "directory": "Directory (linked people only)",
       "disabled": "Disabled"
     },
     "group_policy": {
       "open": "Open (accept all)",
       "pairing": "Pairing (require approval)",
       "allowlist": "Allowlist only",
+      "directory": "Directory (linked people only)",
       "disabled": "Disabled"
     },
     "mention_mode": {

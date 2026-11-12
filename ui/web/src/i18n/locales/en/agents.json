@@ -1011,7 +1011,14 @@
     "logsTitle": "Heartbeat Logs",
     "refresh": "Refresh",
     "noLogs": "No heartbeat logs yet.",
-    "logsPagination": "{{from}}–{{to}} of {{total}}"
+    "logsPagination": "{{from}}–{{to}} of {{total}}",
+    "targetGroup": "Group",
+    "targetNick": {
+      "primary": "main account",
+      "secondary": "other account"
+    },
+    "targetBot": "Bot",
+    "targetBotOld": "Old bot"
   },
   "hooks": {
     "card": {

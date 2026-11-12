@@ -32,6 +32,13 @@ func (c *Channel) handleDM(msg protocol.UserMessage) {
 	senderID := msg.Data.UIDFrom
 	threadID := msg.ThreadID()
 
+	// Under the directory policy an unlinked sender is rejected, but must still
+	// show up in Contacts so an admin can link them to a person.
+	if c.config.DMPolicy == channels.PolicyDirectory {
+		c.collectContact(ctx, senderID, msg.Data.DName, "direct")
+	}
+	// Recognise a known person writing to this bot account for the first time.
+	c.syncIdentity(ctx, senderID, msg.Data.DName, "direct")
 	if !c.checkDMPolicy(ctx, senderID, threadID) {
 		return
 	}
@@ -66,6 +73,8 @@ func (c *Channel) handleDM(msg protocol.UserMessage) {
 		"preview", channels.Truncate(content, 50),
 	)
 
+	c.knownUsers.Store(threadID, struct{}{}) // a chat that sends direct messages is a person
+	c.noteHandledMessage(threadID, protocol.ThreadTypeUser, msg.Data)
 	c.startTyping(threadID, protocol.ThreadTypeUser)
 
 	// Collect contact for DM messages.
@@ -88,6 +97,14 @@ func (c *Channel) handleGroupMessage(msg protocol.GroupMessage) {
 	threadID := msg.ThreadID()
 
 	// Step 1: enforce access policy (allowlist/pairing). Hard reject — don't record history.
+	// Directory policy: collect the contact first (see handleDM), but only for
+	// messages that address the bot, so a busy group does not flood Contacts.
+	if c.checkBotMentioned(msg.Data.Mentions) {
+		if c.config.GroupPolicy == channels.PolicyDirectory {
+			c.collectContact(ctx, senderID, msg.Data.DName, "group")
+		}
+		c.syncIdentity(ctx, senderID, msg.Data.DName, "group")
+	}
 	if !c.checkGroupPolicy(ctx, senderID, threadID) {
 		return
 	}
@@ -153,6 +170,7 @@ func (c *Channel) handleGroupMessage(msg protocol.GroupMessage) {
 		finalContent = c.GroupHistory().BuildContext(threadID, annotated, c.HistoryLimit())
 	}
 
+	c.noteHandledMessage(threadID, protocol.ThreadTypeGroup, msg.Data.TMessage)
 	c.startTyping(threadID, protocol.ThreadTypeGroup)
 
 	// Collect media from pending history entries (images sent before this @mention).
@@ -170,6 +188,11 @@ func (c *Channel) handleGroupMessage(msg protocol.GroupMessage) {
 		"platform":     channels.TypeZaloPersonal,
 		"group_id":     threadID,
 		"display_name": channels.SanitizeDisplayName(senderName),
+	}
+	// Carry the group's name so the group contact, the session and the prompt
+	// show it instead of a bare ID ("chat_title" = tools.MetaChatTitle).
+	if title := c.groupTitle(ctx, threadID); title != "" {
+		metadata["chat_title"] = title
 	}
 	c.HandleMessage(senderID, threadID, finalContent, allMedia, metadata, "group")
 
@@ -206,4 +229,32 @@ func extractContentAndMediaWithQuote(content protocol.Content, quote *protocol.T
 		composed = composed + "\n" + tag
 	}
 	return composed, media
+}
+
+// collectContact records the sender in channel_contacts (deduplicated by the
+// collector's cache).
+func (c *Channel) collectContact(ctx context.Context, senderID, senderName, peerKind string) {
+	if cc := c.ContactCollector(); cc != nil {
+		cc.EnsureContact(ctx, c.Type(), c.Name(), senderID, senderID, senderName, "", peerKind, "user", "", "")
+	}
+}
+
+// groupTitle returns the display name of a group, looked up once per process
+// and cached (an empty result is cached too, so a failing lookup is not
+// repeated on every message).
+func (c *Channel) groupTitle(ctx context.Context, groupID string) string {
+	if v, ok := c.groupTitles.Load(groupID); ok {
+		title, _ := v.(string)
+		return title
+	}
+	lookupCtx, cancel := context.WithTimeout(ctx, sideCallTimeout)
+	defer cancel()
+	title, err := c.ResolveGroupTitle(lookupCtx, groupID)
+	if err != nil {
+		slog.Debug("zalo_personal: group title lookup failed", "group_id", groupID, "error", err)
+		title = ""
+	}
+	title = channels.SanitizeDisplayName(title)
+	c.groupTitles.Store(groupID, title)
+	return title
 }

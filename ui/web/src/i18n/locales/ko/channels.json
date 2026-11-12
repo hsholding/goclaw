@@ -397,12 +397,14 @@
       "pairing": "페어링 (코드 필요)",
       "open": "개방 (모두 허용)",
       "allowlist": "허용 목록만",
+      "directory": "인물 디렉터리 (연결된 사람만)",
       "disabled": "비활성화됨"
     },
     "group_policy": {
       "open": "개방 (모두 허용)",
       "pairing": "페어링 (승인 필요)",
       "allowlist": "허용 목록만",
+      "directory": "인물 디렉터리 (연결된 사람만)",
       "disabled": "비활성화됨"
     },
     "mention_mode": {

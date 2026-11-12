@@ -6,7 +6,37 @@ import { Combobox } from "@/components/ui/combobox";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
+import type { TFunction } from "i18next";
 import type { DeliveryTarget } from "@/pages/agents/hooks/use-agent-heartbeat";
+
+/**
+ * One short line per target: who, which of their accounts, and which bot.
+ *   Thành Phạm · HS0001 — Zalo chính | Bot zlkhoitam - Khởi Tâm
+ *   Thành Hs Holding (5030540065341066754) | Bot cũ - …8303
+ *   Nhóm: Ban Điều Hành
+ * The raw ID is shown only for contacts not linked to a person.
+ */
+export function deliveryTargetLabel(target: DeliveryTarget, t: TFunction<"agents">): string {
+  const name = target.title && target.title !== target.chatId ? target.title : "";
+  if (target.kind === "group" || target.kind === "topic") {
+    return `${t("heartbeat.targetGroup")}: ${name || target.chatId}`;
+  }
+
+  let who: string;
+  if (target.person) {
+    who = `${target.personName || name || target.person} · ${target.person}`;
+    if (target.nickRole) who += ` — ${t(`heartbeat.targetNick.${target.nickRole}`)}`;
+  } else {
+    who = name ? `${name} (${target.chatId})` : target.chatId;
+  }
+  if (!target.botAccount) return who;
+
+  const botName = target.botName || `…${target.botAccount.slice(-4)}`;
+  const bot = target.botCurrent === false
+    ? `${t("heartbeat.targetBotOld")} - ${botName}`
+    : `${t("heartbeat.targetBot")} ${target.channel} - ${botName}`;
+  return `${who} | ${bot}`;
+}
 
 interface HeartbeatDeliverySectionProps {
   channelNames: string[];
@@ -75,7 +105,7 @@ export function HeartbeatDeliverySection({
                   onChange={setChatId}
                   options={filtered.map((target) => ({
                     value: target.chatId,
-                    label: target.title ? `${target.title} (${target.chatId})` : target.chatId,
+                    label: deliveryTargetLabel(target, t),
                   }))}
                   placeholder={t("heartbeat.chatIdPlaceholder")}
                   allowCustom

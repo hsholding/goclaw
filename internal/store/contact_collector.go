@@ -131,6 +131,51 @@ func (c *ContactCollector) ResolveTenantUserID(ctx context.Context, channelType,
 	return c.store.ResolveTenantUserID(ctx, channelType, senderID)
 }
 
+// ResolveTenantPerson resolves a sender to the person it is merged into.
+// Returns (nil, nil) when the sender is not merged. Stores without the
+// ContactPersonResolver extension yield a person carrying only the user ID.
+func (c *ContactCollector) ResolveTenantPerson(ctx context.Context, channelType, senderID string) (*VerifiedPerson, error) {
+	if c == nil || c.store == nil {
+		return nil, nil
+	}
+	if pr, ok := c.store.(ContactPersonResolver); ok {
+		return pr.ResolveTenantPerson(ctx, channelType, senderID)
+	}
+	userID, err := c.store.ResolveTenantUserID(ctx, channelType, senderID)
+	if err != nil || userID == "" {
+		return nil, err
+	}
+	return &VerifiedPerson{UserID: userID}, nil
+}
+
+// LinkContactByIdentity carries an existing merge over to a new sender ID of
+// the same platform account. See ContactIdentityLinker. Stores without the
+// extension link nothing.
+func (c *ContactCollector) LinkContactByIdentity(ctx context.Context, channelType, senderID, identityKey, identityValue string) (string, bool, error) {
+	if c == nil || c.store == nil {
+		return "", false, nil
+	}
+	linker, ok := c.store.(ContactIdentityLinker)
+	if !ok {
+		return "", false, nil
+	}
+	return linker.LinkContactByIdentity(ctx, channelType, senderID, identityKey, identityValue)
+}
+
+// ListSendersByPerson lists the accounts of channelType a person is reachable
+// on, most recently seen first. Stores without the ContactPersonSenders
+// extension return nothing.
+func (c *ContactCollector) ListSendersByPerson(ctx context.Context, channelType, personUserID string) ([]PersonSender, error) {
+	if c == nil || c.store == nil {
+		return nil, nil
+	}
+	lister, ok := c.store.(ContactPersonSenders)
+	if !ok {
+		return nil, nil
+	}
+	return lister.ListSendersByPerson(ctx, channelType, personUserID)
+}
+
 // ListContacts delegates contact discovery queries to the backing store.
 // Background channel syncs use this to backfill metadata for previously seen
 // contacts that are no longer present in a platform's live listing.

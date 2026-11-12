@@ -57,6 +57,8 @@ const (
 	CredentialUserIDKey contextKey = "goclaw_credential_user_id"
 	// SenderNameKey is the display name from channel metadata (for bootstrap auto-contact).
 	SenderNameKey contextKey = "goclaw_sender_name"
+	// VerifiedPersonKey carries the tenant user the sender is linked to via contact merge.
+	VerifiedPersonKey contextKey = "goclaw_verified_person"
 	// ChannelContextScopeKey carries the channel/group/user scope for runtime grants and credentials.
 	ChannelContextScopeKey contextKey = "goclaw_channel_context_scope"
 	// AgentAudioKey carries the immutable agent audio snapshot for TTS tool dispatch.
@@ -234,6 +236,22 @@ func WithSenderID(ctx context.Context, id string) context.Context {
 // WithSenderName returns a new context with the sender display name from channel metadata.
 func WithSenderName(ctx context.Context, name string) context.Context {
 	return context.WithValue(ctx, SenderNameKey, name)
+}
+
+// WithVerifiedPerson returns a new context carrying the person the current
+// sender is linked to. A nil person leaves ctx unchanged.
+func WithVerifiedPerson(ctx context.Context, p *VerifiedPerson) context.Context {
+	if p == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, VerifiedPersonKey, p)
+}
+
+// VerifiedPersonFromContext returns the person the current sender is linked
+// to, or nil when the sender is not linked to anyone.
+func VerifiedPersonFromContext(ctx context.Context) *VerifiedPerson {
+	p, _ := ctx.Value(VerifiedPersonKey).(*VerifiedPerson)
+	return p
 }
 
 // SenderNameFromContext extracts the sender display name. Returns "" if not set.

@@ -47,6 +47,9 @@ func (c *Channel) runListenerLoop(ctx context.Context) bool {
 			}
 			c.handleMessage(msg)
 
+		case ev := <-ln.Events():
+			c.handleEvent(ctx, ev)
+
 		case ci := <-ln.Disconnected():
 			slog.Warn("zalo_personal disconnected", "code", ci.Code, "reason", ci.Reason)
 

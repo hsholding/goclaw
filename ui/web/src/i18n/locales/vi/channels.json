@@ -127,7 +127,8 @@
       "credentials": "Thông tin xác thực",
       "groups": "Nhóm",
       "contexts": "Ngữ cảnh",
-      "managers": "Quản lý"
+      "managers": "Quản lý",
+      "zalo": "Cài đặt Zalo"
     },
     "general": {
       "identity": "Thông tin",
@@ -313,6 +314,52 @@
           "groupUserRequired": "ID nhóm và ID người dùng là bắt buộc",
           "failedAdd": "Không thể thêm quản lý viên"
         }
+      }
+    },
+    "zalo": {
+      "rateLimit": {
+        "title": "Trần gửi tin",
+        "description": "Giãn nhịp tin gửi đi để một loạt tin dồn dập không dính lỗi \"gửi quá nhanh\" (127) của Zalo — lỗi này nghĩa là tin không tới khách. Khi chạm trần, các tin tiếp theo sẽ chờ chứ không bị lỗi.",
+        "max": "Số lượt gửi tối đa",
+        "window": "Trong mỗi (giây)",
+        "summary": "Tối đa {{max}} lượt gửi mỗi {{window}} giây. Mặc định: {{defMax}} lượt mỗi {{defWindow}} giây.",
+        "off": "Đang tắt — tin được gửi nhanh hết mức agent tạo ra. Zalo có thể từ chối khi gửi dồn dập."
+      },
+      "reaction": {
+        "title": "Reaction trạng thái",
+        "description": "Thả reaction lên tin của khách khi agent đang xử lý. Khi bot trả lời xong, reaction được thu hồi hoặc đổi sang icon khác, tuỳ lựa chọn bên dưới.",
+        "selected": "Đang chọn:",
+        "basic": "Reaction nhanh",
+        "extended": "Reaction khác ({{count}})",
+        "note": "{{zca}} reaction của zca và {{emoji}} reaction emoji. Với reaction của zca, hình ở đây là emoji chuẩn gần nhất; Zalo hiển thị bằng hình riêng của Zalo.",
+        "selectedWorking": "Khi đang xử lý:",
+        "doneTitle": "Khi bot trả lời xong",
+        "doneRemove": "Thu hồi reaction",
+        "doneChange": "Đổi sang reaction khác",
+        "selectedDone": "Sau khi trả lời:",
+        "doneNote": "Nếu lượt chạy bị lỗi, reaction sẽ được thu hồi."
+      },
+      "quote": {
+        "title": "Trả lời dạng trích dẫn",
+        "description": "Gửi tin đầu tiên của mỗi câu trả lời dưới dạng trích dẫn tin đang được trả lời.",
+        "group": "Chỉ trong nhóm",
+        "all": "Cả nhóm và nhắn riêng",
+        "off": "Tắt"
+      },
+      "seen": {
+        "title": "Đánh dấu đã xem",
+        "description": "Gửi trạng thái đã xem cho các tin mà agent xử lý."
+      },
+      "identitySync": {
+        "title": "Nhận ra người qua các tài khoản bot",
+        "description": "Lưu global ID Zalo của từng người gửi và tự nối lại những người đã có trong danh bạ khi kênh này chuyển sang tài khoản Zalo khác. Lần đầu thấy một người gửi sẽ có thêm hai yêu cầu lấy hồ sơ."
+      },
+      "restartNote": "Lưu sẽ kết nối lại tài khoản Zalo này.",
+      "saving": "Đang lưu...",
+      "save": "Lưu cài đặt",
+      "textStyle": {
+        "title": "Định dạng chữ",
+        "description": "Hiển thị chữ đậm, nghiêng, gạch chân, gạch ngang, tiêu đề và màu (đỏ, cam, vàng, xanh lá) trong tin của bot. Khi tắt, tin được gửi dạng chữ thường."
       }
     }
   },
@@ -567,12 +614,14 @@
       "pairing": "Ghép nối (yêu cầu mã)",
       "open": "Mở (chấp nhận tất cả)",
       "allowlist": "Chỉ danh sách cho phép",
+      "directory": "Danh bạ người (chỉ người đã liên kết)",
       "disabled": "Tắt"
     },
     "group_policy": {
       "open": "Mở (chấp nhận tất cả)",
       "pairing": "Ghép nối (yêu cầu phê duyệt)",
       "allowlist": "Chỉ danh sách cho phép",
+      "directory": "Danh bạ người (chỉ người đã liên kết)",
       "disabled": "Tắt"
     },
     "mention_mode": {

@@ -996,7 +996,14 @@
     "logsTitle": "心跳日志",
     "refresh": "刷新",
     "noLogs": "暂无心跳日志。",
-    "logsPagination": "{{from}}–{{to}} / 共 {{total}}"
+    "logsPagination": "{{from}}–{{to}} / 共 {{total}}",
+    "targetGroup": "群组",
+    "targetNick": {
+      "primary": "主账号",
+      "secondary": "其他账号"
+    },
+    "targetBot": "机器人",
+    "targetBotOld": "旧机器人"
   },
   "hooks": {
     "card": {

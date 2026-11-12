@@ -14,7 +14,8 @@
     "channelType": "Channel",
     "peerKind": "类型",
     "lastSeen": "最后活跃",
-    "merged": "已合并"
+    "merged": "已合并",
+    "person": "人员"
   },
   "permissionsNote": {
     "title": "各Channel联系人名称权限说明",
@@ -55,5 +56,28 @@
     "allTypes": "所有类型",
     "direct": "私聊",
     "group": "群组"
+  },
+  "person": {
+    "edit": "编辑人员信息",
+    "dialogTitle": "人员信息",
+    "dialogDescription": "已合并联系人背后的人员。无论对方使用哪个账号发消息，智能体都将这些信息视为发送者的已验证身份。",
+    "code": "人员编号",
+    "codeHint": "固定标识，无法在此修改。",
+    "displayName": "姓名",
+    "title": "职位",
+    "titlePlaceholder": "例如：销售总监",
+    "department": "部门",
+    "departmentPlaceholder": "例如：销售部",
+    "level": "级别",
+    "levelHint": "访问规则基于级别，采用贵组织自己的等级体系。职位仅用于称呼。",
+    "save": "保存",
+    "success": "人员信息已保存",
+    "error": "保存人员信息失败",
+    "levelPlaceholder": "例如：owner、ceo、manager",
+    "levelInvalid": "仅限小写字母、数字和连字符，例如 quan-ly。"
+  },
+  "identity": {
+    "globalId": "Global ID",
+    "globalIdHint": "Zalo 全局 ID：在所有机器人账号下都相同，用于在更换机器人账号后识别此人。"
   }
 }

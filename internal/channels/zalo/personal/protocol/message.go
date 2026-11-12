@@ -25,6 +25,10 @@ type TMessage struct {
 	CMD         int     `json:"cmd"`
 	ST          int     `json:"st"`
 	AT          int     `json:"at"`
+	TTL         int     `json:"ttl,omitempty"`
+	// PropertyExt is kept raw: it is echoed back verbatim as qmsgAttach when
+	// quoting a text message in a group.
+	PropertyExt json.RawMessage `json:"propertyExt,omitempty"`
 }
 
 // TGroupMessage extends TMessage with group-specific fields.
@@ -49,9 +53,15 @@ func (m *TMessage) UnmarshalJSON(data []byte) error {
 		CMD         int             `json:"cmd"`
 		ST          int             `json:"st"`
 		AT          int             `json:"at"`
+		TTL         json.RawMessage `json:"ttl"`
+		PropertyExt json.RawMessage `json:"propertyExt"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
+	}
+	m.TTL = rawJSONToInt(raw.TTL)
+	if len(raw.PropertyExt) > 0 && string(raw.PropertyExt) != "null" {
+		m.PropertyExt = raw.PropertyExt
 	}
 	m.MsgID = rawJSONToDecimalString(raw.MsgID)
 	m.CliMsgID = rawJSONToDecimalString(raw.CliMsgID)

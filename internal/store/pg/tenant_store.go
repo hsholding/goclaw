@@ -154,6 +154,28 @@ func (s *PGTenantStore) CreateTenantUserReturning(ctx context.Context, tenantID 
 	return &d, nil
 }
 
+// SetTenantUserProfile updates the display name and metadata of one tenant
+// user, scoped to tenantID. A nil displayName keeps the current name.
+func (s *PGTenantStore) SetTenantUserProfile(ctx context.Context, tenantID, id uuid.UUID, displayName *string, metadata json.RawMessage) (*store.TenantUserData, error) {
+	if len(metadata) == 0 {
+		metadata = json.RawMessage(`{}`)
+	}
+	row := s.db.QueryRowContext(ctx,
+		`UPDATE tenant_users SET
+		   display_name = COALESCE($1, display_name),
+		   metadata = $2,
+		   updated_at = $3
+		 WHERE id = $4 AND tenant_id = $5
+		 RETURNING id, tenant_id, user_id, display_name, role, metadata, created_at, updated_at`,
+		displayName, []byte(metadata), time.Now(), id, tenantID,
+	)
+	var d store.TenantUserData
+	if err := row.Scan(&d.ID, &d.TenantID, &d.UserID, &d.DisplayName, &d.Role, &d.Metadata, &d.CreatedAt, &d.UpdatedAt); err != nil {
+		return nil, err
+	}
+	return &d, nil
+}
+
 func (s *PGTenantStore) RemoveUser(ctx context.Context, tenantID uuid.UUID, userID string) error {
 	_, err := s.db.ExecContext(ctx,
 		`DELETE FROM tenant_users WHERE tenant_id = $1 AND user_id = $2`,

@@ -119,6 +119,8 @@ func TestPrivilegeEscalationGaps(t *testing.T) {
 		"sudo ls", "sudo -i",
 		// su: all forms now blocked
 		"su", "su -", "su root", "su -l postgres", "su admin",
+		// su reached through a path, a pipeline, or a subshell
+		"/usr/bin/su root", "/bin/su -", "echo x | su", "cd /tmp && su admin", "$(su root)", "su-exec nobody sh",
 		// new: doas
 		"doas reboot", "doas ls /root", "doas -u www sh",
 		// new: pkexec
@@ -143,6 +145,13 @@ func TestPrivilegeEscalationGaps(t *testing.T) {
 		"hiệu suất",
 		"năng suất",
 		"báo cáo hiệu suất tháng",
+		// Paths whose last word is "su" are file names, not the su command.
+		"cat nhan-su/danh-ba.md",
+		"ls /app/workspace/khoi-tam/zlkhoitam/nhan-su",
+		"grep -r HS0001 nhan-su/ so-viec/",
+		"cd tai-lieu/nhan-su && ls",
+		"cat bao-cao.su",
+		"ls su/",
 		"doaspkg",   // not "doas" (no word boundary)
 		"pkexecute", // not "pkexec" (no word boundary)
 	)

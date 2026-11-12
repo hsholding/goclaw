@@ -7622,6 +7622,147 @@
             "$ref": "#/components/responses/Unauthorized"
           }
         }
+      },
+      "post": {
+        "tags": [
+          "Tenants"
+        ],
+        "summary": "Add a person to the tenant directory",
+        "description": "Creates a tenant user that contacts can later be merged into. Idempotent on user_id: an existing person keeps their role and has the supplied fields applied. Requires tenant admin.",
+        "parameters": [
+          {
+            "name": "X-GoClaw-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "External user ID for multi-tenant context."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "user_id"
+                ],
+                "properties": {
+                  "user_id": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "description": "Permanent person code. No whitespace."
+                  },
+                  "display_name": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "department": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "level": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "pattern": "^([a-z0-9]+([-_][a-z0-9]+)*)?$",
+                    "description": "Level slug on the tenant's own scale, e.g. owner, ceo, manager. Empty clears it."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The tenant user row (id, tenant_id, user_id, display_name, role, metadata, created_at, updated_at)."
+          },
+          "400": {
+            "description": "Invalid field value."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/tenant-users/{id}": {
+      "patch": {
+        "tags": [
+          "Tenants"
+        ],
+        "summary": "Edit a tenant user's person record (display name, title, department, level)",
+        "description": "The person record is what an agent sees as the verified person behind a merged contact. Omitted fields are left unchanged; an empty string clears title, department or level. Requires tenant admin.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Tenant user row ID."
+          },
+          {
+            "name": "X-GoClaw-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "External user ID for multi-tenant context."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "display_name": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "department": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "level": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "pattern": "^([a-z0-9]+([-_][a-z0-9]+)*)?$",
+                    "description": "Level slug on the tenant's own scale, e.g. owner, ceo, manager. Empty clears it."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated tenant user row (id, tenant_id, user_id, display_name, role, metadata, created_at, updated_at)."
+          },
+          "400": {
+            "description": "Invalid field value."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Tenant user not found in this tenant."
+          }
+        }
       }
     },
     "/v1/users/search": {

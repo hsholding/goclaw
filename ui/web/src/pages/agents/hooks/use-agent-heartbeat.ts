@@ -33,7 +33,17 @@ export interface DeliveryTarget {
   channel: string;
   chatId: string;
   title?: string;
-  kind: string; // "dm" | "group"
+  kind: string; // "dm" | "group" | "topic"
+  /** Tenant user (person code) the contact is merged into, and that person's name. */
+  person?: string;
+  personName?: string;
+  /** Which of the person's accounts this is: "primary" (linked first) or "secondary". */
+  nickRole?: "primary" | "secondary" | "";
+  /** Bot account the chat ID belongs to, on platforms that scope IDs per bot account (Zalo personal). */
+  botAccount?: string;
+  botName?: string;
+  /** False when the chat ID belongs to a bot account the channel no longer uses. */
+  botCurrent?: boolean;
 }
 
 export interface HeartbeatLog {

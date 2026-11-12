@@ -547,10 +547,25 @@ func buildRuntimeSection(cfg SystemPromptConfig) []string {
 }
 
 // buildChannelFormattingHint returns platform-specific formatting guidance.
-// Zalo does not render any markup, so we instruct the model to use plain text.
+// Zalo OA renders no markup, so the model is told to use plain text. Zalo
+// Personal renders a small set of text styles, which the channel produces from
+// the Markdown subset and colour tags described here.
 func buildChannelFormattingHint(channelType string) []string {
 	switch channelType {
-	case "zalo", "zalo_personal":
+	case "zalo_personal":
+		return []string{
+			"## Output Formatting",
+			"",
+			"This channel (Zalo) renders only the formatting listed here. Anything else shows up as raw symbols, so do not use it.",
+			"- Emphasis: **bold**, *italic*, __underline__, ~~strikethrough~~. `code` is shown bold.",
+			"- Headings: `# Title` or `## Title` (bold, larger text), `### Title` (bold).",
+			"- Colour: {red}text{/red}, {orange}text{/orange}, {yellow}text{/yellow}, {green}text{/green}. Size: {big}text{/big}, {small}text{/small}. Tags can wrap **bold** text.",
+			"- Lists: lines starting with - or • . No tables, no HTML, no code fences, no nested lists.",
+			"Use formatting sparingly: bold for the key point, colour only for what must stand out (red for deadlines and warnings, green for done/confirmed). A short reply needs none.",
+			"Every opening marker or tag needs its closing one on the same line (tags may span lines).",
+			"",
+		}
+	case "zalo":
 		return []string{
 			"## Output Formatting",
 			"",

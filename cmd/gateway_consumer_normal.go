@@ -166,7 +166,10 @@ func processNormalMessage(
 	// If the sender has been merged to a tenant_user, use the tenant user's ID
 	// for DM sessions. This enables per-user features (MCP creds, SecureCLI creds).
 	// Group sessions keep the group-scoped userID; sender resolution happens via SenderID.
-	if deps.ContactCollector != nil && peerKind == string(sessions.PeerDirect) && msg.SenderID != "" && !bus.IsInternalSender(msg.SenderID) {
+	// The person record is resolved for groups too, so the prompt can name the
+	// verified person behind the sender whatever the chat type.
+	var verifiedPerson *store.VerifiedPerson
+	if deps.ContactCollector != nil && msg.SenderID != "" && !bus.IsInternalSender(msg.SenderID) {
 		senderNumeric := msg.SenderID
 		if idx := strings.IndexByte(senderNumeric, '|'); idx > 0 {
 			senderNumeric = senderNumeric[:idx]
@@ -175,9 +178,12 @@ func processNormalMessage(
 		if chType == "" {
 			chType = msg.Channel
 		}
-		if resolved, err := deps.ContactCollector.ResolveTenantUserID(ctx, chType, senderNumeric); err == nil && resolved != "" {
-			slog.Debug("contact.resolved_tenant_user", "sender", senderNumeric, "tenant_user", resolved)
-			userID = resolved
+		if person, err := deps.ContactCollector.ResolveTenantPerson(ctx, chType, senderNumeric); err == nil && person != nil && person.UserID != "" {
+			slog.Debug("contact.resolved_tenant_user", "sender", senderNumeric, "tenant_user", person.UserID)
+			verifiedPerson = person
+			if peerKind == string(sessions.PeerDirect) {
+				userID = person.UserID
+			}
 		}
 	}
 
@@ -503,6 +509,7 @@ func processNormalMessage(
 		SenderID:                   effectiveSenderID,
 		Role:                       effectiveRole,
 		SenderName:                 resolveSenderName(msg),
+		VerifiedPerson:             verifiedPerson,
 		RunID:                      runID,
 		Stream:                     providerStream,
 		HistoryLimit:               msg.HistoryLimit,

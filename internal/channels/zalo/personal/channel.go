@@ -25,6 +25,14 @@ type Channel struct {
 	typingCtrls sync.Map // threadID → *typing.Controller
 	replyCache  *replycontext.Cache
 
+	msgCache    *inboundCache // recently received messages, for quote / seen / reactions
+	sendLimiter *sendLimiter  // paces outgoing sends below Zalo's burst limit
+	reactions   sync.Map      // chatID → reacted message ID (status reaction)
+	knownUsers  sync.Map      // chat IDs verified NOT to be groups (send routing)
+	identities  sync.Map      // sender uid → struct{}: identity sync already attempted this process
+	groupTitles sync.Map      // group ID → display name ("" = lookup failed), fetched once per process
+	ownNames    sync.Map      // own account uid → display name ("" = lookup failed)
+
 	mu       sync.RWMutex // protects sess and listener
 	sess     *protocol.Session
 	listener *protocol.Listener
@@ -62,6 +70,8 @@ func New(cfg config.ZaloPersonalConfig, msgBus *bus.MessageBus, pairingSvc store
 		BaseChannel: base,
 		config:      cfg,
 		replyCache:  replycontext.NewCache(replycontext.DefaultOptions()),
+		msgCache:    newInboundCache(inboundCacheSize),
+		sendLimiter: newSendLimiterFromConfig(cfg),
 		stopCh:      make(chan struct{}),
 	}
 	ch.SetPairingService(pairingSvc)
@@ -153,6 +163,16 @@ func (c *Channel) Start(ctx context.Context) error {
 	c.mu.Unlock()
 
 	slog.Info("zalo_personal connected", "uid", sess.UID)
+
+	// Look up the account's own display name once, off the start path; it
+	// labels this bot account wherever its contacts are listed.
+	go func(uid string) {
+		if name := c.ownDisplayName(context.Background(), uid); name != "" {
+			slog.Info("zalo_personal account", "uid", uid, "name", name)
+		} else {
+			slog.Info("zalo_personal account name unavailable", "uid", uid)
+		}
+	}(sess.UID)
 
 	c.SetRunning(true)
 	go c.listenLoop(ctx)

@@ -21,13 +21,26 @@ type zaloCreds struct {
 
 // zaloInstanceConfig maps the config JSONB from the channel_instances table.
 type zaloInstanceConfig struct {
-	DMPolicy       string                     `json:"dm_policy,omitempty"`
-	GroupPolicy    string                     `json:"group_policy,omitempty"`
-	RequireMention *bool                      `json:"require_mention,omitempty"`
-	HistoryLimit   int                        `json:"history_limit,omitempty"`
-	AllowFrom      []string                   `json:"allow_from,omitempty"`
-	BlockReply     *bool                      `json:"block_reply,omitempty"`
-	ChatBehavior   *config.ChatBehaviorConfig `json:"chat_behavior,omitempty"`
+	DMPolicy          string                     `json:"dm_policy,omitempty"`
+	GroupPolicy       string                     `json:"group_policy,omitempty"`
+	RequireMention    *bool                      `json:"require_mention,omitempty"`
+	HistoryLimit      int                        `json:"history_limit,omitempty"`
+	AllowFrom         []string                   `json:"allow_from,omitempty"`
+	BlockReply        *bool                      `json:"block_reply,omitempty"`
+	ChatBehavior      *config.ChatBehaviorConfig `json:"chat_behavior,omitempty"`
+	APIVersion        int                        `json:"api_version,omitempty"`
+	QuoteReply        string                     `json:"quote_reply,omitempty"`
+	SendSeen          *bool                      `json:"send_seen,omitempty"`
+	ReactionLevel     string                     `json:"reaction_level,omitempty"`
+	ReactionEmoji     string                     `json:"reaction_emoji,omitempty"`
+	ReactionDoneMode  string                     `json:"reaction_done_mode,omitempty"`
+	ReactionDoneEmoji string                     `json:"reaction_done_emoji,omitempty"`
+	TextStyle         *bool                      `json:"text_style,omitempty"`
+	IdentitySync      *bool                      `json:"identity_sync,omitempty"`
+
+	RateLimitEnabled   *bool `json:"rate_limit_enabled,omitempty"`
+	RateLimitMax       int   `json:"rate_limit_max,omitempty"`
+	RateLimitWindowSec int   `json:"rate_limit_window_seconds,omitempty"`
 }
 
 // Factory creates a Zalo Personal channel from DB instance data.
@@ -56,14 +69,26 @@ func Factory(name string, creds json.RawMessage, cfg json.RawMessage,
 	}
 
 	zaloCfg := config.ZaloPersonalConfig{
-		Enabled:        true,
-		AllowFrom:      ic.AllowFrom,
-		DMPolicy:       ic.DMPolicy,
-		GroupPolicy:    ic.GroupPolicy,
-		RequireMention: ic.RequireMention,
-		HistoryLimit:   ic.HistoryLimit,
-		BlockReply:     ic.BlockReply,
-		ChatBehavior:   ic.ChatBehavior,
+		Enabled:            true,
+		AllowFrom:          ic.AllowFrom,
+		DMPolicy:           ic.DMPolicy,
+		GroupPolicy:        ic.GroupPolicy,
+		RequireMention:     ic.RequireMention,
+		HistoryLimit:       ic.HistoryLimit,
+		BlockReply:         ic.BlockReply,
+		ChatBehavior:       ic.ChatBehavior,
+		APIVersion:         ic.APIVersion,
+		QuoteReply:         ic.QuoteReply,
+		SendSeen:           ic.SendSeen,
+		ReactionLevel:      ic.ReactionLevel,
+		ReactionEmoji:      ic.ReactionEmoji,
+		ReactionDoneMode:   ic.ReactionDoneMode,
+		ReactionDoneEmoji:  ic.ReactionDoneEmoji,
+		TextStyle:          ic.TextStyle,
+		IdentitySync:       ic.IdentitySync,
+		RateLimitEnabled:   ic.RateLimitEnabled,
+		RateLimitMax:       ic.RateLimitMax,
+		RateLimitWindowSec: ic.RateLimitWindowSec,
 	}
 
 	ch, err := New(zaloCfg, msgBus, pairingSvc, nil)
@@ -107,14 +132,26 @@ func FactoryWithPendingStore(pendingStore store.PendingMessageStore) channels.Ch
 		}
 
 		zaloCfg := config.ZaloPersonalConfig{
-			Enabled:        true,
-			AllowFrom:      ic.AllowFrom,
-			DMPolicy:       ic.DMPolicy,
-			GroupPolicy:    ic.GroupPolicy,
-			RequireMention: ic.RequireMention,
-			HistoryLimit:   ic.HistoryLimit,
-			BlockReply:     ic.BlockReply,
-			ChatBehavior:   ic.ChatBehavior,
+			Enabled:            true,
+			AllowFrom:          ic.AllowFrom,
+			DMPolicy:           ic.DMPolicy,
+			GroupPolicy:        ic.GroupPolicy,
+			RequireMention:     ic.RequireMention,
+			HistoryLimit:       ic.HistoryLimit,
+			BlockReply:         ic.BlockReply,
+			ChatBehavior:       ic.ChatBehavior,
+			APIVersion:         ic.APIVersion,
+			QuoteReply:         ic.QuoteReply,
+			SendSeen:           ic.SendSeen,
+			ReactionLevel:      ic.ReactionLevel,
+			ReactionEmoji:      ic.ReactionEmoji,
+			ReactionDoneMode:   ic.ReactionDoneMode,
+			ReactionDoneEmoji:  ic.ReactionDoneEmoji,
+			TextStyle:          ic.TextStyle,
+			IdentitySync:       ic.IdentitySync,
+			RateLimitEnabled:   ic.RateLimitEnabled,
+			RateLimitMax:       ic.RateLimitMax,
+			RateLimitWindowSec: ic.RateLimitWindowSec,
 		}
 
 		ch, err := New(zaloCfg, msgBus, pairingSvc, pendingStore)

@@ -106,7 +106,7 @@ func (s *PGContactStore) ListContacts(ctx context.Context, opts store.ContactLis
 
 	query := `SELECT id, channel_type, channel_instance, sender_id, user_id,
 		COALESCE(NULLIF(metadata->>'display_title', ''), display_name), username, avatar_url, peer_kind, contact_type, thread_id, thread_type, merged_id,
-		first_seen_at, last_seen_at
+		first_seen_at, last_seen_at, metadata
 		FROM channel_contacts` + where
 	if opts.OrderByFirstSeen {
 		query += " ORDER BY first_seen_at DESC, id DESC"
@@ -136,12 +136,16 @@ func (s *PGContactStore) ListContacts(ctx context.Context, opts store.ContactLis
 	var contacts []store.ChannelContact
 	for rows.Next() {
 		var c store.ChannelContact
+		var metadata []byte
 		if err := rows.Scan(
 			&c.ID, &c.ChannelType, &c.ChannelInstance, &c.SenderID, &c.UserID,
 			&c.DisplayName, &c.Username, &c.AvatarURL, &c.PeerKind, &c.ContactType, &c.ThreadID, &c.ThreadType, &c.MergedID,
-			&c.FirstSeenAt, &c.LastSeenAt,
+			&c.FirstSeenAt, &c.LastSeenAt, &metadata,
 		); err != nil {
 			return nil, err
+		}
+		if len(metadata) > 0 && string(metadata) != "{}" {
+			c.Metadata = metadata
 		}
 		contacts = append(contacts, c)
 	}

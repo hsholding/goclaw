@@ -968,7 +968,14 @@
     "logsTitle": "하트비트 로그",
     "refresh": "새로 고침",
     "noLogs": "아직 하트비트 로그 없음.",
-    "logsPagination": "{{total}}개 중 {{from}}–{{to}}"
+    "logsPagination": "{{total}}개 중 {{from}}–{{to}}",
+    "targetGroup": "그룹",
+    "targetNick": {
+      "primary": "주 계정",
+      "secondary": "보조 계정"
+    },
+    "targetBot": "봇",
+    "targetBotOld": "이전 봇"
   },
   "permissions": {
     "title": "권한",

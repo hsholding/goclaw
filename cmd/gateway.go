@@ -877,6 +877,20 @@ func runGateway() {
 			gl.SetGroupMemberLister(channelMgr.ListGroupMembers)
 		}
 	}
+	// Wire stores on zalo_directory_access tool (owner-only access grants from chat)
+	if t, ok := toolsReg.Get("zalo_directory_access"); ok {
+		if da, ok := t.(tools.DirectoryAccessAware); ok && pgStores != nil && pgStores.Contacts != nil && pgStores.Tenants != nil {
+			deps := tools.DirectoryAccessDeps{
+				Contacts:         pgStores.Contacts,
+				ListPeople:       pgStores.Tenants.ListUsers,
+				ListGroupMembers: channelMgr.ListGroupMembers,
+			}
+			if pgStores.Agents != nil {
+				deps.MigrateUserData = pgStores.Agents.MigrateUserDataOnMerge
+			}
+			da.SetDirectoryAccessDeps(deps)
+		}
+	}
 	// Wire group lister on zalo_list_groups tool
 	if t, ok := toolsReg.Get("zalo_list_groups"); ok {
 		if gl, ok := t.(tools.GroupListerAware); ok {

@@ -241,6 +241,7 @@ func (l *Loop) buildMessages(ctx context.Context, history []providers.Message, s
 		OwnerIDs:               l.ownerIDs,
 		SenderID:               store.SenderIDFromContext(ctx),
 		SenderName:             senderName,
+		VerifiedPerson:         store.VerifiedPersonFromContext(ctx),
 		Mode:                   mode,
 		ToolNames:              toolNames,
 		SkillsSummary:          l.resolveSkillsSummary(ctx, skillFilter),

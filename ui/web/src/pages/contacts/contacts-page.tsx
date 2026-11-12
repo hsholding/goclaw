@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, Contact, Info, Merge, RefreshCw, Search, Unlink } from "lucide-react";
 import { useUiStore } from "@/stores/use-ui-store";
@@ -21,6 +21,9 @@ import { useContacts } from "./hooks/use-contacts";
 import { useContactMerge } from "./hooks/use-contact-merge";
 import { MergeContactsDialog } from "./merge-contacts-dialog";
 import { ContactsTable } from "./contacts-table";
+import { PersonProfileDialog } from "./person-profile-dialog";
+import { useTenantUsersList } from "./hooks/use-tenant-users-list";
+import { personAttr, type TenantUserData } from "@/types/tenant";
 
 const CHANNEL_TYPES = ["telegram", "discord", "slack", "whatsapp", "zalo_oa", "zalo_personal", "feishu", "bitrix24"];
 const PERM_CHANNELS = ["telegram", "discord", "zalo", "slack", "feishu", "bitrix24"] as const;
@@ -51,6 +54,15 @@ export function ContactsPage() {
     offset: (page - 1) * pageSize,
   });
   const { unmerge } = useContactMerge();
+
+  // People (tenant users) behind merged contacts, keyed by row ID.
+  const { users: tenantUsers } = useTenantUsersList();
+  const people = useMemo(() => new Map(tenantUsers.map((u) => [u.id, u])), [tenantUsers]);
+  const [editingPerson, setEditingPerson] = useState<TenantUserData | null>(null);
+  const knownLevels = useMemo(
+    () => [...new Set(tenantUsers.map((u) => personAttr(u, "level")).filter(Boolean))].sort(),
+    [tenantUsers],
+  );
 
   const spinning = useMinLoading(fetching);
   const showSkeleton = useDeferredLoading(loading && contacts.length === 0);
@@ -201,6 +213,8 @@ export function ContactsPage() {
             page={page}
             pageSize={pageSize}
             totalPages={totalPages}
+            people={people}
+            onEditPerson={setEditingPerson}
             onToggleSelect={toggleSelect}
             onToggleSelectAll={toggleSelectAll}
             onPageChange={setPage}
@@ -208,6 +222,13 @@ export function ContactsPage() {
           />
         )}
       </div>
+
+      {/* Person (tenant user) attributes dialog */}
+      <PersonProfileDialog
+        person={editingPerson}
+        knownLevels={knownLevels}
+        onOpenChange={(open) => { if (!open) setEditingPerson(null); }}
+      />
 
       {/* Merge dialog */}
       <MergeContactsDialog

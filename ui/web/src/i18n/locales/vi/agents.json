@@ -996,7 +996,14 @@
     "logsTitle": "Nhật ký Heartbeat",
     "refresh": "Làm mới",
     "noLogs": "Chưa có nhật ký heartbeat.",
-    "logsPagination": "{{from}}–{{to}} / {{total}}"
+    "logsPagination": "{{from}}–{{to}} / {{total}}",
+    "targetGroup": "Nhóm",
+    "targetNick": {
+      "primary": "Zalo chính",
+      "secondary": "Zalo phụ"
+    },
+    "targetBot": "Bot",
+    "targetBotOld": "Bot cũ"
   },
   "hooks": {
     "card": {

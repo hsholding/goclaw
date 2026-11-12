@@ -567,12 +567,14 @@
       "pairing": "配对（需要验证码）",
       "open": "开放（接受所有）",
       "allowlist": "仅白名单",
+      "directory": "人员目录（仅已关联人员）",
       "disabled": "禁用"
     },
     "group_policy": {
       "open": "开放（接受所有）",
       "pairing": "配对（需要审批）",
       "allowlist": "仅白名单",
+      "directory": "人员目录（仅已关联人员）",
       "disabled": "禁用"
     },
     "mention_mode": {

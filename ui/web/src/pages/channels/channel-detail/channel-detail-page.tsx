@@ -9,6 +9,7 @@ import { ChannelHeader } from "./channel-header";
 import { ChannelGeneralTab } from "./channel-general-tab";
 import { ChannelCredentialsTab } from "./channel-credentials-tab";
 import { ChannelGroupsTab } from "./channel-groups-tab";
+import { ChannelZaloSettingsTab } from "./channel-zalo-settings-tab";
 import { ChannelManagersTab } from "./channel-managers-tab";
 import { ChannelContextsTab } from "./channel-contexts-tab";
 import { ChannelDiagnosticsCard } from "./channel-diagnostics-card";
@@ -38,8 +39,12 @@ const baseChannelDetailTabs = new Set(["general", "credentials", "contexts", "ma
 export function resolveChannelDetailTab(
   requestedTab: string | null,
   isTelegram: boolean,
+  isZaloPersonal = false,
 ) {
   if (!requestedTab) return DEFAULT_CHANNEL_DETAIL_TAB;
+  if (requestedTab === "zalo") {
+    return isZaloPersonal ? "zalo" : DEFAULT_CHANNEL_DETAIL_TAB;
+  }
   if (requestedTab === "groups") {
     return isTelegram ? "groups" : DEFAULT_CHANNEL_DETAIL_TAB;
   }
@@ -91,6 +96,7 @@ export function ChannelDetailPage({
   })();
 
   const isTelegram = instance?.channel_type === "telegram";
+  const isZaloPersonal = instance?.channel_type === "zalo_personal";
   const supportsReauth = instance
     ? channelsWithAuth.has(instance.channel_type)
     : false;
@@ -100,8 +106,8 @@ export function ChannelDetailPage({
 
   useEffect(() => {
     if (!instance) return;
-    setActiveTab(resolveChannelDetailTab(searchParams.get("tab"), isTelegram));
-  }, [instance, isTelegram, searchParams]);
+    setActiveTab(resolveChannelDetailTab(searchParams.get("tab"), isTelegram, isZaloPersonal));
+  }, [instance, isTelegram, isZaloPersonal, searchParams]);
 
   useEffect(() => {
     if (!instance) return;
@@ -206,6 +212,11 @@ export function ChannelDetailPage({
                   {t("detail.tabs.groups")}
                 </TabsTrigger>
               )}
+              {isZaloPersonal && (
+                <TabsTrigger value="zalo">
+                  {t("detail.tabs.zalo", { defaultValue: "Zalo settings" })}
+                </TabsTrigger>
+              )}
               <TabsTrigger value="contexts">
                 {t("detail.tabs.contexts")}
               </TabsTrigger>
@@ -235,6 +246,15 @@ export function ChannelDetailPage({
                   instance={instance}
                   onUpdate={updateInstance}
                   listManagerGroups={listManagerGroups}
+                />
+              </TabsContent>
+            )}
+
+            {isZaloPersonal && (
+              <TabsContent value="zalo" className="mt-4">
+                <ChannelZaloSettingsTab
+                  instance={instance}
+                  onUpdate={updateInstance}
                 />
               </TabsContent>
             )}

@@ -139,6 +139,8 @@ func (h *ChannelInstancesHandler) RegisterRoutes(mux *http.ServeMux) {
 	}
 	if h.tenantStore != nil {
 		mux.HandleFunc("GET /v1/tenant-users", h.auth(h.handleListTenantUsers))
+		mux.HandleFunc("POST /v1/tenant-users", h.adminAuth(h.handleCreateTenantUser))
+		mux.HandleFunc("PATCH /v1/tenant-users/{id}", h.adminAuth(h.handleUpdateTenantUserProfile))
 	}
 
 	// Unified user search (contacts + tenant_users)

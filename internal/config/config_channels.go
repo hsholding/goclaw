@@ -209,15 +209,29 @@ type ZaloConfig struct {
 }
 
 type ZaloPersonalConfig struct {
-	Enabled         bool                `json:"enabled"`
-	AllowFrom       FlexibleStringSlice `json:"allow_from"`
-	DMPolicy        string              `json:"dm_policy,omitempty"`        // "pairing" (default), "allowlist", "open", "disabled"
-	GroupPolicy     string              `json:"group_policy,omitempty"`     // "open" (default), "allowlist", "disabled"
-	RequireMention  *bool               `json:"require_mention,omitempty"`  // require @bot mention in groups (default true)
-	HistoryLimit    int                 `json:"history_limit,omitempty"`    // max pending group messages for context (default 50, 0=disabled)
-	CredentialsPath string              `json:"credentials_path,omitempty"` // path to saved cookies JSON
-	BlockReply      *bool               `json:"block_reply,omitempty"`      // override gateway block_reply (nil = inherit)
-	ChatBehavior    *ChatBehaviorConfig `json:"chat_behavior,omitempty"`    // override gateway chat behavior (nil = inherit)
+	Enabled           bool                `json:"enabled"`
+	AllowFrom         FlexibleStringSlice `json:"allow_from"`
+	DMPolicy          string              `json:"dm_policy,omitempty"`           // "pairing" (default), "allowlist", "directory", "open", "disabled"
+	GroupPolicy       string              `json:"group_policy,omitempty"`        // "open" (default), "allowlist", "directory", "disabled"
+	RequireMention    *bool               `json:"require_mention,omitempty"`     // require @bot mention in groups (default true)
+	HistoryLimit      int                 `json:"history_limit,omitempty"`       // max pending group messages for context (default 50, 0=disabled)
+	CredentialsPath   string              `json:"credentials_path,omitempty"`    // path to saved cookies JSON
+	BlockReply        *bool               `json:"block_reply,omitempty"`         // override gateway block_reply (nil = inherit)
+	ChatBehavior      *ChatBehaviorConfig `json:"chat_behavior,omitempty"`       // override gateway chat behavior (nil = inherit)
+	APIVersion        int                 `json:"api_version,omitempty"`         // zpw_ver reported to Zalo (0 = built-in default)
+	QuoteReply        string              `json:"quote_reply,omitempty"`         // reply as a quote: "group" (default), "all", "off"
+	SendSeen          *bool               `json:"send_seen,omitempty"`           // mark handled messages as seen (default true)
+	ReactionLevel     string              `json:"reaction_level,omitempty"`      // "off" (default), "minimal", "full" — status reaction on the user's message
+	ReactionEmoji     string              `json:"reaction_emoji,omitempty"`      // zca reaction icon for the status reaction (default "/-strong" = like)
+	ReactionDoneMode  string              `json:"reaction_done_mode,omitempty"`  // when the reply is sent: "remove" the reaction (default) or "change" it to reaction_done_emoji
+	ReactionDoneEmoji string              `json:"reaction_done_emoji,omitempty"` // reaction left on the message in "change" mode (default "/-ok")
+	TextStyle         *bool               `json:"text_style,omitempty"`          // render markdown + colour tags as Zalo text styles (default true); false = plain text
+	IdentitySync      *bool               `json:"identity_sync,omitempty"`       // store each sender's globalId and re-link known people after a bot-account change (default true)
+
+	// Outgoing send pacing: at most RateLimitMax sends per RateLimitWindowSec.
+	RateLimitEnabled   *bool `json:"rate_limit_enabled,omitempty"`        // default true
+	RateLimitMax       int   `json:"rate_limit_max,omitempty"`            // default 20
+	RateLimitWindowSec int   `json:"rate_limit_window_seconds,omitempty"` // default 30
 }
 
 type FeishuConfig struct {

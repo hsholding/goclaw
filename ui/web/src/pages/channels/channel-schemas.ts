@@ -61,12 +61,19 @@ const dmPolicyOptions = [
   { value: "disabled", label: "Disabled" },
 ];
 
+// "directory" admits only senders linked to a person on the Contacts page.
+// Offered where the channel collects rejected senders so they can be linked.
+const directoryPolicyOption = { value: "directory", label: "Directory (linked people only)" };
+const dmPolicyOptionsWithDirectory = [...dmPolicyOptions, directoryPolicyOption];
+
 export const groupPolicyOptions = [
   { value: "open", label: "Open (accept all)" },
   { value: "pairing", label: "Pairing (require approval)" },
   { value: "allowlist", label: "Allowlist only" },
   { value: "disabled", label: "Disabled" },
 ];
+
+const groupPolicyOptionsWithDirectory = [...groupPolicyOptions, directoryPolicyOption];
 
 const mentionModeOptions = [
   { value: "strict", label: "Default (follow @mention setting)" },
@@ -217,10 +224,11 @@ export const configSchema: Record<string, FieldDef[]> = {
     ...chatBehaviorOverrideFields,
   ],
   zalo_personal: [
-    { key: "dm_policy", label: "DM Policy", type: "select", options: dmPolicyOptions, defaultValue: "allowlist" },
-    { key: "group_policy", label: "Group Policy", type: "select", options: groupPolicyOptions, defaultValue: "allowlist" },
+    { key: "dm_policy", label: "DM Policy", type: "select", options: dmPolicyOptionsWithDirectory, defaultValue: "allowlist" },
+    { key: "group_policy", label: "Group Policy", type: "select", options: groupPolicyOptionsWithDirectory, defaultValue: "allowlist" },
     { key: "require_mention", label: "Require @mention in groups", type: "boolean", defaultValue: true },
     { key: "allow_from", label: "Allowed Users", type: "tags", help: "Zalo user IDs or group IDs" },
+    { key: "api_version", label: "Zalo API Version (zpw_ver)", type: "number", advanced: true, help: "Leave empty for the built-in default (671). Changing it can lock the account out — test on a spare account first." },
     ...chatBehaviorOverrideFields,
   ],
   whatsapp: [

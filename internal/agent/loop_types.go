@@ -686,6 +686,10 @@ type RunRequest struct {
 	// tags durable without storing inline image bytes.
 	enrichedInputMessage    providers.Message
 	hasEnrichedInputMessage bool
+
+	// VerifiedPerson is the tenant user the sender is merged into through a
+	// contact merge; nil when the sender is not linked to anyone.
+	VerifiedPerson *store.VerifiedPerson
 }
 
 // RunResult is the output of a completed agent run.

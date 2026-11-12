@@ -1,0 +1,3854 @@
+{
+ "context": {
+  "uid": "5550001112223334445",
+  "API_VERSION": 671,
+  "language": "en"
+ },
+ "signals": [
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 401,
+    "data": {
+     "seqId": 100,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "typeRequest": 3
+     }
+    }
+   },
+   "response": {
+    "callId": 555,
+    "sessId": "srv_sess",
+    "rtpServer": "9.9.9.9:9000",
+    "rtcpServer": "9.9.9.9:9001",
+    "ts": 1700000000000,
+    "fromId": "11",
+    "toId": "22",
+    "protocol": 5,
+    "zrtc_config": {
+     "x": 1
+    },
+    "servers": [
+     {
+      "rtpaddr": "9.9.9.9:9000",
+      "rtcpaddr": "9.9.9.9:9001"
+     }
+    ],
+    "zrtpKey": "zk"
+   },
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 401,
+     "data": {
+      "callId": 555,
+      "sessId": "srv_sess",
+      "rtpServer": "9.9.9.9:9000",
+      "rtcpServer": "9.9.9.9:9001",
+      "ts": 1700000000000,
+      "fromId": "11",
+      "toId": "22",
+      "protocol": 5,
+      "zrtc_config": {
+       "x": 1
+      },
+      "servers": [
+       {
+        "rtpaddr": "9.9.9.9:9000",
+        "rtcpaddr": "9.9.9.9:9001"
+       }
+      ],
+      "zrtpKey": "zk",
+      "id": 555,
+      "status": 0,
+      "msg": "",
+      "showDebugInfo": 0,
+      "showShareScreenBtn": 1,
+      "type": 401,
+      "seqId": 100,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "requestVoiceCall",
+     "args": [
+      "6660001112223334445",
+      {
+       "callType": 3
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 401,
+     "seqId": 100,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "typeRequest": 3
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 401,
+     "seqId": 100,
+     "response": {
+      "callId": 555,
+      "sessId": "srv_sess",
+      "rtpServer": "9.9.9.9:9000",
+      "rtcpServer": "9.9.9.9:9001",
+      "ts": 1700000000000,
+      "fromId": "11",
+      "toId": "22",
+      "protocol": 5,
+      "zrtc_config": {
+       "x": 1
+      },
+      "servers": [
+       {
+        "rtpaddr": "9.9.9.9:9000",
+        "rtcpaddr": "9.9.9.9:9001"
+       }
+      ],
+      "zrtpKey": "zk",
+      "id": 555,
+      "status": 0,
+      "msg": "",
+      "showDebugInfo": 0,
+      "showShareScreenBtn": 1
+     }
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 401,
+    "data": {
+     "seqId": 101,
+     "params": "{\"callerId\":\"6660001112223334445\",\"callId\":777,\"codec\":\"[1]\"}"
+    }
+   },
+   "response": {
+    "ts": 5,
+    "rtpIP": "8.8.8.8:1"
+   },
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 401,
+     "data": {
+      "ts": 5,
+      "rtpIP": "8.8.8.8:1",
+      "id": 777,
+      "callId": 777,
+      "fromId": "5550001112223334445",
+      "toId": "6660001112223334445",
+      "protocol": 3,
+      "status": 0,
+      "sessId": "6660001112223334445_777_401",
+      "msg": "",
+      "showDebugInfo": 0,
+      "showShareScreenBtn": 1,
+      "zrtc_config": {},
+      "servers": [
+       {
+        "rtpaddr": "8.8.8.8:1",
+        "rtcpaddr": "8.8.8.8:1",
+        "spTcp": 1,
+        "bonus": 0
+       }
+      ],
+      "type": 401,
+      "seqId": 101,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "requestVoiceCall",
+     "args": [
+      "6660001112223334445",
+      {
+       "callId": 777,
+       "callType": 1,
+       "codec": "[1]"
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 401,
+     "seqId": 101,
+     "params": {
+      "callerId": "6660001112223334445",
+      "callId": 777,
+      "codec": "[1]"
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 401,
+     "seqId": 101,
+     "response": {
+      "ts": 5,
+      "rtpIP": "8.8.8.8:1",
+      "id": 777,
+      "callId": 777,
+      "fromId": "5550001112223334445",
+      "toId": "6660001112223334445",
+      "protocol": 3,
+      "status": 0,
+      "sessId": "6660001112223334445_777_401",
+      "msg": "",
+      "showDebugInfo": 0,
+      "showShareScreenBtn": 1,
+      "zrtc_config": {},
+      "servers": [
+       {
+        "rtpaddr": "8.8.8.8:1",
+        "rtcpaddr": "8.8.8.8:1",
+        "spTcp": 1,
+        "bonus": 0
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 401,
+    "data": {
+     "seqId": 102,
+     "params": {
+      "partnerId": "6660001112223334445",
+      "callId": 777
+     }
+    }
+   },
+   "response": {
+    "ts": 5,
+    "servers": [
+     {
+      "rtpaddr": "7.7.7.7:7",
+      "rtcpaddr": "7.7.7.7:8"
+     }
+    ]
+   },
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 401,
+     "data": {
+      "ts": 5,
+      "servers": [
+       {
+        "rtpaddr": "7.7.7.7:7",
+        "rtcpaddr": "7.7.7.7:8"
+       }
+      ],
+      "id": 777,
+      "callId": 777,
+      "fromId": "5550001112223334445",
+      "toId": "6660001112223334445",
+      "protocol": 3,
+      "status": 0,
+      "sessId": "6660001112223334445_777_401",
+      "msg": "",
+      "showDebugInfo": 0,
+      "showShareScreenBtn": 1,
+      "zrtc_config": {},
+      "type": 401,
+      "seqId": 102,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "requestVoiceCall",
+     "args": [
+      "6660001112223334445",
+      {
+       "callId": 777,
+       "callType": 1
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 401,
+     "seqId": 102,
+     "params": {
+      "partnerId": "6660001112223334445",
+      "callId": 777
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 401,
+     "seqId": 102,
+     "response": {
+      "ts": 5,
+      "servers": [
+       {
+        "rtpaddr": "7.7.7.7:7",
+        "rtcpaddr": "7.7.7.7:8"
+       }
+      ],
+      "id": 777,
+      "callId": 777,
+      "fromId": "5550001112223334445",
+      "toId": "6660001112223334445",
+      "protocol": 3,
+      "status": 0,
+      "sessId": "6660001112223334445_777_401",
+      "msg": "",
+      "showDebugInfo": 0,
+      "showShareScreenBtn": 1,
+      "zrtc_config": {}
+     }
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 402,
+    "data": {
+     "seqId": 103,
+     "params": {
+      "callerId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      },
+      "sessionId": "sid",
+      "status": 1
+     }
+    }
+   },
+   "response": {
+    "ok": 1
+   },
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 402,
+     "data": {
+      "ok": 1,
+      "type": 402,
+      "seqId": 103,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "answerVoiceCall",
+     "args": [
+      "6660001112223334445",
+      777,
+      {
+       "sessionId": "sess_777",
+       "rtpAddress": "1.1.1.1:1000",
+       "rtcpAddress": "1.1.1.1:1001",
+       "codec": "[]",
+       "extendData": {
+        "callType": 0
+       },
+       "status": 1
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 402,
+     "seqId": 103,
+     "params": {
+      "callerId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      },
+      "sessionId": "sid",
+      "status": 1
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 402,
+     "seqId": 103,
+     "response": {
+      "ok": 1
+     }
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 403,
+    "data": {
+     "seqId": 104,
+     "params": {
+      "uid": "6660001112223334445"
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 403,
+     "data": {
+      "type": 403,
+      "seqId": 104,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "holdVoiceCall",
+     "args": [
+      "6660001112223334445",
+      {
+       "isResponse": false
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 403,
+     "seqId": 104,
+     "params": {
+      "uid": "6660001112223334445"
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 403,
+     "seqId": 104,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 404,
+    "data": {
+     "seqId": 105,
+     "params": {
+      "uid": "6660001112223334445"
+     }
+    }
+   },
+   "response": {
+    "held": true
+   },
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 404,
+     "data": {
+      "held": true,
+      "type": 404,
+      "seqId": 105,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "holdVoiceCall",
+     "args": [
+      "6660001112223334445",
+      {
+       "isResponse": true
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 404,
+     "seqId": 105,
+     "params": {
+      "uid": "6660001112223334445"
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 404,
+     "seqId": 105,
+     "response": {
+      "held": true
+     }
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 405,
+    "data": {
+     "seqId": 106,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      },
+      "callType": 3
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 405,
+     "data": {
+      "type": 405,
+      "seqId": 106,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "cancelVoiceCall",
+     "args": [
+      "6660001112223334445",
+      777,
+      {
+       "callType": 3
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 405,
+     "seqId": 106,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      },
+      "callType": 3
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 405,
+     "seqId": 106,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 406,
+    "data": {
+     "seqId": 107,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      }
+     }
+    }
+   },
+   "response": {
+    "ended": 1
+   },
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 406,
+     "data": {
+      "ended": 1,
+      "type": 406,
+      "seqId": 107,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "endVoiceCall",
+     "args": [
+      "6660001112223334445",
+      777,
+      {
+       "status": 3
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 406,
+     "seqId": 107,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      }
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 406,
+     "seqId": 107,
+     "response": {
+      "ended": 1
+     }
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 406,
+    "data": {
+     "seqId": 108,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      },
+      "status": 9
+     }
+    }
+   },
+   "response": "string result",
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 406,
+     "data": {
+      "type": 406,
+      "seqId": 108,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "endVoiceCall",
+     "args": [
+      "6660001112223334445",
+      777,
+      {
+       "status": 9
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 406,
+     "seqId": 108,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      },
+      "status": 9
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 406,
+     "seqId": 108,
+     "response": "string result"
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 407,
+    "data": {
+     "seqId": 109,
+     "params": {
+      "callerId": "6660001112223334445",
+      "callId": 777
+     }
+    }
+   },
+   "response": null,
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 407,
+     "data": {
+      "type": 407,
+      "seqId": 109,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "ringRingVoiceCall",
+     "args": [
+      "6660001112223334445",
+      777,
+      {
+       "status": 0
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 407,
+     "seqId": 109,
+     "params": {
+      "callerId": "6660001112223334445",
+      "callId": 777
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 407,
+     "seqId": 109,
+     "response": null
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 408,
+    "data": {
+     "seqId": 110,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      },
+      "duration": 61,
+      "status": 2
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 408,
+     "data": {
+      "type": 408,
+      "seqId": 110,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "logEndVoiceCall",
+     "args": [
+      "6660001112223334445",
+      777,
+      {
+       "duration": 61,
+       "status": 2
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 408,
+     "seqId": 110,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      },
+      "duration": 61,
+      "status": 2
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 408,
+     "seqId": 110,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 409,
+    "data": {
+     "seqId": 111,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      }
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 409,
+     "data": {
+      "type": 409,
+      "seqId": 111,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "answerAckVoiceCall",
+     "args": [
+      "6660001112223334445",
+      777
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 409,
+     "seqId": 111,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      }
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 409,
+     "seqId": 111,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 411,
+    "data": {
+     "seqId": 112,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      }
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 411,
+     "data": {
+      "type": 411,
+      "seqId": 112,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "unholdVoiceCall",
+     "args": [
+      "6660001112223334445",
+      {
+       "isResponse": false
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 411,
+     "seqId": 112,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      }
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 411,
+     "seqId": 112,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 412,
+    "data": {
+     "seqId": 113,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      }
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 412,
+     "data": {
+      "type": 412,
+      "seqId": 113,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "unholdVoiceCall",
+     "args": [
+      "6660001112223334445",
+      {
+       "isResponse": true
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 412,
+     "seqId": 113,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      }
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 412,
+     "seqId": 113,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 413,
+    "data": {
+     "seqId": 114,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      },
+      "isOnCam": 1,
+      "isOnMic": false
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 413,
+     "data": {
+      "type": 413,
+      "seqId": 114,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "updateCallMediaState",
+     "args": [
+      "6660001112223334445",
+      777,
+      {
+       "isOnCam": 1,
+       "isOnMic": false
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 413,
+     "seqId": 114,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      },
+      "isOnCam": 1,
+      "isOnMic": false
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 413,
+     "seqId": 114,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 415,
+    "data": {
+     "seqId": 115,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      },
+      "isOnCam": "yes",
+      "isOnMic": -1
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 415,
+     "data": {
+      "type": 415,
+      "seqId": 115,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "updateCallMediaState",
+     "args": [
+      "6660001112223334445",
+      777,
+      {
+       "isOnMic": -1
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 415,
+     "seqId": 115,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      },
+      "isOnCam": "yes",
+      "isOnMic": -1
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 415,
+     "seqId": 115,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 416,
+    "data": {
+     "seqId": 116,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      },
+      "subCommand": 4
+     }
+    }
+   },
+   "response": {
+    "result": "ringing",
+    "status": 99,
+    "id": 1
+   },
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 416,
+     "data": {
+      "result": "ringing",
+      "status": 0,
+      "id": 777,
+      "type": 416,
+      "seqId": 116,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "sendRequestVoiceCall",
+     "args": [
+      "6660001112223334445",
+      {
+       "callId": 777,
+       "session": "sess_777",
+       "rtpAddress": "1.1.1.1:1000",
+       "rtcpAddress": "1.1.1.1:1001",
+       "codec": "[]",
+       "extendData": {
+        "callType": 0
+       },
+       "subCommand": 4
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 416,
+     "seqId": 116,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      },
+      "subCommand": 4
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 416,
+     "seqId": 116,
+     "response": {
+      "result": "ringing",
+      "status": 0,
+      "id": 777
+     }
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 416,
+    "data": {
+     "seqId": 117,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      }
+     }
+    }
+   },
+   "response": "not an object",
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 416,
+     "data": {
+      "status": 0,
+      "id": 777,
+      "type": 416,
+      "seqId": 117,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "sendRequestVoiceCall",
+     "args": [
+      "6660001112223334445",
+      {
+       "callId": 777,
+       "session": "sess_777",
+       "rtpAddress": "1.1.1.1:1000",
+       "rtcpAddress": "1.1.1.1:1001",
+       "codec": "[]",
+       "extendData": {
+        "callType": 0
+       },
+       "subCommand": 3
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 416,
+     "seqId": 117,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      }
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 416,
+     "seqId": 117,
+     "response": {
+      "status": 0,
+      "id": 777
+     }
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 417,
+    "data": {
+     "seqId": 118,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      }
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 417,
+     "data": {
+      "type": 417,
+      "seqId": 118,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "requestAudioToVideoCall",
+     "args": [
+      "6660001112223334445",
+      777,
+      {
+       "status": 0
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 417,
+     "seqId": 118,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      }
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 417,
+     "seqId": 118,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 418,
+    "data": {
+     "seqId": 119,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      },
+      "status": 0
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 418,
+     "data": {
+      "type": 418,
+      "seqId": 119,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "requestShareScreenCall",
+     "args": [
+      "6660001112223334445",
+      777,
+      {
+       "status": 0
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 418,
+     "seqId": 119,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      },
+      "status": 0
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 418,
+     "seqId": 119,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 501,
+    "data": {
+     "seqId": 120,
+     "params": {
+      "groupId": 3003,
+      "typeRequest": 1,
+      "partners": [
+       "1002"
+      ],
+      "data": {
+       "n": 1
+      }
+     }
+    }
+   },
+   "response": {
+    "params": "{}"
+   },
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 501,
+     "data": {
+      "params": "{}",
+      "type": 501,
+      "seqId": 120,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "requestGroupCall",
+     "args": [
+      "3003",
+      {
+       "typeRequest": 1,
+       "data": {
+        "n": 1
+       },
+       "partners": [
+        "1002"
+       ]
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 501,
+     "seqId": 120,
+     "params": {
+      "groupId": 3003,
+      "typeRequest": 1,
+      "partners": [
+       "1002"
+      ],
+      "data": {
+       "n": 1
+      }
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 501,
+     "seqId": 120,
+     "response": {
+      "params": "{}"
+     }
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 12433,
+    "data": {
+     "seqId": 121,
+     "params": {
+      "groupId": "3003",
+      "callType": 6
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 12433,
+     "data": {
+      "type": 12433,
+      "seqId": 121,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "requestGroupCall",
+     "args": [
+      "3003",
+      {
+       "typeRequest": 6,
+       "partners": []
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 12433,
+     "seqId": 121,
+     "params": {
+      "groupId": "3003",
+      "callType": 6
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 12433,
+     "seqId": 121,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 502,
+    "data": {
+     "seqId": 122,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001,
+      "groupId": 3003,
+      "session": "g_sess",
+      "callType": 1,
+      "status": 2,
+      "data": {
+       "a": 1
+      },
+      "partners": [
+       "1002",
+       1003
+      ]
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 502,
+     "data": {
+      "type": 502,
+      "seqId": 122,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "addUserGroupCall",
+     "args": [
+      888,
+      {
+       "hostCall": "1001",
+       "groupId": "3003",
+       "session": "g_sess",
+       "callType": 1,
+       "partners": [
+        "1002",
+        1003
+       ],
+       "rtpAddress": "",
+       "rtcpAddress": "",
+       "data": {
+        "a": 1
+       }
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 502,
+     "seqId": 122,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001,
+      "groupId": 3003,
+      "session": "g_sess",
+      "callType": 1,
+      "status": 2,
+      "data": {
+       "a": 1
+      },
+      "partners": [
+       "1002",
+       1003
+      ]
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 502,
+     "seqId": 122,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 503,
+    "data": {
+     "seqId": 123,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001,
+      "groupId": 3003,
+      "session": "g_sess",
+      "callType": 1,
+      "status": 2,
+      "data": {
+       "a": 1
+      },
+      "partners": [
+       "1002",
+       1003
+      ]
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 503,
+     "data": {
+      "type": 503,
+      "seqId": 123,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "answerGroupCall",
+     "args": [
+      888,
+      {
+       "hostCall": "1001",
+       "groupId": "3003",
+       "session": "g_sess",
+       "callType": 1,
+       "status": 2,
+       "data": {
+        "a": 1
+       }
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 503,
+     "seqId": 123,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001,
+      "groupId": 3003,
+      "session": "g_sess",
+      "callType": 1,
+      "status": 2,
+      "data": {
+       "a": 1
+      },
+      "partners": [
+       "1002",
+       1003
+      ]
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 503,
+     "seqId": 123,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 12436,
+    "data": {
+     "seqId": 124,
+     "params": {
+      "callId": 888
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 12436,
+     "data": {
+      "type": 12436,
+      "seqId": 124,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "answerGroupCall",
+     "args": [
+      888,
+      {
+       "hostCall": ""
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 12436,
+     "seqId": 124,
+     "params": {
+      "callId": 888
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 12436,
+     "seqId": 124,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 504,
+    "data": {
+     "seqId": 125,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001,
+      "groupId": 3003,
+      "session": "g_sess",
+      "callType": 1,
+      "status": 2,
+      "data": {
+       "a": 1
+      },
+      "partners": [
+       "1002",
+       1003
+      ]
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 504,
+     "data": {
+      "type": 504,
+      "seqId": 125,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "cancelGroupCall",
+     "args": [
+      888,
+      {
+       "hostCall": "1001",
+       "groupId": "3003",
+       "session": "g_sess",
+       "callType": 1,
+       "status": 2,
+       "data": {
+        "a": 1
+       }
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 504,
+     "seqId": 125,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001,
+      "groupId": 3003,
+      "session": "g_sess",
+      "callType": 1,
+      "status": 2,
+      "data": {
+       "a": 1
+      },
+      "partners": [
+       "1002",
+       1003
+      ]
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 504,
+     "seqId": 125,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 505,
+    "data": {
+     "seqId": 126,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001,
+      "groupId": 3003,
+      "session": "g_sess",
+      "callType": 1,
+      "status": 2,
+      "data": {
+       "a": 1
+      },
+      "partners": [
+       "1002",
+       1003
+      ]
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 505,
+     "data": {
+      "type": 505,
+      "seqId": 126,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "endGroupCall",
+     "args": [
+      888,
+      {
+       "hostCall": "1001",
+       "groupId": "3003",
+       "session": "g_sess",
+       "callType": 1,
+       "status": 2,
+       "data": {
+        "a": 1
+       }
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 505,
+     "seqId": 126,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001,
+      "groupId": 3003,
+      "session": "g_sess",
+      "callType": 1,
+      "status": 2,
+      "data": {
+       "a": 1
+      },
+      "partners": [
+       "1002",
+       1003
+      ]
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 505,
+     "seqId": 126,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 506,
+    "data": {
+     "seqId": 127,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001,
+      "groupId": 3003,
+      "session": "g_sess",
+      "callType": 1,
+      "status": 2,
+      "data": {
+       "a": 1
+      },
+      "partners": [
+       "1002",
+       1003
+      ]
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 506,
+     "data": {
+      "type": 506,
+      "seqId": 127,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "ringRingGroupCall",
+     "args": [
+      888,
+      {
+       "hostCall": "1001",
+       "groupId": "3003",
+       "session": "g_sess",
+       "callType": 1,
+       "status": 2,
+       "data": {
+        "a": 1
+       }
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 506,
+     "seqId": 127,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001,
+      "groupId": 3003,
+      "session": "g_sess",
+      "callType": 1,
+      "status": 2,
+      "data": {
+       "a": 1
+      },
+      "partners": [
+       "1002",
+       1003
+      ]
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 506,
+     "seqId": 127,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 507,
+    "data": {
+     "seqId": 128,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001,
+      "groupId": 3003,
+      "session": "g_sess",
+      "callType": 1,
+      "status": 2,
+      "data": {
+       "a": 1
+      },
+      "partners": [
+       "1002",
+       1003
+      ],
+      "duration": 120
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 507,
+     "data": {
+      "type": 507,
+      "seqId": 128,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "finishGroupCall",
+     "args": [
+      888,
+      {
+       "hostCall": "1001",
+       "callType": 1,
+       "duration": 120,
+       "data": {
+        "a": 1
+       }
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 507,
+     "seqId": 128,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001,
+      "groupId": 3003,
+      "session": "g_sess",
+      "callType": 1,
+      "status": 2,
+      "data": {
+       "a": 1
+      },
+      "partners": [
+       "1002",
+       1003
+      ],
+      "duration": 120
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 507,
+     "seqId": 128,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 508,
+    "data": {
+     "seqId": 129,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001,
+      "groupId": 3003,
+      "session": "g_sess",
+      "callType": 1,
+      "status": 2,
+      "data": {
+       "a": 1
+      },
+      "partners": [
+       "1002",
+       1003
+      ]
+     }
+    }
+   },
+   "response": {
+    "state": 1
+   },
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 508,
+     "data": {
+      "state": 1,
+      "type": 508,
+      "seqId": 129,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "getGroupCallState",
+     "args": [
+      888,
+      "1001",
+      1
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 508,
+     "seqId": 129,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001,
+      "groupId": 3003,
+      "session": "g_sess",
+      "callType": 1,
+      "status": 2,
+      "data": {
+       "a": 1
+      },
+      "partners": [
+       "1002",
+       1003
+      ]
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 508,
+     "seqId": 129,
+     "response": {
+      "state": 1
+     }
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 509,
+    "data": {
+     "seqId": 130,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001,
+      "userId": 2002,
+      "callstate": 3,
+      "audioState": 1,
+      "videostate": 0,
+      "params": {
+       "p": 1
+      }
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 509,
+     "data": {
+      "type": 509,
+      "seqId": 130,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "pingGroupCall",
+     "args": [
+      888,
+      {
+       "hostCall": "1001",
+       "userId": "2002",
+       "callState": 3,
+       "audioState": 1,
+       "videoState": 0,
+       "params": {
+        "p": 1
+       }
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 509,
+     "seqId": 130,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001,
+      "userId": 2002,
+      "callstate": 3,
+      "audioState": 1,
+      "videostate": 0,
+      "params": {
+       "p": 1
+      }
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 509,
+     "seqId": 130,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 510,
+    "data": {
+     "seqId": 131,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001,
+      "callState": 2
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 510,
+     "data": {
+      "type": 510,
+      "seqId": 131,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "broadcastGroupCallState",
+     "args": [
+      888,
+      {
+       "hostCall": "1001",
+       "callState": 2
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 510,
+     "seqId": 131,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001,
+      "callState": 2
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 510,
+     "seqId": 131,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 511,
+    "data": {
+     "seqId": 132,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001,
+      "userId": "2002",
+      "params": {
+       "j": 1
+      }
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 511,
+     "data": {
+      "type": 511,
+      "seqId": 132,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "joinGroupCall",
+     "args": [
+      888,
+      {
+       "hostCall": "1001",
+       "userId": "2002",
+       "data": {
+        "j": 1
+       }
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 511,
+     "seqId": 132,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001,
+      "userId": "2002",
+      "params": {
+       "j": 1
+      }
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 511,
+     "seqId": 132,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 512,
+    "data": {
+     "seqId": 133,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 512,
+     "data": {
+      "type": 512,
+      "seqId": 133,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "shareScreenGroupCall",
+     "args": [
+      888,
+      {
+       "hostCall": "1001"
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 512,
+     "seqId": 133,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 512,
+     "seqId": 133,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 513,
+    "data": {
+     "seqId": 134,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001,
+      "groupId": 3003,
+      "session": "g_sess",
+      "callType": 1,
+      "status": 2,
+      "data": {
+       "a": 1
+      },
+      "partners": [
+       "1002",
+       1003
+      ]
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 513,
+     "data": {
+      "type": 513,
+      "seqId": 134,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "sendRequestGroupCall",
+     "args": [
+      "3003",
+      {
+       "callId": 888,
+       "hostCall": "1001",
+       "session": "g_sess",
+       "callType": 1,
+       "partners": [
+        "1002",
+        1003
+       ],
+       "rtpAddress": "",
+       "rtcpAddress": "",
+       "data": {
+        "a": 1
+       }
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 513,
+     "seqId": 134,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001,
+      "groupId": 3003,
+      "session": "g_sess",
+      "callType": 1,
+      "status": 2,
+      "data": {
+       "a": 1
+      },
+      "partners": [
+       "1002",
+       1003
+      ]
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 513,
+     "seqId": 134,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 12434,
+    "data": {
+     "seqId": 135,
+     "params": {
+      "groupId": 3003,
+      "callId": 888
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 12434,
+     "data": {
+      "type": 12434,
+      "seqId": 135,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "sendRequestGroupCall",
+     "args": [
+      "3003",
+      {
+       "callId": 888,
+       "session": "",
+       "partners": [],
+       "rtpAddress": "",
+       "rtcpAddress": ""
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 12434,
+     "seqId": 135,
+     "params": {
+      "groupId": 3003,
+      "callId": 888
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 12434,
+     "seqId": 135,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 514,
+    "data": {
+     "seqId": 136,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001,
+      "groupId": 3003,
+      "session": "g_sess",
+      "callType": 1,
+      "status": 2,
+      "data": {
+       "a": 1
+      },
+      "partners": [
+       "1002",
+       1003
+      ]
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 514,
+     "data": {
+      "type": 514,
+      "seqId": 136,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "notifyGroupCall",
+     "args": [
+      888,
+      {
+       "hostCall": "1001",
+       "callType": 1,
+       "data": {
+        "a": 1
+       }
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 514,
+     "seqId": 136,
+     "params": {
+      "callId": 888,
+      "hostCall": 1001,
+      "groupId": 3003,
+      "session": "g_sess",
+      "callType": 1,
+      "status": 2,
+      "data": {
+       "a": 1
+      },
+      "partners": [
+       "1002",
+       1003
+      ]
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 514,
+     "seqId": 136,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 12447,
+    "data": {
+     "seqId": 137,
+     "params": {
+      "callId": 888
+     }
+    }
+   },
+   "response": {},
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 12447,
+     "data": {
+      "type": 12447,
+      "seqId": 137,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "notifyGroupCall",
+     "args": [
+      888,
+      {
+       "hostCall": ""
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 12447,
+     "seqId": 137,
+     "params": {
+      "callId": 888
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 12447,
+     "seqId": 137,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 999,
+    "data": {
+     "seqId": 138,
+     "params": {
+      "anything": 1
+     }
+    }
+   },
+   "response": {
+    "ignored": true
+   },
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 999,
+     "data": {
+      "type": 999,
+      "seqId": 138,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 999,
+     "seqId": 138,
+     "params": {
+      "anything": 1
+     }
+    },
+    {
+     "event": "signal_response",
+     "type": 999,
+     "seqId": 138,
+     "response": {}
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 406,
+    "data": {
+     "seqId": 139,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      }
+     }
+    }
+   },
+   "response": {},
+   "error": "boom",
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 406,
+     "data": {
+      "type": 406,
+      "seqId": 139,
+      "errorCode": -1,
+      "errorMessage": "boom"
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "endVoiceCall",
+     "args": [
+      "6660001112223334445",
+      777,
+      {
+       "status": 3
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 406,
+     "seqId": 139,
+     "params": {
+      "calleeId": "6660001112223334445",
+      "callId": 777,
+      "session": "sess_777",
+      "rtpAddress": "1.1.1.1:1000",
+      "rtcpAddress": "1.1.1.1:1001",
+      "codec": "[]",
+      "extendData": {
+       "callType": 0
+      }
+     }
+    },
+    {
+     "event": "error",
+     "message": "boom"
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 401,
+    "data": {
+     "seqId": 140,
+     "params": {
+      "calleeId": "6660001112223334445"
+     }
+    }
+   },
+   "response": {},
+   "error": "Missing voice_call service URL",
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 401,
+     "data": {
+      "type": 401,
+      "seqId": 140,
+      "errorCode": -1,
+      "errorMessage": "Missing voice_call service URL"
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "requestVoiceCall",
+     "args": [
+      "6660001112223334445",
+      {
+       "callType": 1
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "event": "signal_sent",
+     "type": 401,
+     "seqId": 140,
+     "params": {
+      "calleeId": "6660001112223334445"
+     }
+    },
+    {
+     "event": "error",
+     "message": "Missing voice_call service URL"
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "data": {
+     "type": 406,
+     "seqId": 1,
+     "calleeId": "6660001112223334445",
+     "callId": 5
+    }
+   },
+   "response": {
+    "ok": true
+   },
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 406,
+     "data": {
+      "ok": true,
+      "type": 406,
+      "seqId": 1,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "endVoiceCall",
+     "args": [
+      "6660001112223334445",
+      5,
+      {
+       "status": 3
+      }
+     ]
+    }
+   ],
+   "events": []
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": "407",
+    "data": {
+     "params": "{\"callerId\":\"6660001112223334445\",\"callId\":6}"
+    }
+   },
+   "response": {
+    "ok": true
+   },
+   "error": null,
+   "sent": [
+    {
+     "type": "recvSignal",
+     "command": 407,
+     "data": {
+      "ok": true,
+      "type": 407,
+      "seqId": 0,
+      "errorCode": 0,
+      "errorMessage": "Successful."
+     }
+    }
+   ],
+   "calls": [
+    {
+     "name": "ringRingVoiceCall",
+     "args": [
+      "6660001112223334445",
+      6,
+      {
+       "status": 0
+      }
+     ]
+    }
+   ],
+   "events": []
+  },
+  {
+   "msg": {
+    "type": "sendSignal",
+    "command": 0,
+    "data": {}
+   },
+   "response": {
+    "ok": true
+   },
+   "error": null,
+   "sent": [],
+   "calls": [],
+   "events": []
+  },
+  {
+   "msg": {
+    "type": "sendSignal"
+   },
+   "response": {
+    "ok": true
+   },
+   "error": null,
+   "sent": [],
+   "calls": [],
+   "events": []
+  }
+ ],
+ "ipc": [
+  {
+   "msg": {
+    "type": "request",
+    "command": "getAliasName",
+    "data": {
+     "uid": "6660001112223334445",
+     "name": "Alice"
+    }
+   },
+   "sent": [
+    {
+     "type": "response",
+     "command": "getAliasName",
+     "data": {
+      "uid": "6660001112223334445",
+      "aliasName": "Alice"
+     }
+    }
+   ],
+   "events": []
+  },
+  {
+   "msg": {
+    "type": "getAliasName",
+    "data": {
+     "uid": 5
+    }
+   },
+   "sent": [
+    {
+     "type": "response",
+     "command": "getAliasName",
+     "data": {
+      "uid": 5,
+      "aliasName": ""
+     }
+    }
+   ],
+   "events": []
+  },
+  {
+   "msg": {
+    "type": "request",
+    "command": "getAliasName"
+   },
+   "sent": [
+    {
+     "type": "response",
+     "command": "getAliasName",
+     "data": {
+      "aliasName": ""
+     }
+    }
+   ],
+   "events": []
+  },
+  {
+   "msg": {
+    "type": "endCall",
+    "data": {
+     "reason": "hangup",
+     "duration": 3
+    }
+   },
+   "sent": [],
+   "events": [
+    {
+     "event": "call_ended",
+     "data": {
+      "reason": "hangup",
+      "duration": 3
+     }
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "update",
+    "command": "endCall",
+    "data": null
+   },
+   "sent": [],
+   "events": [
+    {
+     "event": "call_ended",
+     "data": null
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "stats",
+    "data": {
+     "bitrate": 1
+    }
+   },
+   "sent": [],
+   "events": [
+    {
+     "event": "call_stats",
+     "data": {
+      "bitrate": 1
+     }
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "x",
+    "command": "stats"
+   },
+   "sent": [],
+   "events": [
+    {
+     "event": "call_stats"
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "unknown",
+    "data": 1
+   },
+   "sent": [],
+   "events": []
+  },
+  {
+   "msg": {
+    "type": "ready"
+   },
+   "sent": [
+    {
+     "type": "update",
+     "command": "init",
+     "data": {
+      "local": {
+       "id": "5550001112223334445",
+       "name": "Tester",
+       "avatar": "https://a/me.jpg"
+      },
+      "osInfo": "macOS",
+      "mainWindowId": 1,
+      "logPath": "/var/folders/hb/g7l826fd7ddgqvc76gd3_vpr0000gn/T/zalo-call-golden",
+      "zrtcLogPath": "/var/folders/hb/g7l826fd7ddgqvc76gd3_vpr0000gn/T/zalo-call-golden",
+      "dumpPath": "/var/folders/hb/g7l826fd7ddgqvc76gd3_vpr0000gn/T/zalo-call-golden",
+      "clientVersion": 671,
+      "language": "en",
+      "timeoutMakeCall2ZRtp": 30000,
+      "enablePreviewDeviceOutgoing": false,
+      "enablePreviewDeviceIncall": true,
+      "enableUnstableConnecting": true,
+      "autoAudioInput": true,
+      "autoAudioOutput": true,
+      "defaultAudInputDevice": "",
+      "defaultAudOutputDevice": "",
+      "defaultVidDevice": ""
+     }
+    }
+   ],
+   "events": [
+    {
+     "event": "ready"
+    }
+   ]
+  },
+  {
+   "msg": {
+    "type": "ready"
+   },
+   "sent": [],
+   "events": []
+  }
+ ],
+ "forward": [
+  {
+   "data": {
+    "params": "{\"id\":1,\"uidN\":\"6660001112223334445\",\"rtpIP\":\"1.1.1.1:1\"}"
+   },
+   "act": "request",
+   "actType": "voip",
+   "sent": [
+    {
+     "type": "control",
+     "data": {
+      "act": "request",
+      "act_type": "voip",
+      "inCallStatus": "zalo",
+      "data": {
+       "params": "{\"id\":1,\"uidN\":\"6660001112223334445\",\"rtpIP\":\"1.1.1.1:1\"}",
+       "callId": 1,
+       "callerId": "6660001112223334445",
+       "id": 1
+      }
+     }
+    }
+   ],
+   "events": [
+    {
+     "event": "incoming_call",
+     "callId": 1,
+     "callerId": "6660001112223334445"
+    }
+   ]
+  },
+  {
+   "data": {
+    "callId": 1,
+    "codec": "[c]",
+    "params": {
+     "a": 1
+    }
+   },
+   "act": "answer",
+   "actType": "voip",
+   "sent": [
+    {
+     "type": "control",
+     "data": {
+      "act": "ring_ring",
+      "act_type": "voip",
+      "inCallStatus": "zalo",
+      "data": {
+       "callId": 1,
+       "codec": "[c]",
+       "params": "{\"a\":1}"
+      }
+     }
+    },
+    {
+     "type": "control",
+     "data": {
+      "act": "answer",
+      "act_type": "voip",
+      "inCallStatus": "zalo",
+      "data": {
+       "callId": 1,
+       "codec": "[c]",
+       "params": "{\"a\":1}",
+       "id": 1
+      }
+     }
+    }
+   ],
+   "events": []
+  },
+  {
+   "data": {
+    "callId": 1,
+    "params": "{\"a\":2}"
+   },
+   "act": "answer",
+   "actType": "voip",
+   "sent": [
+    {
+     "type": "control",
+     "data": {
+      "act": "answer",
+      "act_type": "voip",
+      "inCallStatus": "zalo",
+      "data": {
+       "callId": 1,
+       "params": "{\"a\":2}",
+       "id": 1
+      }
+     }
+    }
+   ],
+   "events": []
+  },
+  {
+   "data": {
+    "call_id": 2
+   },
+   "act": "ringring",
+   "actType": "voip",
+   "sent": [
+    {
+     "type": "control",
+     "data": {
+      "act": "ring_ring",
+      "act_type": "voip",
+      "inCallStatus": "zalo",
+      "data": {
+       "call_id": 2,
+       "callId": 2,
+       "id": 2
+      }
+     }
+    }
+   ],
+   "events": []
+  },
+  {
+   "data": {
+    "id": 2,
+    "params": {
+     "b": 1
+    }
+   },
+   "act": "answer",
+   "actType": "",
+   "sent": [
+    {
+     "type": "control",
+     "data": {
+      "act": "answer",
+      "act_type": "voip",
+      "inCallStatus": "zalo",
+      "data": {
+       "id": 2,
+       "params": "{\"b\":1}",
+       "callId": 2
+      }
+     }
+    }
+   ],
+   "events": []
+  },
+  {
+   "data": {
+    "callId": 2
+   },
+   "act": "end",
+   "actType": "voip",
+   "sent": [
+    {
+     "type": "control",
+     "data": {
+      "act": "end_call",
+      "act_type": "voip",
+      "inCallStatus": "zalo",
+      "data": {
+       "callId": 2,
+       "id": 2
+      }
+     }
+    }
+   ],
+   "events": []
+  },
+  {
+   "data": {
+    "callId": 2
+   },
+   "act": "endcall",
+   "actType": "voip",
+   "sent": [
+    {
+     "type": "control",
+     "data": {
+      "act": "end_call",
+      "act_type": "voip",
+      "inCallStatus": "zalo",
+      "data": {
+       "callId": 2,
+       "id": 2
+      }
+     }
+    }
+   ],
+   "events": []
+  },
+  {
+   "data": {
+    "callId": 3
+   },
+   "act": "answerack",
+   "actType": "voip",
+   "sent": [
+    {
+     "type": "control",
+     "data": {
+      "act": "answer_ack",
+      "act_type": "voip",
+      "inCallStatus": "zalo",
+      "data": {
+       "callId": 3,
+       "id": 3
+      }
+     }
+    }
+   ],
+   "events": []
+  },
+  {
+   "data": {
+    "callId": 4,
+    "hostCall": 1001,
+    "groupId": 3003
+   },
+   "act": "group_request",
+   "actType": "voip",
+   "sent": [
+    {
+     "type": "control",
+     "data": {
+      "act": "group_request",
+      "act_type": "voip",
+      "inCallStatus": "zalo",
+      "data": {
+       "callId": 4,
+       "hostCall": 1001,
+       "groupId": 3003,
+       "id": 4
+      }
+     }
+    }
+   ],
+   "events": [
+    {
+     "event": "incoming_call",
+     "callId": 4,
+     "callerId": "1001"
+    }
+   ]
+  },
+  {
+   "data": {
+    "callId": 4
+   },
+   "act": "group_ringring",
+   "actType": "voip",
+   "sent": [
+    {
+     "type": "control",
+     "data": {
+      "act": "group_ring_ring",
+      "act_type": "voip",
+      "inCallStatus": "zalo",
+      "data": {
+       "callId": 4,
+       "id": 4
+      }
+     }
+    }
+   ],
+   "events": []
+  },
+  {
+   "data": {
+    "callId": 4
+   },
+   "act": "group_end",
+   "actType": "voip",
+   "sent": [
+    {
+     "type": "control",
+     "data": {
+      "act": "group_end_call",
+      "act_type": "voip",
+      "inCallStatus": "zalo",
+      "data": {
+       "callId": 4,
+       "id": 4
+      }
+     }
+    }
+   ],
+   "events": []
+  },
+  {
+   "data": {
+    "callId": 4
+   },
+   "act": "group_endcall",
+   "actType": "custom",
+   "sent": [
+    {
+     "type": "control",
+     "data": {
+      "act": "group_end_call",
+      "act_type": "custom",
+      "inCallStatus": "zalo",
+      "data": {
+       "callId": 4,
+       "id": 4
+      }
+     }
+    }
+   ],
+   "events": []
+  },
+  {
+   "data": {},
+   "act": "answer",
+   "actType": "voip",
+   "sent": [
+    {
+     "type": "control",
+     "data": {
+      "act": "answer",
+      "act_type": "voip",
+      "inCallStatus": "zalo",
+      "data": {}
+     }
+    }
+   ],
+   "events": []
+  },
+  {
+   "data": {
+    "callId": 5
+   },
+   "act": "answer",
+   "actType": "voip",
+   "sent": [
+    {
+     "type": "control",
+     "data": {
+      "act": "ring_ring",
+      "act_type": "voip",
+      "inCallStatus": "zalo",
+      "data": {
+       "callId": 5,
+       "codec": "[]",
+       "params": "{}"
+      }
+     }
+    },
+    {
+     "type": "control",
+     "data": {
+      "act": "answer",
+      "act_type": "voip",
+      "inCallStatus": "zalo",
+      "data": {
+       "callId": 5,
+       "id": 5
+      }
+     }
+    }
+   ],
+   "events": []
+  },
+  {
+   "data": {
+    "callId": 6,
+    "extra": [
+     1,
+     2
+    ]
+   },
+   "act": "onoff_camera",
+   "actType": "voip",
+   "sent": [
+    {
+     "type": "control",
+     "data": {
+      "act": "onoff_camera",
+      "act_type": "voip",
+      "inCallStatus": "zalo",
+      "data": {
+       "callId": 6,
+       "extra": [
+        1,
+        2
+       ],
+       "id": 6
+      }
+     }
+    }
+   ],
+   "events": []
+  }
+ ],
+ "groupCalls": [
+  {
+   "options": {
+    "groupId": 3003,
+    "partners": [
+     1002,
+     "1003"
+    ]
+   },
+   "sent": [
+    {
+     "type": "request",
+     "command": "makeCall",
+     "data": {
+      "partner": [
+       {
+        "id": "1002",
+        "name": "",
+        "avatar": ""
+       },
+       {
+        "id": "1003",
+        "name": "",
+        "avatar": ""
+       }
+      ],
+      "type": 5,
+      "groupInfo": {
+       "id": "3003",
+       "name": "3003",
+       "avatar": ""
+      }
+     }
+    }
+   ]
+  },
+  {
+   "options": {
+    "groupId": "3003",
+    "groupName": "Team",
+    "groupAvatar": "g.jpg",
+    "isVideoCall": true,
+    "members": [
+     {
+      "id": 1002,
+      "name": "Bob",
+      "avatar": "b.jpg"
+     },
+     {
+      "id": "1003"
+     }
+    ]
+   },
+   "sent": [
+    {
+     "type": "request",
+     "command": "makeCall",
+     "data": {
+      "partner": [
+       {
+        "id": "1002",
+        "name": "Bob",
+        "avatar": "b.jpg"
+       },
+       {
+        "id": "1003",
+        "name": "",
+        "avatar": ""
+       }
+      ],
+      "type": 6,
+      "groupInfo": {
+       "id": "3003",
+       "name": "Team",
+       "avatar": "g.jpg"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "options": {
+    "groupId": "3003",
+    "callType": 6,
+    "isVideoCall": false
+   },
+   "sent": [
+    {
+     "type": "request",
+     "command": "makeCall",
+     "data": {
+      "partner": [],
+      "type": 6,
+      "groupInfo": {
+       "id": "3003",
+       "name": "3003",
+       "avatar": ""
+      }
+     }
+    }
+   ]
+  },
+  {
+   "options": {
+    "groupId": "3003",
+    "callType": 5,
+    "isVideoCall": true,
+    "members": [],
+    "partners": [
+     "9"
+    ]
+   },
+   "sent": [
+    {
+     "type": "request",
+     "command": "makeCall",
+     "data": {
+      "partner": [
+       {
+        "id": "9",
+        "name": "",
+        "avatar": ""
+       }
+      ],
+      "type": 5,
+      "groupInfo": {
+       "id": "3003",
+       "name": "3003",
+       "avatar": ""
+      }
+     }
+    }
+   ]
+  },
+  {
+   "options": {
+    "groupId": "3003",
+    "callType": 3
+   },
+   "sent": [
+    {
+     "type": "request",
+     "command": "makeCall",
+     "data": {
+      "partner": [],
+      "type": 6,
+      "groupInfo": {
+       "id": "3003",
+       "name": "3003",
+       "avatar": ""
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

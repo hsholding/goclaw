@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -31,21 +33,29 @@ type Listener struct {
 	client      *WSClient
 	cipherKey   string
 	connectedAt time.Time
-	stopped     bool         // prevents reconnect after Stop()
-	reconnTimer *time.Timer  // pending reconnect timer, cancelled on Stop()
+	stopped     bool        // prevents reconnect after Stop()
+	reconnTimer *time.Timer // pending reconnect timer, cancelled on Stop()
 
 	retryStates map[string]*retryState
 
 	uploadCallbacks sync.Map // fileID (string) → chan string (fileURL)
 
 	messageCh      chan Message
+	eventCh        chan Event
 	disconnectedCh chan CloseInfo
 	closedCh       chan CloseInfo
 	errorCh        chan error
 
 	pingCancel context.CancelFunc
-	cancel     context.CancelFunc
-	wg         sync.WaitGroup
+
+	// Silent-disconnect detection is armed only after the server has been
+	// seen answering a ping (a frame arriving shortly after one). If Zalo
+	// does not answer pings on this connection, an idle chat must not be
+	// mistaken for a dead socket, so no read deadline is applied.
+	lastPingAt   atomic.Int64 // unix nanos of the last ping sent
+	pingAnswered atomic.Bool
+	cancel       context.CancelFunc
+	wg           sync.WaitGroup
 }
 
 // RegisterUploadCallback registers a callback channel for a file upload completion.
@@ -86,6 +96,7 @@ func NewListener(sess *Session) (*Listener, error) {
 		wsURL:          wsURL,
 		retryStates:    buildListenerRetryStates(sess.Settings),
 		messageCh:      make(chan Message, msgBufferSize),
+		eventCh:        make(chan Event, msgBufferSize),
 		disconnectedCh: make(chan CloseInfo, 4),
 		closedCh:       make(chan CloseInfo, 1),
 		errorCh:        make(chan error, 16),
@@ -93,7 +104,13 @@ func NewListener(sess *Session) (*Listener, error) {
 }
 
 // Channel accessors.
-func (ln *Listener) Messages() <-chan Message      { return ln.messageCh }
+func (ln *Listener) Messages() <-chan Message { return ln.messageCh }
+
+// Events delivers non-message events (recalls, reactions, typing, group and
+// friend events). The channel is buffered and drops the oldest entry when
+// full, so a slow or absent consumer never blocks the read loop.
+func (ln *Listener) Events() <-chan Event { return ln.eventCh }
+
 func (ln *Listener) Disconnected() <-chan CloseInfo { return ln.disconnectedCh }
 func (ln *Listener) Closed() <-chan CloseInfo       { return ln.closedCh }
 func (ln *Listener) Errors() <-chan error           { return ln.errorCh }
@@ -171,32 +188,31 @@ func (ln *Listener) run(ctx context.Context) {
 			return
 		}
 
-		var data []byte
-		var err error
-
-		// Apply read deadline if ping loop is active (cipher key received).
-		// Detects silent disconnects where Zalo stops sending without closing.
+		// Once the ping loop is active (cipher key received) every read gets a
+		// real socket deadline. gorilla's ReadMessage does not observe ctx, so
+		// the deadline must be set on the connection itself; this is what
+		// detects a silent disconnect where Zalo stops sending without closing.
 		ln.mu.RLock()
 		hasPing := ln.pingCancel != nil
+		client := ln.client
 		ln.mu.RUnlock()
-
-		if hasPing {
-			readCtx, rcancel := context.WithTimeout(ctx, ln.readDeadline())
-			data, err = ln.client.ReadMessage(readCtx)
-			rcancel()
-		} else {
-			data, err = ln.client.ReadMessage(ctx)
+		if client == nil {
+			return
 		}
-
+		if hasPing && ln.pingAnswered.Load() {
+			client.SetReadDeadline(time.Now().Add(ln.readDeadline()))
+		}
+		data, err := client.ReadMessage(ctx)
 		if err != nil {
 			ci := parseWSCloseInfo(err)
-			// Distinguish read timeout (silent disconnect) from real close.
-			// If the parent ctx is still alive but we got a deadline/cancel error,
-			// it was the per-read timeout that expired.
-			if ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
+			var netErr net.Error
+			if ctx.Err() == nil && errors.As(err, &netErr) && netErr.Timeout() {
 				ci = CloseInfo{Code: 1006, Reason: "read timeout (silent disconnect)"}
 				slog.Warn("zalo_personal silent disconnect detected")
 			}
+			// The connection is unusable after a read error; close it so the
+			// socket is not leaked across reconnects.
+			client.CloseQuiet()
 			ln.handleDisconnect(ctx, ci)
 			return
 		}
@@ -221,6 +237,7 @@ func (ln *Listener) handleFrame(ctx context.Context, data []byte) {
 	if len(data) < 4 {
 		return
 	}
+	ln.notePingAnswer()
 
 	version := data[0]
 	cmd := binary.LittleEndian.Uint16(data[1:3])
@@ -247,6 +264,8 @@ func (ln *Listener) handleFrame(ctx context.Context, data []byte) {
 		ln.handleGroupMessages(ctx, envelope.Data, envelope.Encrypt)
 	case "1_601_0":
 		ln.handleControlEvents(ctx, envelope.Data, envelope.Encrypt)
+	case "1_602_0":
+		ln.handleTypingEvents(ctx, envelope.Data, envelope.Encrypt)
 	case "1_3000_0":
 		slog.Warn("zalo_personal: duplicate connection detected, closing")
 		ln.mu.RLock()
@@ -255,6 +274,40 @@ func (ln *Listener) handleFrame(ctx context.Context, data []byte) {
 		if client != nil {
 			client.Close(CloseCodeDuplicate, "duplicate")
 		}
+	default:
+		switch {
+		case cmd == 612:
+			// zca-js matches reactions on cmd alone, regardless of version/subCmd.
+			ln.handleReactions(ctx, envelope.Data, envelope.Encrypt)
+		case cmd == 502 || cmd == 522:
+			ln.handleReceipts(ctx, cmd, subCmd, envelope.Data, envelope.Encrypt)
+		case (cmd == 510 || cmd == 511) && subCmd == 1:
+			ln.handleHistory(ctx, EventOldMessages, cmd, subCmd, envelope.Data, envelope.Encrypt)
+		case cmd == 610 || cmd == 611:
+			ln.handleHistory(ctx, EventOldReactions, cmd, subCmd, envelope.Data, envelope.Encrypt)
+		case cmd > 4 && envelope.Data != "":
+			// Anything else with a payload is surfaced as a raw event.
+			ln.handleRawFrame(ctx, cmd, subCmd, envelope.Data, envelope.Encrypt)
+		}
+	}
+}
+
+// pingAnswerWindow is how soon after a ping a frame must arrive to count as
+// the server answering it.
+const pingAnswerWindow = 5 * time.Second
+
+// notePingAnswer records that a frame arrived shortly after a ping.
+func (ln *Listener) notePingAnswer() {
+	if ln.pingAnswered.Load() {
+		return
+	}
+	last := ln.lastPingAt.Load()
+	if last == 0 {
+		return
+	}
+	if time.Since(time.Unix(0, last)) <= pingAnswerWindow {
+		ln.pingAnswered.Store(true)
+		slog.Debug("zalo_personal: server answers pings, silent-disconnect detection armed")
 	}
 }
 
@@ -282,4 +335,3 @@ func (ln *Listener) handleCipherKey(ctx context.Context, key *string) {
 		}
 	}
 }
-
