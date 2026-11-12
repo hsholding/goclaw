@@ -47,7 +47,7 @@ func resolveEmbeddingProvider(
 			p := resolveEmbeddingFromDB(masterCtx, providerStore, name, mcfg, providerReg)
 			if p != nil {
 				slog.Info("embedding provider from system_configs", "name", name, "model", p.Model())
-				return p
+				return withEmbeddingBackups(masterCtx, providerStore, providerReg, p, name)
 			}
 			slog.Warn("system_configs embedding.provider not found in DB", "name", name)
 		}
@@ -74,7 +74,7 @@ func resolveEmbeddingProvider(
 		ep := buildEmbeddingProvider(&dbp, es, nil, providerReg)
 		if ep != nil {
 			slog.Info("embedding provider auto-detected", "name", dbp.Name, "model", ep.Model())
-			return ep
+			return withEmbeddingBackups(masterCtx, providerStore, providerReg, ep, dbp.Name)
 		}
 	}
 

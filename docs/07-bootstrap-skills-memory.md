@@ -472,6 +472,45 @@ flowchart TD
 - `MEMORY.md` or `memory.md` at the workspace root
 - `memory/*.md` (recursive, excluding `.git`, `node_modules`, etc.)
 
+### Embedding Key Failover
+
+Memory and semantic search stop the moment embedding does, and a free-tier key
+runs out of quota regularly. A second API key for the **same model** takes over
+automatically: `internal/memory/embeddings_fallback.go`, wired at start-up by
+`cmd/gateway_embedding_backups.go`.
+
+The chain is built from the DB providers, with no extra configuration: the
+chosen embedding provider first, then every other **enabled provider of the
+same `provider_type`**, each built against the primary's model name.
+
+```
+embedding.provider = gehihi  (gemini_native, gemini-embedding-001)
+                   ↓ 429 quota exceeded
+                     gemini2 (gemini_native, gemini-embedding-001)
+```
+
+Rules the chain enforces:
+
+- **Same model only.** A candidate reporting a different `Model()` is refused
+  at construction with a warning. Vectors are positions in a space the model
+  defines, so mixing two models' vectors leaves the store holding incompatible
+  coordinates and semantic search quietly returning nonsense — a failure this
+  gateway has already been through once.
+- **Same provider type only.** An OpenAI key cannot serve a Gemini model.
+- **Only credential failures switch keys.** 401, 402, 403, 408, 429, any 5xx,
+  and transport failures move on to the next key. A 400 or 404 is the request
+  itself and fails once, not once per key — see `worthAnotherKey`.
+- **A refused key rests** for 10 minutes so a batch does not keep probing a
+  spent quota, but it is still tried as a last resort when every other key is
+  also down.
+- **One key means no wrapper.** With nothing to fall back to, the provider is
+  returned unwrapped.
+
+Set `GOCLAW_EMBEDDING_FALLBACK_DISABLED=true` to switch it off.
+
+Note that only the key changes, never the model: re-indexing is never needed
+after a failover, which is the whole reason for the same-model rule.
+
 ---
 
 ## 15. Hybrid Search

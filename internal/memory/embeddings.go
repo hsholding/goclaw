@@ -211,7 +211,7 @@ func (p *OpenAIEmbeddingProvider) Embed(ctx context.Context, texts []string) ([]
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("embedding API error %d: %s", resp.StatusCode, string(body))
+		return nil, &APIError{Provider: p.name, StatusCode: resp.StatusCode, Body: string(body)}
 	}
 
 	var result struct {
