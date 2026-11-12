@@ -62,7 +62,77 @@ type Config struct {
 	Hooks     HooksConfig     `json:"hooks"`
 	Packages  PackagesConfig  `json:"packages"` // runtime package mgmt (GitHub updater)
 	Messages  SystemMsgConfig `json:"system_messages,omitempty"`
+	Media     MediaConfig     `json:"media,omitempty"`
 	mu        sync.RWMutex
+}
+
+// MediaConfig governs how long attachments stay on the gateway's own disk.
+//
+// Every file a person sends and every file the bot sends back is written to
+// the media directory, and nothing used to remove it: a busy public bot fills
+// its disk with photos and documents within weeks. Long-term storage belongs
+// in Google Drive, so the local directory is a cache, and this is how big and
+// how old that cache may get.
+//
+// Nothing is deleted that Drive does not already hold. A file past its age,
+// or the oldest file when the directory is over its size budget, is uploaded
+// to Drive first — privately, with no shareable link — and only removed from
+// disk once Drive confirms it. If Drive is not connected, or the upload fails,
+// the file stays where it is.
+type MediaConfig struct {
+	// RetentionDays is how long a file may sit on local disk before it is
+	// archived to Drive and removed. 0 selects DefaultMediaRetentionDays; a
+	// negative value turns retention by age off.
+	RetentionDays int `json:"retention_days,omitempty"`
+	// MaxGB caps the whole media directory. When it is over budget the oldest
+	// files are archived and removed until it fits, whatever their age. 0
+	// selects DefaultMediaMaxGB; a negative value turns the cap off.
+	MaxGB int `json:"max_gb,omitempty"`
+	// SweepHours is how often the sweep runs. 0 selects
+	// DefaultMediaSweepHours.
+	SweepHours int `json:"sweep_hours,omitempty"`
+	// Disabled turns the sweep off entirely, keeping every file for ever.
+	Disabled bool `json:"disabled,omitempty"`
+}
+
+// Media retention defaults.
+const (
+	DefaultMediaRetentionDays = 30
+	DefaultMediaMaxGB         = 20
+	DefaultMediaSweepHours    = 6
+)
+
+// EffectiveRetentionDays resolves the configured age limit, 0 meaning "no
+// limit by age".
+func (m MediaConfig) EffectiveRetentionDays() int {
+	switch {
+	case m.RetentionDays < 0:
+		return 0
+	case m.RetentionDays == 0:
+		return DefaultMediaRetentionDays
+	default:
+		return m.RetentionDays
+	}
+}
+
+// EffectiveMaxGB resolves the configured size cap, 0 meaning "no cap".
+func (m MediaConfig) EffectiveMaxGB() int {
+	switch {
+	case m.MaxGB < 0:
+		return 0
+	case m.MaxGB == 0:
+		return DefaultMediaMaxGB
+	default:
+		return m.MaxGB
+	}
+}
+
+// EffectiveSweepHours resolves how often the sweep runs.
+func (m MediaConfig) EffectiveSweepHours() int {
+	if m.SweepHours <= 0 {
+		return DefaultMediaSweepHours
+	}
+	return m.SweepHours
 }
 
 // BrandingConfig customizes public app metadata and media used by the web UI.

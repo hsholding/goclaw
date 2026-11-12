@@ -13,6 +13,8 @@ import (
 	"strings"
 
 	"github.com/titanous/json5"
+
+	"github.com/nextlevelbuilder/goclaw/internal/i18n"
 )
 
 const GatewayAllowInsecureNoAuthEnv = "GOCLAW_ALLOW_INSECURE_NO_AUTH"
@@ -154,6 +156,21 @@ func (c *Config) applyEnvOverrides() {
 		if v := os.Getenv(key); v != "" {
 			*dst = v
 		}
+	}
+	// A value that is not a number is ignored rather than silently read as
+	// zero, which for a retention budget would mean "use the default" and
+	// quietly disagree with what the operator wrote.
+	envInt := func(key string, dst *int) {
+		v := strings.TrimSpace(os.Getenv(key))
+		if v == "" {
+			return
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			slog.Warn("env override is not a whole number; ignoring it", "key", key, "value", v)
+			return
+		}
+		*dst = n
 	}
 	envStr("GOCLAW_ANTHROPIC_API_KEY", &c.Providers.Anthropic.APIKey)
 	envStr("GOCLAW_ANTHROPIC_BASE_URL", &c.Providers.Anthropic.APIBase)
@@ -300,6 +317,28 @@ func (c *Config) applyEnvOverrides() {
 	// Deprecation warning for GOCLAW_MODE (removed — PostgreSQL is always active)
 	if v := os.Getenv("GOCLAW_MODE"); v != "" {
 		slog.Warn("GOCLAW_MODE is deprecated; managed mode is now the only mode", "value", v)
+	}
+
+	// Language the gateway speaks when it writes to a person itself — pairing
+	// notices, system messages, chat command replies — rather than relaying
+	// what a model said. It is the operator's choice, not the sender's: a bot
+	// serving one company answers everyone in that company's language.
+	// Equivalent to system_messages.default_locale in the config file.
+	if v := strings.TrimSpace(os.Getenv("GOCLAW_DEFAULT_LOCALE")); v != "" {
+		if i18n.IsSupported(v) {
+			c.Messages.DefaultLocale = v
+		} else {
+			slog.Warn("GOCLAW_DEFAULT_LOCALE is not a supported language; ignoring it", "value", v)
+		}
+	}
+
+	// Media retention — how long attachments stay on local disk before they
+	// are archived to Drive and removed. See MediaConfig.
+	envInt("GOCLAW_MEDIA_RETENTION_DAYS", &c.Media.RetentionDays)
+	envInt("GOCLAW_MEDIA_MAX_GB", &c.Media.MaxGB)
+	envInt("GOCLAW_MEDIA_SWEEP_HOURS", &c.Media.SweepHours)
+	if v := os.Getenv("GOCLAW_MEDIA_RETENTION_DISABLED"); v != "" {
+		c.Media.Disabled = v == "true" || v == "1"
 	}
 
 	// Telemetry
