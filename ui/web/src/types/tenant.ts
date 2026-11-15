@@ -34,8 +34,17 @@ export interface TenantUserData {
 export const PERSON_LEVEL_PATTERN = /^[a-z0-9]+([-_][a-z0-9]+)*$/
 export const PERSON_LEVEL_MAX_LENGTH = 32
 
-/** Reads a person attribute (title / department / level) from tenant user metadata. */
-export function personAttr(user: TenantUserData, key: "title" | "department" | "level"): string {
+/**
+ * Groups offered for people outside the organisation. The group is a label
+ * only: every external person gets the same rules.
+ */
+export const EXTERNAL_GROUPS = ["ban-be", "doi-tac", "cong-dong", "gia-dinh"] as const
+
+/**
+ * Reads a person attribute from tenant user metadata. "external" holds the
+ * group of somebody outside the organisation; empty means an internal person.
+ */
+export function personAttr(user: TenantUserData, key: "title" | "department" | "level" | "external"): string {
   const v = user.metadata?.[key]
   return typeof v === "string" ? v : ""
 }

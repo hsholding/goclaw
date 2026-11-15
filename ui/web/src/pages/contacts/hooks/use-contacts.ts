@@ -11,6 +11,8 @@ export interface ContactFilters {
   channelType?: string;
   peerKind?: string;
   contactType?: string;
+  /** Only accounts linked to a person. */
+  merged?: boolean;
   limit?: number;
   offset?: number;
 }
@@ -29,6 +31,7 @@ export function useContacts(filters: ContactFilters = {}) {
       if (filters.channelType) params.channel_type = filters.channelType;
       if (filters.peerKind) params.peer_kind = filters.peerKind;
       if (filters.contactType) params.contact_type = filters.contactType;
+      if (filters.merged) params.merged = "true";
       if (filters.limit) params.limit = String(filters.limit);
       if (filters.offset !== undefined) params.offset = String(filters.offset);
 

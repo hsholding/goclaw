@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "@/stores/use-toast-store";
 import {
+  EXTERNAL_GROUPS,
   PERSON_LEVEL_MAX_LENGTH,
   PERSON_LEVEL_PATTERN,
   personAttr,
@@ -36,6 +37,7 @@ export function PersonProfileDialog({ person, knownLevels, onOpenChange }: Perso
   const [title, setTitle] = useState("");
   const [department, setDepartment] = useState("");
   const [level, setLevel] = useState("");
+  const [external, setExternal] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -44,9 +46,15 @@ export function PersonProfileDialog({ person, knownLevels, onOpenChange }: Perso
     setTitle(personAttr(person, "title"));
     setDepartment(personAttr(person, "department"));
     setLevel(personAttr(person, "level"));
+    setExternal(personAttr(person, "external"));
   }, [person]);
 
-  const levelValue = level.trim();
+  const isExternal = external !== "";
+  const groupOptions = (EXTERNAL_GROUPS as readonly string[]).includes(external) || !isExternal
+    ? [...EXTERNAL_GROUPS]
+    : [...EXTERNAL_GROUPS, external];
+  // An external person carries no company rank.
+  const levelValue = isExternal ? "" : level.trim();
   const levelValid = levelValue === "" || PERSON_LEVEL_PATTERN.test(levelValue);
 
   const handleSubmit = async () => {
@@ -58,6 +66,7 @@ export function PersonProfileDialog({ person, knownLevels, onOpenChange }: Perso
         title: title.trim(),
         department: department.trim(),
         level: levelValue,
+        external,
       });
       toast.success(t("person.dialogTitle"), t("person.success"));
       onOpenChange(false);
@@ -120,6 +129,24 @@ export function PersonProfileDialog({ person, knownLevels, onOpenChange }: Perso
             </div>
           </div>
           <div>
+            <Label htmlFor="person-kind" className="text-xs">{t("person.kind")}</Label>
+            <select
+              id="person-kind"
+              value={external}
+              onChange={(e) => setExternal(e.target.value)}
+              className="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-base md:text-sm"
+            >
+              <option value="">{t("person.kindInternal")}</option>
+              {groupOptions.map((g) => (
+                <option key={g} value={g}>
+                  {t("person.kindExternal", { group: t(`person.groups.${g}`, { defaultValue: g }) })}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-xs text-muted-foreground">{t("person.kindHint")}</p>
+          </div>
+          {!isExternal && (
+          <div>
             <Label htmlFor="person-level" className="text-xs">{t("person.level")}</Label>
             <Input
               id="person-level"
@@ -141,6 +168,7 @@ export function PersonProfileDialog({ person, knownLevels, onOpenChange }: Perso
             {!levelValid && <p className="mt-1 text-xs text-destructive">{t("person.levelInvalid")}</p>}
             <p className="mt-1 text-xs text-muted-foreground">{t("person.levelHint")}</p>
           </div>
+          )}
         </div>
 
         <DialogFooter>

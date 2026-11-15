@@ -78,6 +78,9 @@ func contactWhereClause(ctx context.Context, opts store.ContactListOpts) (string
 		args = append(args, opts.ContactType)
 		argIdx++
 	}
+	if opts.MergedOnly {
+		conditions = append(conditions, "merged_id IS NOT NULL")
+	}
 	if opts.SnapshotAt != nil {
 		conditions = append(conditions, fmt.Sprintf("first_seen_at <= $%d", argIdx))
 		args = append(args, *opts.SnapshotAt)

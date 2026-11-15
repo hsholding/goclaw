@@ -736,6 +736,9 @@ func (h *ChannelInstancesHandler) handleListContacts(w http.ResponseWriter, r *h
 	if v := r.URL.Query().Get("contact_type"); v != "" {
 		opts.ContactType = v
 	}
+	if v := r.URL.Query().Get("merged"); v == "true" || v == "1" {
+		opts.MergedOnly = true
+	}
 	if v := r.URL.Query().Get("limit"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 200 {
 			opts.Limit = n

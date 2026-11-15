@@ -15,7 +15,8 @@
     "peerKind": "유형",
     "lastSeen": "마지막 접속",
     "merged": "병합됨",
-    "person": "인물"
+    "person": "인물",
+    "tier": "소속"
   },
   "permissionsNote": {
     "title": "연락처 이름에 대한 채널 권한",
@@ -73,10 +74,48 @@
     "success": "인물 정보를 저장했습니다",
     "error": "인물 정보를 저장하지 못했습니다",
     "levelPlaceholder": "예: owner, ceo, manager",
-    "levelInvalid": "소문자, 숫자, 하이픈만 사용할 수 있습니다. 예: quan-ly"
+    "levelInvalid": "소문자, 숫자, 하이픈만 사용할 수 있습니다. 예: quan-ly",
+    "kind": "소속",
+    "kindInternal": "내부: 조직 구성원",
+    "kindExternal": "외부: {{group}}",
+    "kindHint": "내부 인원은 봇을 통해 CRM 같은 조직 시스템을 사용할 수 있습니다. 외부 인원은 봇을 일반 비서로만 사용할 수 있습니다. 그룹은 관리용 표시일 뿐이며 모든 외부 그룹의 규칙은 같습니다.",
+    "externalBadge": "외부 · {{group}}",
+    "groups": {
+      "ban-be": "친구",
+      "doi-tac": "파트너",
+      "cong-dong": "커뮤니티",
+      "gia-dinh": "가족"
+    }
   },
   "identity": {
     "globalId": "Global ID",
     "globalIdHint": "Zalo 글로벌 ID: 모든 봇 계정에서 동일하며, 봇 계정이 바뀌어도 이 사람을 식별하는 데 사용됩니다."
+  },
+  "tabs": {
+    "people": "사람",
+    "accounts": "계정"
+  },
+  "people": {
+    "searchPlaceholder": "이름, 코드, 직함 또는 부서로 검색...",
+    "internal": "내부",
+    "notLinked": "미연결",
+    "noAccount": "연결된 계정 없음",
+    "emptyTitle": "아직 사람이 없습니다",
+    "emptyDescription": "계정이 사람에게 연결되면 여기에 표시됩니다.",
+    "tiers": {
+      "all": "전체",
+      "internal": "내부",
+      "external": "외부",
+      "unlinked": "계정 없음"
+    },
+    "columns": {
+      "person": "사람",
+      "tier": "소속",
+      "level": "등급",
+      "title": "직함",
+      "department": "부서",
+      "accounts": "연결된 계정",
+      "lastSeen": "최근 활동"
+    }
   }
 }

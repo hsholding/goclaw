@@ -38,6 +38,7 @@ type ContactListOpts struct {
 	ChannelInstance  string     // filter by channel instance name
 	PeerKind         string     // "direct" or "group"
 	ContactType      string     // "user" or "group"
+	MergedOnly       bool       // only contacts linked to a tenant user (a person)
 	SnapshotAt       *time.Time // include only contacts discovered at or before this instant
 	OrderByFirstSeen bool       // use immutable discovery order for stable background scans
 	Limit            int

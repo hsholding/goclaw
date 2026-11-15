@@ -84,6 +84,9 @@ func contactWhereSQLite(ctx context.Context, opts store.ContactListOpts) (string
 		conditions = append(conditions, "contact_type = ?")
 		args = append(args, opts.ContactType)
 	}
+	if opts.MergedOnly {
+		conditions = append(conditions, "merged_id IS NOT NULL")
+	}
 	if opts.SnapshotAt != nil {
 		conditions = append(conditions, "first_seen_at <= ?")
 		args = append(args, *opts.SnapshotAt)

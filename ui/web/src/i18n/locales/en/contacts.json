@@ -15,7 +15,8 @@
     "peerKind": "Type",
     "lastSeen": "Last Seen",
     "merged": "Merged",
-    "person": "Person"
+    "person": "Person",
+    "tier": "Belongs to"
   },
   "permissionsNote": {
     "title": "Channel permissions for contact names",
@@ -74,10 +75,48 @@
     "success": "Person details saved",
     "error": "Failed to save person details",
     "levelPlaceholder": "e.g. owner, ceo, manager",
-    "levelInvalid": "Lowercase letters, digits and hyphens only, e.g. quan-ly."
+    "levelInvalid": "Lowercase letters, digits and hyphens only, e.g. quan-ly.",
+    "kind": "Belongs to",
+    "kindInternal": "Internal: member of the organisation",
+    "kindExternal": "External: {{group}}",
+    "kindHint": "Internal people can use the organisation's own systems through the bot, such as the CRM. External people can talk to the bot as a general assistant only; the group is just a label, the rules are the same for all of them.",
+    "externalBadge": "External · {{group}}",
+    "groups": {
+      "ban-be": "Friends",
+      "doi-tac": "Partners",
+      "cong-dong": "Community",
+      "gia-dinh": "Family"
+    }
   },
   "identity": {
     "globalId": "Global ID",
     "globalIdHint": "Zalo global ID: the same from every bot account, used to recognise this person when the bot account changes."
+  },
+  "tabs": {
+    "people": "People",
+    "accounts": "Accounts"
+  },
+  "people": {
+    "searchPlaceholder": "Search by name, code, title or department...",
+    "internal": "Internal",
+    "notLinked": "Not linked",
+    "noAccount": "No account linked",
+    "emptyTitle": "No people yet",
+    "emptyDescription": "People appear here once an account is linked to a person.",
+    "tiers": {
+      "all": "All",
+      "internal": "Internal",
+      "external": "External",
+      "unlinked": "No account"
+    },
+    "columns": {
+      "person": "Person",
+      "tier": "Belongs to",
+      "level": "Level",
+      "title": "Job title",
+      "department": "Department",
+      "accounts": "Linked accounts",
+      "lastSeen": "Last active"
+    }
   }
 }

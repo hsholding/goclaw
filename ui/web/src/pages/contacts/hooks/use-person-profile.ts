@@ -11,6 +11,8 @@ export interface PersonProfileUpdate {
   department?: string;
   /** Lowercase slug on the tenant's own scale; "" clears it. */
   level?: string;
+  /** Group of a person outside the organisation; "" makes them internal. */
+  external?: string;
 }
 
 export function usePersonProfile() {
