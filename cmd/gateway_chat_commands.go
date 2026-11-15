@@ -91,6 +91,9 @@ func handleChatCommand(msg bus.InboundMessage, deps *ConsumerDeps) bool {
 		} else {
 			replyToCommand(msg, deps, i18n.T(locale, i18n.MsgCmdStopNothing))
 		}
+	case chatcmd.CmdWork, chatcmd.CmdWorkGiven, chatcmd.CmdWorkOverdue:
+		replyToCommand(msg, deps, runWorkCommand(
+			commandAgentContext(ctx, deps, agentID), locale, caller, cmd.Name, args, msg.PeerKind == "group"))
 	case chatcmd.CmdStatus:
 		replyToCommand(msg, deps, runStatusCommand(ctx, deps, locale, msg, agentID, sessionKey))
 	default:

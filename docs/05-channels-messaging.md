@@ -768,6 +768,9 @@ not exist.
 | `/dung` | `/stop`, `/huy` | everyone | cancels what is running for this chat |
 | `/model [n]` | `/m` | owner | shows the model in use and the numbered alternatives; with a number, switches |
 | `/swmodel [n]` | `/sw`, `/doimodel` | owner | switches to the numbered model |
+| `/viec` | `/congviec`, `/task` | everyone | tasks given to the caller, nearest deadline first |
+| `/viecgiao` | `/giaoviec`, `/viecdagiao` | everyone | tasks the caller handed out, with each one's progress |
+| `/viectre` | `/viectrehan`, `/trehan` | everyone | tasks past their deadline, either side of them |
 | `/tinhtrang` | `/status` | owner | agent, model, channel, message and token counts for this conversation |
 
 Pieces:

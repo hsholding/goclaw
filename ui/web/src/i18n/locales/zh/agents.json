@@ -1048,6 +1048,8 @@
       "cron_desc": "控制谁可以通过聊天创建和管理定时任务。",
       "context_files": "上下文文件",
       "context_files_desc": "控制谁可以通过聊天修改代理身份文件（SOUL.md等）。",
+      "exec": "Shell 命令 (exec)",
+      "exec_desc": "控制谁可以通过聊天让代理执行 Shell 命令。只有拒绝规则才会限制；后台任务不受影响。",
       "all": "全部 (*)",
       "all_desc": "所有配置类型的完全访问权限。"
     },

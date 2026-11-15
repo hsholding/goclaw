@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/nextlevelbuilder/goclaw/internal/audio"
@@ -257,6 +258,26 @@ func (d *gatewayDeps) wireHTTPHandlersOnServer(
 	// Memory management API
 	if d.pgStores != nil && d.pgStores.Memory != nil {
 		d.server.SetMemoryHandler(httpapi.NewMemoryHandler(d.pgStores.Memory, d.pgStores.Agents))
+	}
+
+	// Ant CRM webhook receiver. Mounted even before the shared secret is
+	// handed over: with no secret it refuses every delivery with 503, which
+	// tells the other side "the route is here, this gateway is not ready" —
+	// where a 404 would be indistinguishable from the request never having
+	// reached GoClaw at all.
+	if d.pgStores != nil && d.pgStores.DB != nil {
+		secret := strings.TrimSpace(os.Getenv(AntCRMWebhookSecretEnv))
+		deliveries := pg.NewAntCRMDeliveryStore(d.pgStores.DB)
+		h := httpapi.NewAntCRMWebhookHandler(secret, deliveries)
+		// What happens after a delivery is accepted: work out who needs to
+		// hear about it, group a bulk change into one message per person,
+		// and send. Left unwired when there is no Zalo channel or no CRM
+		// client — the endpoint then still accepts and records deliveries,
+		// which is what keeps Ant CRM from retrying them for ever.
+		d.antCRMWebhook = h
+		d.server.SetAntCRMWebhookHandler(h)
+		slog.Info("ant crm webhook receiver mounted",
+			"path", "/v1/integrations/ant-crm/webhook", "secret_configured", secret != "")
 	}
 
 	// Knowledge graph API

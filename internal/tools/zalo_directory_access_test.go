@@ -19,7 +19,8 @@ type fakeDirContacts struct {
 	merged, unmerged   int
 }
 
-func sp(s string) *string { return &s }
+//go:fix inline
+func sp(s string) *string { return new(s) }
 
 func (f *fakeDirContacts) ListContacts(_ context.Context, opts store.ContactListOpts) ([]store.ChannelContact, error) {
 	var out []store.ChannelContact
@@ -54,8 +55,8 @@ func (f *fakeDirContacts) GetContactsByMergedID(_ context.Context, id uuid.UUID)
 }
 
 func (f *fakeDirContacts) UpsertContact(_ context.Context, channelType, channelInstance, senderID, _, displayName, _, _, contactType, _, _ string) error {
-	f.contacts = append(f.contacts, store.ChannelContact{ID: uuid.New(), ChannelType: channelType, ChannelInstance: sp(channelInstance),
-		SenderID: senderID, DisplayName: sp(displayName), ContactType: contactType})
+	f.contacts = append(f.contacts, store.ChannelContact{ID: uuid.New(), ChannelType: channelType, ChannelInstance: new(channelInstance),
+		SenderID: senderID, DisplayName: new(displayName), ContactType: contactType})
 	return nil
 }
 
@@ -93,12 +94,12 @@ type dirFixture struct {
 func newDirFixture() *dirFixture {
 	person := func(code, name, level string) store.TenantUserData {
 		meta, _ := json.Marshal(map[string]string{"level": level, "title": "T-" + code})
-		return store.TenantUserData{ID: uuid.New(), UserID: code, DisplayName: sp(name), Metadata: meta}
+		return store.TenantUserData{ID: uuid.New(), UserID: code, DisplayName: new(name), Metadata: meta}
 	}
 	owner, phap, vy := person("HS0001", "Thành Phạm", "chu"), person("HS0006", "Pháp", "ceo"), person("HS0007", "Vỹ", "quan-ly")
 	contact := func(uid, name, instance string, merged *uuid.UUID) store.ChannelContact {
-		return store.ChannelContact{ID: uuid.New(), ChannelType: "zalo_personal", ChannelInstance: sp(instance), SenderID: uid,
-			DisplayName: sp(name), ContactType: "user", MergedID: merged}
+		return store.ChannelContact{ID: uuid.New(), ChannelType: "zalo_personal", ChannelInstance: new(instance), SenderID: uid,
+			DisplayName: new(name), ContactType: "user", MergedID: merged}
 	}
 	fc := &fakeDirContacts{contacts: []store.ChannelContact{
 		contact("u-owner", "Thành Phạm", "zl", &owner.ID),
@@ -136,7 +137,26 @@ func ctxAs(code, level, peerKind, chatID string) context.Context {
 
 func ownerCtx() context.Context { return ctxAs("HS0001", "chu", "direct", "u-owner") }
 
+// run executes one call. A call with confirmed=true is played as the two
+// turns a real conversation has: the preview in one, then the owner's reply
+// carrying the code in the next. runRaw skips that, for tests about the gate.
 func run(t *testing.T, f *dirFixture, ctx context.Context, args map[string]any) (map[string]any, *Result) {
+	t.Helper()
+	if c, _ := args["confirmed"].(bool); c {
+		preview := map[string]any{}
+		for k, v := range args {
+			if k != "confirmed" {
+				preview[k] = v
+			}
+		}
+		out, _ := runRaw(t, f, WithRunTurn(ctx, "turn-preview", "làm đi"), preview)
+		code, _ := out["confirm_code"].(string)
+		return runRaw(t, f, WithRunTurn(ctx, "turn-answer", "ok "+code), args)
+	}
+	return runRaw(t, f, ctx, args)
+}
+
+func runRaw(t *testing.T, f *dirFixture, ctx context.Context, args map[string]any) (map[string]any, *Result) {
 	t.Helper()
 	res := f.tool.Execute(ctx, args)
 	var out map[string]any

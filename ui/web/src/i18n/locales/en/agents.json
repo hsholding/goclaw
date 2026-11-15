@@ -1063,6 +1063,8 @@
       "cron_desc": "Controls who can create and manage scheduled cron jobs via chat.",
       "context_files": "Context Files",
       "context_files_desc": "Controls who can modify agent identity files (SOUL.md, etc.) via chat.",
+      "exec": "Shell (exec)",
+      "exec_desc": "Controls who can make the agent run shell commands via chat. Only a deny rule restricts it; background jobs are never blocked.",
       "all": "All (*)",
       "all_desc": "Full access to all configuration types."
     },

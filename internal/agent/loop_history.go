@@ -116,7 +116,7 @@ func (l *Loop) buildMessages(ctx context.Context, history []providers.Message, s
 	// Group writer restrictions: filter context files + inject prompt
 	if l.configPermStore != nil && (strings.HasPrefix(userID, "group:") || strings.HasPrefix(userID, "guild:")) {
 		senderID := store.SenderIDFromContext(ctx)
-		writerPrompt, filtered := l.buildGroupWriterPrompt(ctx, userID, senderID, contextFiles)
+		writerPrompt, filtered := l.buildGroupWriterPrompt(ctx, userID, senderID, channelType, contextFiles)
 		contextFiles = filtered
 		if writerPrompt != "" {
 			if extraSystemPrompt != "" {

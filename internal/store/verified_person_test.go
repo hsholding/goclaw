@@ -59,3 +59,30 @@ func TestValidPersonLevel(t *testing.T) {
 		}
 	}
 }
+
+func TestExternalPersonHasNoLevelAndIsNotInternal(t *testing.T) {
+	p := NewVerifiedPerson("HS0012", nil, json.RawMessage(`{"level":"quan-ly","external":"ban-be"}`))
+	if p.Internal() {
+		t.Fatal("a person filed as external counted as internal")
+	}
+	if p.ExternalGroup != "ban-be" || p.Level != "" {
+		t.Fatalf("group=%q level=%q, want ban-be and no level", p.ExternalGroup, p.Level)
+	}
+	// A malformed group must still read as external.
+	if bad := NewVerifiedPerson("HS0013", nil, json.RawMessage(`{"external":"Bạn Bè"}`)); bad.Internal() {
+		t.Fatal("a malformed external group made the person internal")
+	}
+	staff := NewVerifiedPerson("HS0009", nil, json.RawMessage(`{"level":"nhan-vien"}`))
+	if !staff.Internal() || staff.Level != "nhan-vien" {
+		t.Fatalf("staff: internal=%v level=%q", staff.Internal(), staff.Level)
+	}
+	var nobody *VerifiedPerson
+	if nobody.Internal() {
+		t.Fatal("nobody counted as internal")
+	}
+	// Clearing the group makes the person internal again.
+	meta, err := MergePersonAttributes(json.RawMessage(`{"external":"ban-be"}`), map[string]string{PersonMetaExternal: ""})
+	if err != nil || !NewVerifiedPerson("HS0012", nil, meta).Internal() {
+		t.Fatalf("clearing the group did not make them internal: %s %v", meta, err)
+	}
+}

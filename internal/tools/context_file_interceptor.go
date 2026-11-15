@@ -208,17 +208,26 @@ func (b *ContextFileInterceptor) WriteFile(ctx context.Context, path, content st
 	userID := store.ContextUserID(ctx)
 	agentType := store.AgentTypeFromContext(ctx)
 
-	// Permission check: protected files in group context require allowlist membership.
-	// Exception: during bootstrap onboarding (BOOTSTRAP.md still exists for this user),
-	// USER.md writes are allowed so the bot can complete the first-run ritual.
-	if (strings.HasPrefix(scopeUserID, "group:") || strings.HasPrefix(scopeUserID, "guild:")) && protectedFileSet[fileName] {
+	// Permission check for the files that steer the agent (rules, persona,
+	// heartbeat checklist) — see store.CheckContextFilePermission.
+	//   - group/guild: needs context_files, or file_writer when no context_files
+	//     rule matches. Exception: during bootstrap onboarding (BOOTSTRAP.md still
+	//     exists for this user), USER.md writes are allowed so the bot can complete
+	//     the first-run ritual.
+	//   - direct chat: the sender's own USER.md stays free; the other files are
+	//     blocked only by an explicit context_files deny rule.
+	inGroup := strings.HasPrefix(scopeUserID, "group:") || strings.HasPrefix(scopeUserID, "guild:")
+	if protectedFileSet[fileName] || fileName == bootstrap.HeartbeatFile {
 		skipCheck := false
-		if fileName == bootstrap.UserFile && b.hasBootstrapFile(ctx, agentID, scopeUserID) {
+		switch {
+		case !inGroup && fileName == bootstrap.UserFile:
+			skipCheck = true // the sender's own profile
+		case inGroup && fileName == bootstrap.UserFile && b.hasBootstrapFile(ctx, agentID, scopeUserID):
 			skipCheck = true // onboarding in progress — allow USER.md write
 		}
 		if !skipCheck {
 			if err := store.CheckContextFilePermission(ctx, b.permStore); err != nil {
-				return true, fmt.Errorf("permission denied: you are not authorized to modify %s in this group. %w", fileName, err)
+				return true, fmt.Errorf("cannot modify %s: %w", fileName, err)
 			}
 		}
 	}

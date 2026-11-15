@@ -109,6 +109,20 @@ type File struct {
 	DownloadLink string `json:"-"`
 
 	SizeRaw json.Number `json:"size"`
+	// PermissionIDs is filled by FindByHash; it tells a public copy from a
+	// private one.
+	PermissionIDs []string `json:"permissionIds"`
+}
+
+// anyoneCanView reports whether the file is shared with anyone holding the
+// link. Drive gives that permission a fixed ID.
+func (f *File) anyoneCanView() bool {
+	for _, id := range f.PermissionIDs {
+		if id == "anyoneWithLink" || id == "anyone" {
+			return true
+		}
+	}
+	return false
 }
 
 // New builds a client. It does not call Drive; the first API call verifies
@@ -223,6 +237,14 @@ func (c *Client) UploadFile(ctx context.Context, path string, opts UploadOptions
 	}
 	if opts.Reuse {
 		if found, err := c.FindByHash(ctx, sum); err == nil && found != nil {
+			// The copy found may be private — the media archive keeps
+			// unshared copies of the same bytes — and handing out its link
+			// would give the person a link they cannot open.
+			if opts.Public && !found.anyoneCanView() {
+				if err := c.Share(ctx, found.ID); err != nil {
+					return found, fmt.Errorf("gdrive: reused %s but sharing failed: %w", found.ID, err)
+				}
+			}
 			return found, nil
 		}
 		// A failed lookup is not fatal: upload a fresh copy instead.
@@ -396,7 +418,7 @@ func (c *Client) FindByHash(ctx context.Context, sha256Hex string) (*File, error
 	params := url.Values{
 		"q":                         {q},
 		"pageSize":                  {"1"},
-		"fields":                    {"files(id,name,size,webViewLink)"},
+		"fields":                    {"files(id,name,size,webViewLink,permissionIds)"},
 		"supportsAllDrives":         {"true"},
 		"includeItemsFromAllDrives": {"true"},
 	}

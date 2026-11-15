@@ -65,6 +65,21 @@ export function buildMemberLookup(
   return map;
 }
 
+/**
+ * Build person code -> display name lookup for tasks given to colleagues.
+ * Falls back to the code itself at the call site, so a person who has since
+ * left the directory still shows as something identifiable rather than blank.
+ */
+export function buildPersonLookup(
+  users: { user_id: string; display_name?: string | null }[],
+): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const u of users) {
+    if (u.user_id) map.set(u.user_id, u.display_name || u.user_id);
+  }
+  return map;
+}
+
 /** Members a task can be handed to on retry: everyone but the lead */
 export function buildAssigneeOptions(
   members: TeamMemberData[],

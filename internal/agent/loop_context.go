@@ -98,6 +98,10 @@ func (l *Loop) injectContext(ctx context.Context, req *RunRequest) (contextSetup
 	}
 	// Inject the person the sender is linked to (contact merge) for the prompt's chat context.
 	ctx = store.WithVerifiedPerson(ctx, req.VerifiedPerson)
+	// Which turn this is and what the person actually wrote. Tools that need a
+	// person's agreement check it against this, not against an argument the
+	// model fills in.
+	ctx = tools.WithRunTurn(ctx, req.RunID, req.Message)
 	// Inject caller role so RBAC-aware permission checks (CheckFileWriterPermission,
 	// CheckCronPermission) can bypass per-user grants for authenticated admins
 	// dispatched from dashboard or other trusted sources (#915).

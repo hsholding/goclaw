@@ -817,6 +817,7 @@ func runGateway() {
 	channelMgr.SetSystemMessages(systemmessages.NewResolver(cfg))
 	deps.channelMgr = channelMgr
 	server.SetChannelManager(channelMgr)
+	wireAntCRMNotices(deps.antCRMWebhook, msgBus, channelMgr, pgStores.Contacts)
 
 	// Wire channel member resolver into permission grant paths (WS + HTTP) so
 	// file_writer grants coming from the Web UI auto-enrich their metadata.
@@ -919,8 +920,12 @@ func runGateway() {
 	if t, ok := toolsReg.Get("zalo_directory_access"); ok {
 		if da, ok := t.(tools.DirectoryAccessAware); ok && pgStores != nil && pgStores.Contacts != nil && pgStores.Tenants != nil {
 			deps := tools.DirectoryAccessDeps{
-				Contacts:         pgStores.Contacts,
-				ListPeople:       pgStores.Tenants.ListUsers,
+				Contacts:   pgStores.Contacts,
+				ListPeople: pgStores.Tenants.ListUsers,
+				// The directory itself, so the owner can add somebody from
+				// chat instead of only linking accounts to people who are
+				// already listed.
+				Tenants:          pgStores.Tenants,
 				ListGroupMembers: channelMgr.ListGroupMembers,
 			}
 			if pgStores.Agents != nil {
@@ -1061,6 +1066,8 @@ func runGateway() {
 	})
 	server.StartUpdateChecker(ctx)
 	startMediaRetention(ctx, cfg, workspace, pgStores)
+	startAntCRMReminder(ctx, pgStores, msgBus, channelMgr)
+	startAntCRMMaintenance(ctx, deps.antCRMWebhook)
 
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)

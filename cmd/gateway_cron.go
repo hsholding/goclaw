@@ -97,6 +97,15 @@ func makeCronJobHandler(sched *scheduler.Scheduler, msgBus *bus.MessageBus, cfg 
 			return runCommandCronJob(cfg, job, tenantStore, msgBus, peerKind)
 		}
 
+		// Deterministic precheck: skip the agent turn (zero model tokens) when it
+		// positively finds nothing to do. Errors never skip — the turn runs.
+		if nothing, err := cronPrecheckNothingToDo(job, time.Now()); err != nil {
+			slog.Warn("cron: precheck failed, running the agent turn", "job", job.Name, "error", err)
+		} else if nothing {
+			slog.Info("cron: precheck found nothing to do, skipped the agent turn", "job", job.Name)
+			return &store.CronJobResult{Content: "NO_REPLY"}, nil
+		}
+
 		// Build cron context so the agent knows delivery target and requester.
 		var extraPrompt string
 		if job.Deliver && job.DeliverChannel != "" && job.DeliverTo != "" {

@@ -64,5 +64,16 @@ func (t *UseSkillTool) Execute(ctx context.Context, args map[string]any) *Result
 		return NewResult(content)
 	}
 
+	// Hand the instructions over in the same call. The old reply only said
+	// "read the SKILL.md with read_file" without a path, so models often called
+	// use_skill again (two to four times) before finding the file — each round
+	// a full model call. Oversized or unresolvable skills keep the two-step path.
+	if content, ok := t.loader.LoadSkill(ctx, name); ok && len(content) <= useSkillInlineMaxBytes {
+		return NewResult(fmt.Sprintf("Skill %q activated. Its instructions follow; do not call use_skill or read_file for this skill again.\n\n%s", name, content))
+	}
+
 	return NewResult(fmt.Sprintf("Skill %q activated. Proceed to read the skill's SKILL.md with read_file.", name))
 }
+
+// useSkillInlineMaxBytes caps the skill body returned inline by use_skill.
+const useSkillInlineMaxBytes = 64 << 10

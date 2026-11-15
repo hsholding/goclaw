@@ -697,6 +697,111 @@ Teams emit events for real-time UI updates and observability.
 
 ---
 
+## 14. Staff Tasks — work people give each other
+
+`team_tasks` was built for agents: `owner_agent_id` names the team member that
+runs a task. That leaves no way to answer the two questions people in a company
+actually ask — *what did I give someone, and how far along is it* and *how much
+is on my plate* — because nothing recorded a person as the assignee and nothing
+could filter by one.
+
+Staff tasks reuse the same table rather than adding a second one. A task belongs
+to a **person** when `assignee_user_id` holds their person code
+(`tenant_users.user_id`, e.g. `HS0009`); agent tasks leave it NULL and are
+untouched by any of this. `due_at` is new — without a deadline there is nothing
+to follow up on.
+
+### Switching it on
+
+Off by default: a gateway that does not want a shared task list should not grow
+a team row or carry an extra tool in every prompt.
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `GOCLAW_STAFF_TASKS` | off | registers the `staff_tasks` tool and the `/viec` command |
+| `GOCLAW_STAFF_TASK_TEAM_NAME` | `Staff Tasks` | name of the container team created on first use |
+| `GOCLAW_STAFF_TASK_NOTIFY` | off | lets the bot message a person when work is assigned to them |
+| `GOCLAW_TASK_OVERSEER_LEVELS` | `chu,owner,ceo,quan-ly` | directory levels that may read everyone's tasks |
+
+`GOCLAW_STAFF_TASK_NOTIFY` is deliberately separate from the feature switch:
+recording a task is not permission to go and message people unprompted.
+
+### Who sees what
+
+Every read passes through `taskVisibilityFence`
+(`internal/tools/staff_tasks_policy.go`), which returns either the caller's own
+person code — fencing them to tasks they are a party to, in SQL — or an empty
+string for someone holding an overseer level. A person whose directory level is
+**empty** is never an overseer: missing data can only lose visibility, never
+grant it.
+
+The caller's identity comes from `store.VerifiedPersonFromContext`, i.e. the
+contact merge the system performed on the platform sender ID. A run with no
+verified sender — cron, heartbeat, a sub-agent — is refused outright.
+
+### Resolving a colleague
+
+`ResolvePerson` (`internal/tools/staff_directory.go`) maps what someone typed
+onto exactly one directory entry: person code first, then the whole name, then
+whole words of it, with Vietnamese diacritics folded so `thao` finds
+`Tạ Văn Thảo`. A name that could mean two people is **refused** with both
+candidates named, never guessed — work filed against the wrong colleague is not
+a mistake a retry undoes.
+
+### The container team
+
+`team_tasks.team_id` is `NOT NULL`, so person tasks still need a team. One is
+created per tenant on first use by `sharedStaffTeamResolver`
+(`cmd/gateway_staff_tasks.go`), with the current agent as lead; people are not
+members of it. Resolution is serialised through a single process-wide resolver
+so two conversations starting at once cannot create two containers and split the
+task list in half.
+
+### Surfaces
+
+| Surface | What it shows |
+|---------|---------------|
+| `staff_tasks` tool | `list`, `create`, `get`, `progress`, `complete`, `cancel`, `reassign` |
+| `/viec`, `/viecgiao`, `/viectre` | the three lists, answered from the database without a model turn. Three commands rather than one with an argument, so each is a single thing to type |
+| Web board & list | a task with `assignee_user_id` shows the person's name (resolved via `/v1/tenant-users`) instead of the agent fallback, plus its deadline |
+| Store | `ListPersonTasks` / `CountPersonTasks` on both PostgreSQL and SQLite |
+
+### How a list reads
+
+Zalo has no markup, only style ranges, which `renderStyled`
+(`internal/channels/zalo/personal/styling.go`) produces from Markdown plus
+colour tags. The task lists use that deliberately rather than decoratively:
+
+- the subject is **bold**, so the eye lands on the work, not on the numbering;
+- the detail lines are `{small}`, so they stay subordinate to it;
+- a passed deadline is `{red}`, and so is a blocked task — these are the only
+  things in the list meant to interrupt somebody reading quickly;
+- `in_review` is `{orange}`: waiting on a person, but nothing is wrong yet;
+- ordinary progress gets no word at all, because the bar beside it already
+  says the same thing.
+
+`progressBar` (`cmd/gateway_work_command.go`) is ten cells wide and never
+contradicts the number printed beside it: never empty above 0%, never full
+below 100%. A bar that disagrees with its own digits is worse than no bar,
+because the reader believes the picture.
+
+The same convention is given to the agent in `buildChannelFormattingHint`
+(`internal/agent/systemprompt_sections.go`), so a reply the model writes and a
+list the gateway prints read as one system.
+
+### File reference
+
+| File | Role |
+|------|------|
+| `internal/tools/staff_tasks_tool.go` | the tool and every guard |
+| `internal/tools/staff_directory.go` | person resolution and name folding |
+| `internal/tools/staff_tasks_policy.go` | who may see whose work |
+| `internal/store/pg/teams_tasks_person.go` | the person query (PostgreSQL) |
+| `internal/store/sqlitestore/teams_tasks_person.go` | the same for SQLite |
+| `cmd/gateway_staff_tasks.go` | feature switches, container team, notifier |
+| `cmd/gateway_work_command.go` | the `/viec` reply |
+| `migrations/000100_team_tasks_human_assignee.up.sql` | `due_at` + the assignee index |
+
 ## File Reference
 
 | Module | Path | Purpose |

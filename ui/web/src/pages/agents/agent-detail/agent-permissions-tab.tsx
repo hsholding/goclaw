@@ -21,6 +21,7 @@ const CONFIG_TYPES = [
   { value: "heartbeat",     label: "Heartbeat",     descKey: "permissions.types.heartbeat_desc" },
   { value: "cron",          label: "Cron",          descKey: "permissions.types.cron_desc" },
   { value: "context_files", label: "Context Files", descKey: "permissions.types.context_files_desc" },
+  { value: "exec",          label: "Shell (exec)",  descKey: "permissions.types.exec_desc" },
   { value: "*",             label: "All (*)",       descKey: "permissions.types.all_desc" },
 ];
 

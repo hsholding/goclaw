@@ -42,10 +42,7 @@ func TestFetchAnthropicModelsFollowsPagination(t *testing.T) {
 				}
 			}
 		}
-		end := start + limit
-		if end > total {
-			end = total
-		}
+		end := min(start+limit, total)
 		page := all[start:end]
 		resp := map[string]any{"data": page, "has_more": end < total}
 		if len(page) > 0 {

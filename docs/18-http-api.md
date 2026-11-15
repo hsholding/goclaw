@@ -1159,8 +1159,8 @@ not change the stable IDs used by API consumers.
 | Method | Path | Description |
 |--------|------|-------------|
 | `GET` | `/v1/tenant-users` | List tenant users |
-| `POST` | `/v1/tenant-users` | Add a person to the directory before any of their accounts has been seen: `user_id` (person code, required), `display_name`, `title`, `department`, `level`. Idempotent on `user_id`. New people get the `viewer` dashboard role; their company rank is the `level` attribute, not the role. Tenant admin only |
-| `PATCH` | `/v1/tenant-users/{id}` | Edit a tenant user's person record: `display_name`, `title`, `department`, `level` (a lowercase slug on the tenant's own scale, e.g. `owner`, `ceo`, `manager`). Omitted fields are unchanged; an empty string clears an attribute. Tenant admin only |
+| `POST` | `/v1/tenant-users` | Add a person to the directory before any of their accounts has been seen: `user_id` (person code, required), `display_name`, `title`, `department`, `level`, `external` (group slug for somebody outside the organisation, e.g. `ban-be`; omit for an internal person). Idempotent on `user_id`. New people get the `viewer` dashboard role; their company rank is the `level` attribute, not the role. Tenant admin only |
+| `PATCH` | `/v1/tenant-users/{id}` | Edit a tenant user's person record: `display_name`, `title`, `department`, `external` (group slug of a person outside the organisation; `""` makes them internal again; an external person carries no level and is refused by the CRM tool), `level` (a lowercase slug on the tenant's own scale, e.g. `owner`, `ceo`, `manager`). Omitted fields are unchanged; an empty string clears an attribute. Tenant admin only |
 | `GET` | `/v1/users/search` | Search users by query |
 
 ### Group Writers

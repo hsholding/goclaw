@@ -304,7 +304,7 @@ func (l *Loop) recordToolMetric(ctx context.Context, sessionKey, toolName string
 			MetricKey:  toolName,
 			Value:      value,
 		}); err != nil {
-			slog.Debug("evolution.metric.record_failed", "tool", toolName, "error", err)
+			slog.Warn("evolution.metric.record_failed", "tool", toolName, "error", err)
 		}
 	}()
 }
@@ -366,7 +366,8 @@ func (l *Loop) recordSkillUsage(ctx context.Context, req *RunRequest, skillName,
 		bgCtx, cancel := context.WithTimeout(store.WithTenantID(context.Background(), tenantID), 5*time.Second)
 		defer cancel()
 		if err := l.skillEvolutionStore.RecordUsage(bgCtx, metric); err != nil {
-			slog.Debug("skill.metric.record_failed", "skill", skillName, "source", source, "error", err)
+			// Warn, not Debug: at Debug a broken insert went unseen for days.
+			slog.Warn("skill.metric.record_failed", "skill", skillName, "source", source, "error", err)
 		}
 	}()
 }

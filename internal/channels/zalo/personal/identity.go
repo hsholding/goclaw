@@ -132,9 +132,20 @@ func (c *Channel) resolvePersonTarget(ctx context.Context, chatID string) (strin
 		}
 	}
 	if len(senders) == 0 {
-		return "", fmt.Errorf("zalo_personal: %s has no Zalo account linked in the directory; nothing was sent", code)
+		return "", fmt.Errorf("zalo_personal: %s has no Zalo account linked in the directory; nothing was sent: %w", code, store.ErrPersonNoAccount)
 	}
-	return "", fmt.Errorf("zalo_personal: %s has not messaged this Zalo account yet, so their ID here is unknown; nothing was sent", code)
+	return "", fmt.Errorf("zalo_personal: %s has not messaged this Zalo account yet, so their ID here is unknown; nothing was sent: %w", code, store.ErrPersonNotSeenHere)
+}
+
+// CanReachPerson reports whether a message addressed to a person code would
+// find somebody, without sending anything.
+//
+// A sender that only queues a message learns nothing from the queue: the
+// lookup happens later, here, and a failure at that point reaches nobody who
+// can act on it. Asking first is what lets "Đã nhắn Huy" be true.
+func (c *Channel) CanReachPerson(ctx context.Context, personCode string) error {
+	_, err := c.resolvePersonTarget(ctx, personTargetPrefix+strings.TrimSpace(personCode))
+	return err
 }
 
 // ownDisplayName returns the display name of the Zalo account the channel is

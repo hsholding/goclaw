@@ -169,10 +169,11 @@ func (t *CronTool) Execute(ctx context.Context, args map[string]any) *Result {
 		return ErrorResult("action parameter is required")
 	}
 
-	// Group cron permission check for mutation actions
+	// Cron permission check for mutation actions (groups, and explicit deny
+	// rules in direct chats — see store.CheckCronPermission).
 	if t.permStore != nil && (action == "add" || action == "update" || action == "remove") {
 		if err := store.CheckCronPermission(ctx, t.permStore); err != nil {
-			return ErrorResult("permission denied: only users with cron or file_writer permission can manage cron jobs in group chats")
+			return ErrorResult(err.Error())
 		}
 	}
 

@@ -86,6 +86,23 @@ type CronPayload struct {
 	Message          string           `json:"message" db:"-"`
 	Command          *CronCommandSpec `json:"command,omitempty" db:"-"` // set when Kind=="command" (deterministic, no LLM)
 	CredentialUserID string           `json:"credentialUserId,omitempty" db:"-"`
+	// Precheck is an optional deterministic gate for agent-turn jobs: when it
+	// finds nothing to do the run is skipped without any model call.
+	Precheck *CronPrecheck `json:"precheck,omitempty" db:"-"`
+}
+
+// CronPrecheckDueRows skips the run unless a Markdown table has a row whose
+// time column is due (<= now in the job's timezone).
+const CronPrecheckDueRows = "due_rows"
+
+// CronPrecheck describes the gate. It may save tokens but must never swallow
+// work: any problem evaluating it (missing file, heading, column, a row whose
+// time does not parse) lets the run go ahead.
+type CronPrecheck struct {
+	Kind    string `json:"kind"`    // CronPrecheckDueRows
+	Path    string `json:"path"`    // absolute path of the Markdown file
+	Heading string `json:"heading"` // heading text above the table, e.g. "Hàng gửi"
+	Column  string `json:"column"`  // header of the time column; cells are "YYYY-MM-DD HH:MM"
 }
 
 // IsCommand reports whether this payload runs a deterministic shell command

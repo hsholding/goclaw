@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -19,9 +20,7 @@ type memSecrets struct {
 
 func newMemSecrets(kv map[string]string) *memSecrets {
 	m := map[string]string{}
-	for k, v := range kv {
-		m[k] = v
-	}
+	maps.Copy(m, kv)
 	return &memSecrets{m: m}
 }
 
@@ -49,9 +48,7 @@ func (s *memSecrets) GetAll(_ context.Context) (map[string]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := map[string]string{}
-	for k, v := range s.m {
-		out[k] = v
-	}
+	maps.Copy(out, s.m)
 	return out, nil
 }
 

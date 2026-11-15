@@ -992,6 +992,7 @@ CREATE TABLE IF NOT EXISTS team_tasks (
     lock_expires_at      TEXT,
     progress_percent     INT DEFAULT 0 CHECK (progress_percent BETWEEN 0 AND 100),
     progress_step        TEXT,
+    due_at               TEXT,
     followup_at          TEXT,
     followup_count       INT NOT NULL DEFAULT 0,
     followup_max         INT NOT NULL DEFAULT 0,
@@ -1008,6 +1009,11 @@ CREATE TABLE IF NOT EXISTS team_tasks (
 );
 
 CREATE INDEX IF NOT EXISTS idx_team_tasks_team ON team_tasks(team_id);
+-- Person-assigned tasks: "what is on my plate" and the deadline sweep.
+CREATE INDEX IF NOT EXISTS idx_tt_assignee_scope ON team_tasks(team_id, assignee_user_id, status)
+    WHERE assignee_user_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_tt_due ON team_tasks(due_at)
+    WHERE due_at IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_team_tasks_status ON team_tasks(team_id, status);
 CREATE INDEX IF NOT EXISTS idx_team_tasks_user_scope ON team_tasks(team_id, user_id) WHERE user_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_tt_parent ON team_tasks(parent_id) WHERE parent_id IS NOT NULL;
@@ -2393,3 +2399,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS mcp_oauth_tokens_global_uq
 CREATE UNIQUE INDEX IF NOT EXISTS mcp_oauth_tokens_user_uq
     ON mcp_oauth_tokens (server_id, tenant_id, user_id) WHERE user_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_mcp_oauth_tokens_server_tenant ON mcp_oauth_tokens (server_id, tenant_id);
+
+-- Ant CRM webhook deliveries already accepted (see migrations/000101).
+CREATE TABLE IF NOT EXISTS antcrm_webhook_deliveries (
+    delivery_id  TEXT PRIMARY KEY,
+    event        TEXT NOT NULL,
+    occurred_at  TEXT,
+    received_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    processed_at TEXT,
+    payload      TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_antcrm_deliveries_received ON antcrm_webhook_deliveries(received_at);

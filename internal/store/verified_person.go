@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
@@ -16,7 +17,23 @@ const (
 	PersonMetaTitle      = "title"
 	PersonMetaDepartment = "department"
 	PersonMetaLevel      = "level"
+	// PersonMetaExternal marks somebody who is in the directory but is not
+	// part of the organisation. Its value is the group they are filed under
+	// ("ban-be", "doi-tac", ...). Absent means an internal person.
+	PersonMetaExternal = "external"
 )
+
+// personAttributeKeys are the metadata keys read and written as person
+// attributes.
+var personAttributeKeys = []string{PersonMetaTitle, PersonMetaDepartment, PersonMetaLevel, PersonMetaExternal}
+
+// ExternalGroups are the groups offered for external people. The group is
+// only a label for the operator: every external person gets the same rules.
+var ExternalGroups = []string{"ban-be", "doi-tac", "cong-dong", "gia-dinh"}
+
+// ValidExternalGroup reports whether group is empty (an internal person) or a
+// well-formed group slug, the same shape as a level.
+func ValidExternalGroup(group string) bool { return ValidPersonLevel(group) }
 
 // maxPersonLevelLen bounds a level slug.
 const maxPersonLevelLen = 32
@@ -63,10 +80,21 @@ type VerifiedPerson struct {
 	Title       string `json:"title,omitempty"`
 	Department  string `json:"department,omitempty"`
 	Level       string `json:"level,omitempty"`
+	// ExternalGroup is set for somebody outside the organisation and names
+	// the group they are filed under. Empty means an internal person.
+	ExternalGroup string `json:"external_group,omitempty"`
+}
+
+// Internal reports whether the person belongs to the organisation. Access to
+// the organisation's own systems (the CRM, its API) is for internal people
+// only. A nil person is not internal.
+func (p *VerifiedPerson) Internal() bool {
+	return p != nil && p.UserID != "" && p.ExternalGroup == ""
 }
 
 // NewVerifiedPerson builds a VerifiedPerson from a tenant_users row. Unknown
-// or malformed metadata is ignored; an unknown level is dropped.
+// or malformed metadata is ignored; an unknown level is dropped, and an
+// external person never carries a level.
 func NewVerifiedPerson(userID string, displayName *string, metadata json.RawMessage) *VerifiedPerson {
 	p := &VerifiedPerson{UserID: userID}
 	if displayName != nil {
@@ -77,6 +105,16 @@ func NewVerifiedPerson(userID string, displayName *string, metadata json.RawMess
 	p.Department = attrs[PersonMetaDepartment]
 	if lvl := attrs[PersonMetaLevel]; ValidPersonLevel(lvl) {
 		p.Level = lvl
+	}
+	if ext, set := attrs[PersonMetaExternal]; set {
+		// A malformed group still means "external": the flag must fail closed.
+		if !ValidExternalGroup(ext) {
+			ext = "external"
+		}
+		p.ExternalGroup = ext
+		// A company rank means nothing for an outsider, and every rank-based
+		// rule must see them as having none.
+		p.Level = ""
 	}
 	return p
 }
@@ -92,7 +130,7 @@ func PersonAttributes(metadata json.RawMessage) map[string]string {
 	if err := json.Unmarshal(metadata, &raw); err != nil {
 		return out
 	}
-	for _, key := range []string{PersonMetaTitle, PersonMetaDepartment, PersonMetaLevel} {
+	for _, key := range personAttributeKeys {
 		if s, ok := raw[key].(string); ok {
 			if s = strings.TrimSpace(s); s != "" {
 				out[key] = s
@@ -112,7 +150,7 @@ func MergePersonAttributes(metadata json.RawMessage, attrs map[string]string) (j
 			raw = map[string]any{}
 		}
 	}
-	for _, key := range []string{PersonMetaTitle, PersonMetaDepartment, PersonMetaLevel} {
+	for _, key := range personAttributeKeys {
 		v, ok := attrs[key]
 		if !ok {
 			continue
@@ -147,6 +185,17 @@ type ContactIdentityLinker interface {
 	// maps to more than one tenant user. Returns the tenant user's user_id.
 	LinkContactByIdentity(ctx context.Context, channelType, senderID, identityKey, identityValue string) (userID string, linked bool, err error)
 }
+
+// Why a person named by code cannot be messaged. Returned by a channel's
+// reachability check so a caller can say which it is — the two send the
+// owner to different fixes.
+var (
+	// ErrPersonNoAccount: nobody has linked an account to this person.
+	ErrPersonNoAccount = errors.New("no account linked to this person")
+	// ErrPersonNotSeenHere: they are linked, but under a bot account other
+	// than the one now logged in, so their ID here is unknown.
+	ErrPersonNotSeenHere = errors.New("this person has not messaged the current bot account")
+)
 
 // PersonTargetPrefix marks an outbound chat ID that names a person in the
 // directory ("person:HS0001") instead of a platform ID. The channel resolves

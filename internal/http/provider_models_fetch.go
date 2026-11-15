@@ -31,7 +31,7 @@ func fetchAnthropicModels(ctx context.Context, apiKey, apiBase string) ([]ModelI
 
 	var models []ModelInfo
 	afterID := ""
-	for page := 0; page < anthropicModelsMaxPages; page++ {
+	for page := range anthropicModelsMaxPages {
 		q := neturl.Values{"limit": {strconv.Itoa(anthropicModelsPageSize)}}
 		if afterID != "" {
 			q.Set("after_id", afterID)

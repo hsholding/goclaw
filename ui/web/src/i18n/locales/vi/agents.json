@@ -1048,6 +1048,8 @@
       "cron_desc": "Ai được tạo và quản lý cron job qua chat.",
       "context_files": "File ngữ cảnh",
       "context_files_desc": "Ai được chỉnh sửa file nhận dạng agent (SOUL.md, v.v.) qua chat.",
+      "exec": "Lệnh máy (exec)",
+      "exec_desc": "Ai được nhờ agent chạy lệnh máy qua chat. Chỉ quy tắc cấm mới giới hạn; việc chạy nền không bao giờ bị chặn.",
       "all": "Tất cả (*)",
       "all_desc": "Toàn quyền cho mọi loại cấu hình."
     },

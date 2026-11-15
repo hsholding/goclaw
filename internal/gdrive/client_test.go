@@ -275,6 +275,9 @@ func TestUploadReusesAnIdenticalFile(t *testing.T) {
 	if f.find(http.MethodPost, "/upload/") != nil {
 		t.Error("an identical file was uploaded a second time")
 	}
+	if f.find(http.MethodPost, "/permissions") != nil {
+		t.Error("a reused file was shared without Public being set")
+	}
 
 	// Without Reuse the same file is uploaded again.
 	if _, err := c.UploadFile(context.Background(), path, UploadOptions{}); err != nil {
@@ -282,6 +285,50 @@ func TestUploadReusesAnIdenticalFile(t *testing.T) {
 	}
 	if f.find(http.MethodPost, "/upload/") == nil {
 		t.Error("upload skipped even though Reuse was off")
+	}
+}
+
+// The media archive stores private copies, so the copy a public upload finds
+// by hash may be one nobody else can open. It must be shared before its link
+// is handed out — and a copy that is already public must not be shared again.
+func TestUploadReuseSharesAPrivateCopyOnlyWhenPublicIsAsked(t *testing.T) {
+	cases := []struct {
+		name      string
+		perms     []string
+		wantShare bool
+	}{
+		{"private archive copy", nil, true},
+		{"private copy with owner permission", []string{"12345678901234567890"}, true},
+		{"already public", []string{"12345678901234567890", "anyoneWithLink"}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f, c := newFakeDrive(t)
+			path := writeTemp(t, "note.txt", 5)
+			hit := map[string]any{"id": "already-there", "name": "note.txt", "size": "5"}
+			if tc.perms != nil {
+				hit["permissionIds"] = tc.perms
+			}
+			f.searchHits[hashProperty] = []map[string]any{hit}
+
+			file, err := c.UploadFile(context.Background(), path, UploadOptions{Public: true, Reuse: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if file.ID != "already-there" {
+				t.Fatalf("file = %+v", file)
+			}
+			if f.find(http.MethodPost, "/upload/") != nil {
+				t.Error("an identical file was uploaded a second time")
+			}
+			share := f.find(http.MethodPost, "/permissions")
+			if tc.wantShare && (share == nil || !strings.Contains(share.Path, "/files/already-there/")) {
+				t.Errorf("reused private copy was not shared; requests = %+v", f.requests)
+			}
+			if !tc.wantShare && share != nil {
+				t.Error("an already public copy was shared again")
+			}
+		})
 	}
 }
 

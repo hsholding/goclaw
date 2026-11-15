@@ -302,6 +302,7 @@ func TestSQLiteSubagentTaskMigrationBackfillsOnlySafeOwners(t *testing.T) {
 	`); err != nil {
 		t.Fatalf("prepare v58 schema: %v", err)
 	}
+	stripDueAt(t, db)
 	if err := EnsureSchema(db); err != nil {
 		t.Fatalf("migrate v58 to v59: %v", err)
 	}

@@ -374,7 +374,7 @@ func wireExtras(
 
 	// Wire config perm store for file writer permission checks
 	if stores.ConfigPermissions != nil {
-		for _, toolName := range []string{"read_file", "write_file", "edit", "cron"} {
+		for _, toolName := range []string{"read_file", "write_file", "edit", "cron", "exec"} {
 			if t, ok := toolsReg.Get(toolName); ok {
 				if cpa, ok := t.(tools.ConfigPermAware); ok {
 					cpa.SetConfigPermStore(stores.ConfigPermissions)
@@ -660,6 +660,50 @@ func wireExtras(
 			teamPolicy = tools.LiteTeamPolicy{}
 		}
 		toolsReg.Register(tools.NewTeamTasksTool(teamMgr, teamPolicy))
+		// Work people give each other, as opposed to work handed to agents.
+		// Off unless switched on, so gateways that do not want a shared task
+		// list neither grow a team row nor carry the tool in every prompt.
+		if staffTasksEnabled() && stores.Tenants != nil {
+			// Ant CRM. Identity comes from the verified sender inside each
+			// tool; the API key alone grants nothing.
+			tasksInCRM := false
+			if crm := newAntCRMClient(); crm != nil {
+				if id, err := crm.Probe(context.Background()); err != nil {
+					slog.Warn("ant crm: key check failed, CRM tool not registered", "error", err)
+				} else {
+					toolsReg.Register(tools.NewCRMTool(tools.CRMDeps{Client: crm}))
+					slog.Info("ant crm tool registered",
+						"key", id.APIKey.Name, "scopes", strings.Join(id.Scopes, ","))
+					tasksInCRM = antCRMTasksReady(id)
+					if tasksInCRM {
+						toolsReg.Register(tools.NewCRMTasksTool(tools.CRMDeps{Client: crm}))
+						setAntCRMTaskClient(crm)
+						slog.Info("ant crm task list registered; the local staff task list is off")
+					}
+				}
+			}
+			// One task list, not two. Once tasks live in Ant CRM the local
+			// list is not offered: a model holding both files work in
+			// whichever it reaches for first, and nobody finds it again.
+			if !tasksInCRM {
+				notify := staffTaskNotifier(msgBus)
+				resolveTeam := sharedStaffTeamResolver(stores.Teams).resolve
+				toolsReg.Register(tools.NewStaffTasksTool(tools.StaffTasksDeps{
+					Teams:       stores.Teams,
+					ListPeople:  stores.Tenants.ListUsers,
+					ResolveTeam: resolveTeam,
+					Notify:      notify,
+				}))
+				// The /viec command reads the same list without a model turn.
+				setStaffTaskAccess(&StaffTaskAccess{
+					Teams:       stores.Teams,
+					ListPeople:  stores.Tenants.ListUsers,
+					ResolveTeam: resolveTeam,
+				})
+				slog.Info("staff tasks registered",
+					"team", staffTaskTeamName(), "notify_assignee", notify != nil)
+			}
+		}
 		// Wire workspace interceptor into write_file so team workspace validation
 		// and event broadcasting happen transparently via existing file tools.
 		wsInterceptor := tools.NewWorkspaceInterceptor(teamMgr)

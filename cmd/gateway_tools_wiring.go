@@ -65,6 +65,8 @@ func wireExtraTools(
 	toolsReg.Register(tools.NewMessageTool(workspace, agentCfg.RestrictToWorkspace))
 	// Send file tool (deliver existing workspace file as attachment)
 	toolsReg.Register(tools.NewSendFileTool(workspace, agentCfg.RestrictToWorkspace))
+	// Excel export tool (build .xlsx from table data and deliver it — no shell needed)
+	toolsReg.Register(tools.NewExportExcelTool(workspace))
 	// Group members tool (list members in group chats)
 	toolsReg.Register(tools.NewListGroupMembersTool())
 	// Zalo group list tool (resolve a group's real chat ID from its display name)

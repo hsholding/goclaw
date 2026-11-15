@@ -379,7 +379,8 @@
     "locked": "Agent đang chạy",
     "emptyColumn": "Không có task",
     "unassigned": "Chưa gán",
-    "createViaChat": "Chat với agent của team để tạo task"
+    "createViaChat": "Chat với agent của team để tạo task",
+    "due": "hạn {{date}}"
   },
   "sidebar": {
     "members": "Thành viên",

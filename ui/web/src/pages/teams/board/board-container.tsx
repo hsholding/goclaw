@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback, useMemo, useRef, memo, lazy, Suspense
 import { useTranslation } from "react-i18next";
 import { useBoardStore } from "../stores/use-board-store";
 import { toast } from "@/stores/use-toast-store";
-import { buildTaskLookup, buildMemberLookup, buildEmojiLookup, buildAssigneeOptions } from "./board-utils";
+import { buildTaskLookup, buildMemberLookup, buildEmojiLookup, buildAssigneeOptions, buildPersonLookup } from "./board-utils";
+import { useTenantUsersList } from "@/pages/contacts/hooks/use-tenant-users-list";
 import { BoardToolbar } from "./board-toolbar";
 import { KanbanBoard } from "./kanban-board";
 import { TaskList } from "../task-sections";
@@ -62,6 +63,9 @@ export const BoardContainer = memo(function BoardContainer({
   const memberLookup = useMemo(() => buildMemberLookup(members), [members]);
   const assigneeOptions = useMemo(() => buildAssigneeOptions(members), [members]);
   const emojiLookup = useMemo(() => buildEmojiLookup(members), [members]);
+  // Tasks given to colleagues name a person code; resolve it to their name.
+  const { users: directory } = useTenantUsersList();
+  const personLookup = useMemo(() => buildPersonLookup(directory), [directory]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -125,6 +129,7 @@ export const BoardContainer = memo(function BoardContainer({
             groupBy={groupBy}
             emojiLookup={emojiLookup}
             memberLookup={memberLookup}
+            personLookup={personLookup}
             taskLookup={taskLookup}
             onTaskClick={handleTaskClick}
             onDeleteTask={deleteTask ? handleDeleteTask : undefined}
@@ -137,6 +142,7 @@ export const BoardContainer = memo(function BoardContainer({
             members={members}
             isTeamV2={isTeamV2}
             emojiLookup={emojiLookup}
+            personLookup={personLookup}
             getTaskDetail={getTaskDetail}
             deleteTask={deleteTask}
             deleteTasksBulk={deleteTasksBulk}

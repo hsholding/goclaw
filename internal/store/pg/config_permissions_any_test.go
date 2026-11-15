@@ -1,6 +1,10 @@
 package pg
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/nextlevelbuilder/goclaw/internal/store"
+)
 
 // A caller known by a platform sender ID and a person code: rules keyed by
 // either ID are individual rules; a deny on either still beats any allow.
@@ -31,6 +35,26 @@ func TestEvalPermRowsAny(t *testing.T) {
 			}
 		})
 	}
+	// The verdict tells an explicit deny apart from no matching rule.
+	verdicts := []struct {
+		name string
+		rows []permRow
+		want store.PermissionVerdict
+	}{
+		{"no rules", nil, store.PermissionNoRule},
+		{"rule for another type only", []permRow{{Scope: scope, ConfigType: "cron", Permission: "deny", UserID: "*"}}, store.PermissionNoRule},
+		{"wildcard deny", []permRow{row("*", "deny")}, store.PermissionDeny},
+		{"person allow beats wildcard deny", []permRow{row("*", "deny"), row("HS0006", "allow")}, store.PermissionAllow},
+		{"any-scope rule applies", []permRow{{Scope: "*", ConfigType: ct, Permission: "deny", UserID: "*"}}, store.PermissionDeny},
+	}
+	for _, tc := range verdicts {
+		t.Run("verdict/"+tc.name, func(t *testing.T) {
+			if got := evalPermVerdict(tc.rows, scope, ct, ids); got != tc.want {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+
 	// Single-ID wrapper keeps its old behaviour.
 	if !evalPermRows([]permRow{row("uid-1", "allow")}, scope, ct, "uid-1") || evalPermRows([]permRow{row("HS0006", "allow")}, scope, ct, "uid-1") {
 		t.Fatal("evalPermRows single-ID behaviour changed")

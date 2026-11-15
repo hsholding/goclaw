@@ -279,6 +279,36 @@ func (s *mockTaskStore) GetTask(_ context.Context, taskID uuid.UUID) (*store.Tea
 	return &cp, nil
 }
 
+// ListPersonTasks and CountPersonTasks cover the person-assigned side of the
+// task table. The agent-orchestration tests that use this mock never ask for
+// them; the staff task tool has its own fake with the filtering logic.
+func (s *mockTaskStore) ListPersonTasks(_ context.Context, q store.TeamTaskPersonQuery) ([]store.TeamTaskData, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []store.TeamTaskData
+	for _, t := range s.tasks {
+		if t.TeamID != q.TeamID || t.AssigneeUserID == "" {
+			continue
+		}
+		if q.Assignee != "" && t.AssigneeUserID != q.Assignee {
+			continue
+		}
+		if q.Requester != "" && t.UserID != q.Requester {
+			continue
+		}
+		if q.Involving != "" && t.AssigneeUserID != q.Involving && t.UserID != q.Involving {
+			continue
+		}
+		out = append(out, *t)
+	}
+	return out, nil
+}
+
+func (s *mockTaskStore) CountPersonTasks(ctx context.Context, q store.TeamTaskPersonQuery) (int, error) {
+	tasks, err := s.ListPersonTasks(ctx, q)
+	return len(tasks), err
+}
+
 func (s *mockTaskStore) GetTasksByIDs(_ context.Context, ids []uuid.UUID) ([]store.TeamTaskData, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -806,8 +836,8 @@ func (mb *mockBackend) CachedGetAgentByID(_ context.Context, id uuid.UUID) (*sto
 	return nil, fmt.Errorf("agent not found: %s", id)
 }
 
-func (mb *mockBackend) PreWarmAgentKeyCache(_ context.Context, _ []string)    {}
-func (mb *mockBackend) PreWarmAgentIDCache(_ context.Context, _ []uuid.UUID)  {}
+func (mb *mockBackend) PreWarmAgentKeyCache(_ context.Context, _ []string)   {}
+func (mb *mockBackend) PreWarmAgentIDCache(_ context.Context, _ []uuid.UUID) {}
 
 func (mb *mockBackend) BroadcastTeamEvent(_ context.Context, name string, payload any) {
 	mb.mu.Lock()
@@ -828,25 +858,27 @@ func (mb *mockBackend) TryPublishInbound(msg bus.InboundMessage) bool {
 	return true
 }
 
-func (mb *mockBackend) BuildBlockerResultsSummary(_ context.Context, _ *store.TeamTaskData) string { return "" }
-func (mb *mockBackend) BuildRecentCommentsSummary(_ context.Context, _ uuid.UUID) string           { return "" }
+func (mb *mockBackend) BuildBlockerResultsSummary(_ context.Context, _ *store.TeamTaskData) string {
+	return ""
+}
+func (mb *mockBackend) BuildRecentCommentsSummary(_ context.Context, _ uuid.UUID) string { return "" }
 func (mb *mockBackend) RestoreTraceContext(ctx context.Context, _ *store.TeamTaskData) context.Context {
 	return ctx
 }
-func (mb *mockBackend) FollowupDelayMinutes(_ *store.TeamData) int  { return 30 }
-func (mb *mockBackend) FollowupMaxReminders(_ *store.TeamData) int  { return 0 }
-func (mb *mockBackend) DataDir() string                             { return "/tmp/test" }
+func (mb *mockBackend) FollowupDelayMinutes(_ *store.TeamData) int { return 30 }
+func (mb *mockBackend) FollowupMaxReminders(_ *store.TeamData) int { return 0 }
+func (mb *mockBackend) DataDir() string                            { return "/tmp/test" }
 
 // ============================================================
 // newTestTeamSetup — standard test fixture
 // ============================================================
 
 var (
-	testTeamID   = uuid.MustParse("00000000-0000-0000-0000-000000000001")
-	testLeadID   = uuid.MustParse("00000000-0000-0000-0000-000000000002")
-	testMemberID = uuid.MustParse("00000000-0000-0000-0000-000000000003")
+	testTeamID    = uuid.MustParse("00000000-0000-0000-0000-000000000001")
+	testLeadID    = uuid.MustParse("00000000-0000-0000-0000-000000000002")
+	testMemberID  = uuid.MustParse("00000000-0000-0000-0000-000000000003")
 	testMember2ID = uuid.MustParse("00000000-0000-0000-0000-000000000004")
-	testTenantID = uuid.MustParse("00000000-0000-0000-0000-000000000099")
+	testTenantID  = uuid.MustParse("00000000-0000-0000-0000-000000000099")
 )
 
 func newTestTeamSetup() (*mockBackend, *TeamTasksTool, uuid.UUID, uuid.UUID, context.Context) {

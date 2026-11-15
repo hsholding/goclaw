@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"sort"
 	"sync"
 	"time"
 
@@ -343,6 +344,25 @@ func (m *Manager) ChannelTypeForName(name string) string {
 		return ch.Type()
 	}
 	return ""
+}
+
+// NamesByType returns the instance names of every running channel of one
+// platform type, sorted so the choice is the same on every restart.
+//
+// Used to find somewhere to send a message that did not come from a
+// conversation — a CRM webhook, for one, which knows who to tell but not
+// which channel they are on.
+func (m *Manager) NamesByType(channelType string) []string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	var out []string
+	for name, ch := range m.channels {
+		if ch.Type() == channelType {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // ChannelTenantID returns the tenant UUID for a channel instance.

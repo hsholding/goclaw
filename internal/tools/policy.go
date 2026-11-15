@@ -20,7 +20,7 @@ var builtinToolGroups = map[string][]string{
 	"sessions":   {"sessions_list", "sessions_history", "sessions_send", "spawn", "session_status"},
 	"ui":         {"browser"},
 	"automation": {"cron"},
-	"messaging":  {"message", "create_forum_topic", "list_group_members", "zalo_list_groups", "zalo_directory_access", "drive_upload"},
+	"messaging":  {"message", "create_forum_topic", "list_group_members", "zalo_list_groups", "zalo_directory_access", "drive_upload", "export_excel"},
 	"team":       {"team_tasks"},
 	"vault":      {"vault_search", "vault_read"},
 	// Composite group: all goclaw native tools (excludes MCP/custom plugins).
@@ -33,7 +33,7 @@ var builtinToolGroups = map[string][]string{
 		"delegate",
 		"cron", "datetime", "heartbeat",
 		"message", "create_forum_topic", "list_group_members", "zalo_list_groups", "zalo_directory_access",
-		"drive_upload",
+		"drive_upload", "export_excel",
 		"read_image", "read_document", "read_audio", "read_video",
 		"create_image", "create_video", "create_audio",
 		"skill_search", "skill_manage", "publish_skill", "use_skill",
@@ -469,12 +469,7 @@ func unionWithSpec(reg *Registry, current []string, allTools []string, spec []st
 // removed. With a deny containing group:mcp, MatchDenySpec removes it from the set.
 func (pe *PolicyEngine) WouldAllow(reg *Registry, name, providerName string, agentPolicy *config.ToolPolicySpec, groupAllow []string) bool {
 	allowed := pe.evaluate(reg, []string{name}, providerName, agentPolicy, groupAllow)
-	for _, a := range allowed {
-		if a == name {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(allowed, name)
 }
 
 // IsDenied checks if a tool name is explicitly denied by global or agent policy.

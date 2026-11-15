@@ -137,6 +137,7 @@ Memory layers: L1 (`memory_search`) returns ranked abstracts; L2 (`memory_expand
 |---|---|
 | `message` | Send a message to a channel |
 | `send_file` | Send an existing workspace file as a chat attachment (with optional caption); marks `DeliveredMedia` to prevent duplicate delivery |
+| `export_excel` | Build an `.xlsx` from JSON sheets (`filename`, `sheets[{name, headers, rows}]`, optional `caption`) with `excelize`, save it under `exports/` (never overwrites, sanitised name) and deliver it in the chat. Text stays text (no formulas). Limits: 10 sheets, 20,000 rows, 100 columns, 200,000 cells. Lets agents produce spreadsheets without `exec` |
 | `create_forum_topic` | Create a Telegram forum topic |
 | `list_group_members` | List members in a group chat (Feishu/Lark) |
 

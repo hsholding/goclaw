@@ -379,7 +379,8 @@
     "locked": "Agent is running",
     "emptyColumn": "No tasks",
     "unassigned": "Unassigned",
-    "createViaChat": "Chat with the team agent to create tasks"
+    "createViaChat": "Chat with the team agent to create tasks",
+    "due": "due {{date}}"
   },
   "sidebar": {
     "members": "Members",

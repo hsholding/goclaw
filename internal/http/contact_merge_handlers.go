@@ -226,6 +226,9 @@ func (h *ChannelInstancesHandler) handleUpdateTenantUserProfile(w http.ResponseW
 		Title       *string `json:"title"`
 		Department  *string `json:"department"`
 		Level       *string `json:"level"`
+		// External is the group of somebody outside the organisation;
+		// "" makes them an internal person again.
+		External *string `json:"external"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": i18n.T(locale, i18n.MsgInvalidJSON)})
@@ -237,6 +240,7 @@ func (h *ChannelInstancesHandler) handleUpdateTenantUserProfile(w http.ResponseW
 		store.PersonMetaTitle:      body.Title,
 		store.PersonMetaDepartment: body.Department,
 		store.PersonMetaLevel:      body.Level,
+		store.PersonMetaExternal:   body.External,
 	} {
 		if v == nil {
 			continue
@@ -250,6 +254,10 @@ func (h *ChannelInstancesHandler) handleUpdateTenantUserProfile(w http.ResponseW
 	}
 	if lvl, set := attrs[store.PersonMetaLevel]; set && !store.ValidPersonLevel(lvl) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": i18n.T(locale, i18n.MsgInvalidRequest, "level")})
+		return
+	}
+	if ext, set := attrs[store.PersonMetaExternal]; set && !store.ValidExternalGroup(ext) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": i18n.T(locale, i18n.MsgInvalidRequest, "external")})
 		return
 	}
 	var displayName *string
@@ -321,6 +329,7 @@ func (h *ChannelInstancesHandler) handleCreateTenantUser(w http.ResponseWriter, 
 		Title       string `json:"title"`
 		Department  string `json:"department"`
 		Level       string `json:"level"`
+		External    string `json:"external"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": i18n.T(locale, i18n.MsgInvalidJSON)})
@@ -335,6 +344,7 @@ func (h *ChannelInstancesHandler) handleCreateTenantUser(w http.ResponseWriter, 
 		store.PersonMetaTitle:      strings.TrimSpace(body.Title),
 		store.PersonMetaDepartment: strings.TrimSpace(body.Department),
 		store.PersonMetaLevel:      strings.TrimSpace(body.Level),
+		store.PersonMetaExternal:   strings.TrimSpace(body.External),
 	}
 	displayName := strings.TrimSpace(body.DisplayName)
 	for key, val := range map[string]string{
@@ -349,6 +359,10 @@ func (h *ChannelInstancesHandler) handleCreateTenantUser(w http.ResponseWriter, 
 	}
 	if !store.ValidPersonLevel(attrs[store.PersonMetaLevel]) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": i18n.T(locale, i18n.MsgInvalidRequest, "level")})
+		return
+	}
+	if !store.ValidExternalGroup(attrs[store.PersonMetaExternal]) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": i18n.T(locale, i18n.MsgInvalidRequest, "external")})
 		return
 	}
 	// Only apply attributes the caller actually sent, so re-posting a person

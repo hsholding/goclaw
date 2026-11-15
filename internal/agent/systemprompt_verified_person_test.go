@@ -54,3 +54,14 @@ func TestCurrentChatContextVerifiedPerson(t *testing.T) {
 		t.Fatalf("a linked sender must not get the NONE warning:\n%s", linked)
 	}
 }
+
+func TestVerifiedPersonLineSaysInternalOrExternal(t *testing.T) {
+	staff := buildVerifiedPersonLine(&store.VerifiedPerson{UserID: "HS0009", Level: "nhan-vien"})
+	if !strings.HasSuffix(staff, "; internal") || strings.Contains(staff, "EXTERNAL") {
+		t.Errorf("staff line: %s", staff)
+	}
+	friend := buildVerifiedPersonLine(&store.VerifiedPerson{UserID: "HS0012", ExternalGroup: "ban-be"})
+	if !strings.Contains(friend, "EXTERNAL, group: ban-be") || strings.HasSuffix(friend, "; internal") {
+		t.Errorf("external line: %s", friend)
+	}
+}

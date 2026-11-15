@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -12,12 +13,7 @@ func delegationArtifactRunCtx(ctx context.Context) context.Context {
 }
 
 func containsPrefix(prefixes []string, want string) bool {
-	for _, p := range prefixes {
-		if p == want {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(prefixes, want)
 }
 
 // With its team in context a delegated lead can reach the team's files: reads,

@@ -18,7 +18,7 @@ func registerConfigPermissionCRUDTools(srv *mcpserver.MCPServer, perms store.Con
 	srv.AddTool(mcpgo.NewTool("goclaw_config_permissions_list",
 		mcpgo.WithDescription("List config permissions for an agent."),
 		mcpgo.WithString("agent_id", mcpgo.Required(), mcpgo.Description("Agent UUID.")),
-		mcpgo.WithString("config_type", mcpgo.Description("Config type to filter by (\"file_writer\", \"heartbeat\", \"cron\", \"context_files\", or \"*\").")),
+		mcpgo.WithString("config_type", mcpgo.Description("Config type to filter by (\"file_writer\", \"heartbeat\", \"cron\", \"context_files\", \"exec\", or \"*\").")),
 		mcpgo.WithString("scope", mcpgo.Description("Scope to filter by; empty lists all scopes.")),
 		mcpgo.WithReadOnlyHintAnnotation(true),
 	), handleConfigPermissionsList(perms))

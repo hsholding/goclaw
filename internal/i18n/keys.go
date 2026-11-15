@@ -391,12 +391,43 @@ const (
 
 	// --- Chat slash commands (internal/channels/chatcmd) ---
 	// Descriptions shown by /help, one per registered command.
-	MsgCmdDescHelp    = "cmd.desc.help"    // "list the commands"
-	MsgCmdDescModel   = "cmd.desc.model"   // "show the model in use"
-	MsgCmdDescSwModel = "cmd.desc.swmodel" // "switch model"
-	MsgCmdDescNew     = "cmd.desc.new"     // "start a new conversation"
-	MsgCmdDescStop    = "cmd.desc.stop"    // "stop what is running"
-	MsgCmdDescStatus  = "cmd.desc.status"  // "show the bot's status"
+	MsgCmdDescHelp        = "cmd.desc.help"         // "list the commands"
+	MsgCmdDescModel       = "cmd.desc.model"        // "show the model in use"
+	MsgCmdDescSwModel     = "cmd.desc.swmodel"      // "switch model"
+	MsgCmdDescNew         = "cmd.desc.new"          // "start a new conversation"
+	MsgCmdDescStop        = "cmd.desc.stop"         // "stop what is running"
+	MsgCmdDescStatus      = "cmd.desc.status"       // "show the bot's status"
+	MsgCmdDescWork        = "cmd.desc.work"         // "see your tasks"
+	MsgCmdDescWorkGiven   = "cmd.desc.work_given"   // "tasks you handed out"
+	MsgCmdDescWorkOverdue = "cmd.desc.work_overdue" // "tasks past their deadline"
+
+	// --- /viec: the shared person-to-person task list ---
+	MsgCmdWorkMineTitle     = "cmd.work.mine_title"     // "Tasks given to you:"
+	MsgCmdWorkGivenTitle    = "cmd.work.given_title"    // "Tasks you handed out:"
+	MsgCmdWorkOverdueTitle  = "cmd.work.overdue_title"  // "Past their deadline:"
+	MsgCmdWorkNoneMine      = "cmd.work.none_mine"      // "Nothing is on your plate."
+	MsgCmdWorkNoneGiven     = "cmd.work.none_given"     // "You have not given anyone a task."
+	MsgCmdWorkNoneOverdue   = "cmd.work.none_overdue"   // "Nothing is overdue."
+	MsgCmdWorkDue           = "cmd.work.due"            // "due %s"
+	MsgCmdWorkOverdueMark   = "cmd.work.overdue_mark"   // "LATE"
+	MsgCmdWorkFor           = "cmd.work.for"            // "for %s"
+	MsgCmdWorkFrom          = "cmd.work.from"           // "from %s"
+	MsgCmdWorkHintMine      = "cmd.work.hint_mine"      // "/viec — what you were given"
+	MsgCmdWorkHintGiven     = "cmd.work.hint_given"     // "/viec giao — what you handed out"
+	MsgCmdWorkHintOverdue   = "cmd.work.hint_overdue"   // "/viec tre — what is late"
+	MsgCmdWorkOff           = "cmd.work.off"            // feature not switched on
+	MsgCmdWorkNoPerson      = "cmd.work.no_person"      // sender is not in the directory
+	MsgCmdWorkError         = "cmd.work.error"          // the list could not be read
+	MsgCmdWorkNotLinked     = "cmd.work.not_linked"     // sender is not linked to the CRM task list
+	MsgCmdWorkStatusBlocked = "cmd.work.status_blocked" // "stuck"
+	MsgCmdWorkStatusReview  = "cmd.work.status_review"  // "waiting for approval"
+	MsgCmdWorkStatusDoing   = "cmd.work.status_doing"   // "in progress"
+	MsgCmdWorkStatusPending = "cmd.work.status_pending" // "not started"
+
+	// Sent to a person when work is assigned to them.
+	MsgTaskAssignedToYou = "task.assigned_to_you" // "%s has given you a task: %s"
+	MsgTaskAssignedDue   = "task.assigned_due"    // "Due: %s"
+	MsgTaskAssignedHint  = "task.assigned_hint"   // "Type /viec to see everything on your plate."
 
 	// Replies.
 	MsgCmdHelpTitle      = "cmd.help_title"      // "Commands:"

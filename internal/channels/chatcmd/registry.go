@@ -48,12 +48,15 @@ type Command struct {
 
 // Command names. Referenced by the gateway's dispatcher.
 const (
-	CmdHelp    = "help"
-	CmdModel   = "model"
-	CmdSwModel = "swmodel"
-	CmdNew     = "moi"
-	CmdStop    = "dung"
-	CmdStatus  = "tinhtrang"
+	CmdHelp        = "help"
+	CmdModel       = "model"
+	CmdSwModel     = "swmodel"
+	CmdNew         = "moi"
+	CmdStop        = "dung"
+	CmdStatus      = "tinhtrang"
+	CmdWork        = "viec"
+	CmdWorkGiven   = "viecgiao"
+	CmdWorkOverdue = "viectre"
 )
 
 // commands is the registry, in the order /help lists them.
@@ -89,6 +92,30 @@ var commands = []Command{
 		Aliases: []string{"stop", "huy", "ngung"},
 		Usage:   "/dung",
 		DescKey: "cmd.desc.stop",
+	},
+	{
+		// Open to everyone: a person must be able to see their own work
+		// without asking the owner for it.
+		//
+		// The three lists are three commands rather than one command with a
+		// word after it, so every one of them is a single thing to type. A
+		// command with an argument is a command people get wrong.
+		Name:    CmdWork,
+		Aliases: []string{"congviec", "task", "tasks", "viecs"},
+		Usage:   "/viec",
+		DescKey: "cmd.desc.work",
+	},
+	{
+		Name:    CmdWorkGiven,
+		Aliases: []string{"giaoviec", "viecdagiao", "taskgiao"},
+		Usage:   "/viecgiao",
+		DescKey: "cmd.desc.work_given",
+	},
+	{
+		Name:    CmdWorkOverdue,
+		Aliases: []string{"viectrehan", "trehan", "tasktre"},
+		Usage:   "/viectre",
+		DescKey: "cmd.desc.work_overdue",
 	},
 	{
 		Name:      CmdStatus,

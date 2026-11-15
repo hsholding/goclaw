@@ -16,7 +16,7 @@ var schemaSQL string
 
 // SchemaVersion is the current SQLite schema version.
 // Bump this when adding new migration steps below.
-const SchemaVersion = 60
+const SchemaVersion = 62
 
 // migrations maps version → SQL to apply when upgrading FROM that version.
 // schema.sql always represents the LATEST full schema (for fresh DBs).
@@ -95,6 +95,27 @@ BEGIN
 END;`
 
 var migrations = map[int]string{
+	// Version 61 → 62: ledger of Ant CRM webhook deliveries already accepted.
+	// A redelivery carries the same id; without a record that survives a
+	// restart it would message a real person twice.
+	61: `CREATE TABLE IF NOT EXISTS antcrm_webhook_deliveries (
+    delivery_id  TEXT PRIMARY KEY,
+    event        TEXT NOT NULL,
+    occurred_at  TEXT,
+    received_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    processed_at TEXT,
+    payload      TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_antcrm_deliveries_received ON antcrm_webhook_deliveries(received_at);`,
+	// Version 60 → 61: tasks one person gives another. assignee_user_id already
+	// existed but nothing wrote it, so there was no way to ask what a person
+	// owes or is owed; due_at is new, because a task with no deadline cannot be
+	// followed up on. Agent tasks leave both unset and are unaffected.
+	60: `ALTER TABLE team_tasks ADD COLUMN due_at TEXT;
+CREATE INDEX IF NOT EXISTS idx_tt_assignee_scope ON team_tasks(team_id, assignee_user_id, status)
+    WHERE assignee_user_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_tt_due ON team_tasks(due_at)
+    WHERE due_at IS NOT NULL;`,
 	// Version 59 → 60: keep an append-only copy of group capture. Pending rows are
 	// deleted when the buffer is handed to the agent and when compaction replaces
 	// them with a summary; before this table those deletes destroyed the only copy.

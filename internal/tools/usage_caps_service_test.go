@@ -9,7 +9,8 @@ import (
 	"github.com/nextlevelbuilder/goclaw/internal/store"
 )
 
-func int64Ptr(v int64) *int64 { return &v }
+//go:fix inline
+func int64Ptr(v int64) *int64 { return new(v) }
 
 // fakeToolUsageCapStore is the minimum of store.UsageCapStore a Preflight needs:
 // the policies in force, and a ReserveUsage that enforces their token cap.

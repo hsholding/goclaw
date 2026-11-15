@@ -17,6 +17,10 @@ package tools
 // Allow-prefixes are inherited too: they are what make the parent's deny roots usable at
 // all (the skills store sits under the denied data dir), so copying denials without them
 // would leave the subagent unable to read the skills it is told to use.
+//
+// The config-permission store travels too: a subagent runs with the requester's
+// sender in its context, so the per-person gates (group file writer, exec) check
+// that person instead of being skipped for want of a store.
 
 import "maps"
 
@@ -45,6 +49,9 @@ func (t *ExecTool) InheritSecurityPolicy(parent *ExecTool) {
 	if len(rules) > 0 {
 		t.SetCommandKeywordAllowlist(rules)
 	}
+	// Without this a subagent's exec skipped the per-person gate, so asking
+	// the agent to spawn a subagent was a way around it.
+	t.permStore = parent.permStore
 }
 
 // InheritPathPolicy copies allowed and denied path prefixes from parent onto t.
@@ -54,6 +61,7 @@ func (t *ReadFileTool) InheritPathPolicy(parent *ReadFileTool) {
 	}
 	t.AllowPaths(parent.allowedPrefixes...)
 	t.DenyPaths(parent.deniedPrefixes...)
+	t.permStore = parent.permStore // group read restriction on SOUL.md / AGENTS.md
 }
 
 // InheritPathPolicy copies allowed and denied path prefixes from parent onto t.
@@ -63,6 +71,9 @@ func (t *WriteFileTool) InheritPathPolicy(parent *WriteFileTool) {
 	}
 	t.AllowPaths(parent.allowedPrefixes...)
 	t.DenyPaths(parent.deniedPrefixes...)
+	// The group file-writer gate travels with the tool: a subagent inherits the
+	// requester's sender, so it is checked as that person rather than skipped.
+	t.permStore = parent.permStore
 }
 
 // InheritPathPolicy copies allowed and denied path prefixes from parent onto t.

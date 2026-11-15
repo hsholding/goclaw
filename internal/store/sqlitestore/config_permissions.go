@@ -137,6 +137,23 @@ func (s *SQLiteConfigPermissionStore) CheckPermissionAny(ctx context.Context, ag
 	return evalPermRowsAny(all, scope, configType, userIDs), nil
 }
 
+// PermissionVerdictAny is CheckPermissionAny that tells an explicit deny
+// apart from no matching rule. See store.ConfigPermissionVerdictChecker.
+func (s *SQLiteConfigPermissionStore) PermissionVerdictAny(ctx context.Context, agentID uuid.UUID, scope, configType string, userIDs []string) (store.PermissionVerdict, error) {
+	var all []permRow
+	for _, id := range userIDs {
+		if id == "" {
+			continue
+		}
+		rows, err := s.rowsFor(ctx, agentID, id)
+		if err != nil {
+			return store.PermissionNoRule, err
+		}
+		all = append(all, rows...)
+	}
+	return evalPermVerdict(all, scope, configType, userIDs), nil
+}
+
 func (s *SQLiteConfigPermissionStore) Grant(ctx context.Context, perm *store.ConfigPermission) error {
 	meta := perm.Metadata
 	if meta == nil {
@@ -281,6 +298,12 @@ func evalPermRows(rows []permRow, scope, configType, targetUserID string) bool {
 // keyed by any of them counts as an individual rule. Priority is unchanged —
 // individual deny, individual allow, wildcard deny, wildcard allow.
 func evalPermRowsAny(rows []permRow, scope, configType string, targetUserIDs []string) bool {
+	return evalPermVerdict(rows, scope, configType, targetUserIDs) == store.PermissionAllow
+}
+
+// evalPermVerdict applies the precedence of evalPermRowsAny and also reports
+// when no rule matched at all.
+func evalPermVerdict(rows []permRow, scope, configType string, targetUserIDs []string) store.PermissionVerdict {
 	var individualDeny, individualAllow bool
 	var groupDeny, groupAllow bool
 
@@ -305,16 +328,17 @@ func evalPermRowsAny(rows []permRow, scope, configType string, targetUserIDs []s
 		}
 	}
 
-	if individualDeny {
-		return false
+	switch {
+	case individualDeny:
+		return store.PermissionDeny
+	case individualAllow:
+		return store.PermissionAllow
+	case groupDeny:
+		return store.PermissionDeny
+	case groupAllow:
+		return store.PermissionAllow
 	}
-	if individualAllow {
-		return true
-	}
-	if groupDeny {
-		return false
-	}
-	return groupAllow
+	return store.PermissionNoRule
 }
 
 // matchWildcard performs simple wildcard matching for scope/config_type.

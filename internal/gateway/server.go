@@ -800,6 +800,13 @@ func (s *Server) SetMediaServeHandler(h *httpapi.MediaServeHandler) {
 // SetMemoryHandler sets the memory management handler.
 func (s *Server) SetMemoryHandler(h *httpapi.MemoryHandler) { s.handlers = append(s.handlers, h) }
 
+// SetAntCRMWebhookHandler mounts the Ant CRM webhook receiver. Its path is
+// the only one of this gateway reachable from the Internet; everything else
+// stays on the internal port.
+func (s *Server) SetAntCRMWebhookHandler(h *httpapi.AntCRMWebhookHandler) {
+	s.handlers = append(s.handlers, h)
+}
+
 // SetKnowledgeGraphHandler sets the knowledge graph handler.
 func (s *Server) SetKnowledgeGraphHandler(h *httpapi.KnowledgeGraphHandler) {
 	s.handlers = append(s.handlers, h)

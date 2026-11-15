@@ -178,6 +178,7 @@ func TestEnsureSchema_RestoresMisclassifiedCustomSkills(t *testing.T) {
 	if _, err := db.Exec("UPDATE schema_version SET version = 57"); err != nil {
 		t.Fatalf("set prior schema version: %v", err)
 	}
+	stripDueAt(t, db)
 	if err := EnsureSchema(db); err != nil {
 		t.Fatalf("EnsureSchema migration error: %v", err)
 	}

@@ -29,6 +29,8 @@ type gatewayDeps struct {
 	pgStores         *store.Stores
 	providerRegistry *providers.Registry
 	channelMgr       *channels.Manager
+	// antCRMWebhook is completed after channels exist — see wireAntCRMNotices.
+	antCRMWebhook    *httpapi.AntCRMWebhookHandler
 	channelMemorySvc *channelmemory.Service
 	agentRouter      *agent.Router
 	toolsReg         *tools.Registry

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/nextlevelbuilder/goclaw/internal/skills"
@@ -63,9 +64,10 @@ func TestUseSkillTool_HasReadFile_BehaviorUnchanged(t *testing.T) {
 	if res == nil {
 		t.Fatal("Execute returned nil result")
 	}
-	want := `Skill "ck-plan" activated. Proceed to read the skill's SKILL.md with read_file.`
-	if res.ForLLM != want {
-		t.Fatalf("ForLLM = %q, want %q", res.ForLLM, want)
+	// The instructions come back in the same call, so the model does not need
+	// a second round (and does not loop on use_skill looking for the path).
+	if !strings.Contains(res.ForLLM, `Skill "ck-plan" activated`) || !strings.Contains(res.ForLLM, "SKILL BODY CONTENT") {
+		t.Fatalf("ForLLM = %q, want activation line plus inlined body", res.ForLLM)
 	}
 }
 
@@ -84,9 +86,26 @@ func TestUseSkillTool_NoAllowlistInContext_BehaviorUnchanged(t *testing.T) {
 	if res == nil {
 		t.Fatal("Execute returned nil result")
 	}
-	want := `Skill "ck-plan" activated. Proceed to read the skill's SKILL.md with read_file.`
-	if res.ForLLM != want {
-		t.Fatalf("ForLLM = %q, want %q (nil allowlist must not be treated as \"no tools available\")", res.ForLLM, want)
+	// The instructions come back in the same call, so the model does not need
+	// a second round (and does not loop on use_skill looking for the path).
+	if !strings.Contains(res.ForLLM, `Skill "ck-plan" activated`) || !strings.Contains(res.ForLLM, "SKILL BODY CONTENT") {
+		t.Fatalf("ForLLM = %q, want activation line plus inlined body (nil allowlist)", res.ForLLM)
+	}
+}
+
+// A skill the loader cannot resolve keeps the two-step reply for agents that
+// have read_file, as does one too large to inline.
+func TestUseSkillTool_HasReadFile_UnresolvedOrOversized_KeepsTwoStep(t *testing.T) {
+	ctx := store.WithAvailableToolNames(context.Background(), map[string]bool{"read_file": true})
+	want := "Proceed to read the skill's SKILL.md with read_file."
+
+	tool := NewUseSkillTool(newTestSkillLoader(t, "ck-plan", "BODY"))
+	if res := tool.Execute(ctx, map[string]any{"name": "missing"}); !strings.Contains(res.ForLLM, want) {
+		t.Fatalf("unresolved skill: %q", res.ForLLM)
+	}
+	big := NewUseSkillTool(newTestSkillLoader(t, "big", strings.Repeat("x", useSkillInlineMaxBytes+1)))
+	if res := big.Execute(ctx, map[string]any{"name": "big"}); !strings.Contains(res.ForLLM, want) || strings.Contains(res.ForLLM, "xxxx") {
+		t.Fatalf("oversized skill must not be inlined (len %d)", len(res.ForLLM))
 	}
 }
 

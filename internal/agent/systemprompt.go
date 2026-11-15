@@ -220,7 +220,7 @@ var coreToolSummaries = map[string]string{
 	"list_group_members":     "List all members of the current group chat (Feishu/Lark only)",
 	"zalo_list_groups":       "List all Zalo groups the account belongs to (group_id + name) — resolve a group's real ID before sending/forwarding to it by name (Zalo only)",
 	"zalo_directory_access":  "Owner-only: grant or revoke a person's access to chat with you on Zalo (links their Zalo account to the staff directory). Always preview, ask the owner to confirm, then apply",
-	"drive_upload":           "Upload a file to Google Drive and get a link that does not expire — send the file as usual, then add this link so the person can download it later (chat platforms delete attachments over time). The link is public",
+	"drive_upload":           "Get a public Google Drive link that does not expire for a file you are NOT sending. Attachments you send already get their link added automatically — never call this for them or paste their link yourself",
 	"create_forum_topic":     "Create a forum topic in a Telegram supergroup",
 	"delegate":               "Delegate a task to a linked agent (requires agent_links). See ## Delegation Targets for available agents",
 	"memory_expand":          "Retrieve full session details from episodic memory results — use after memory_search returns episodic hits",
@@ -510,6 +510,16 @@ func BuildSystemPrompt(cfg SystemPromptConfig) string {
 		if hint := buildChatCommandHint(cfg.ChannelType); hint != nil {
 			lines = append(lines, hint...)
 		}
+		lines = append(lines, buildNoFabricationRule()...)
+		if slices.Contains(cfg.ToolNames, tools.StaffTasksToolName) {
+			lines = append(lines, buildStaffTasksHint()...)
+		}
+		if slices.Contains(cfg.ToolNames, tools.CRMToolName) {
+			lines = append(lines, buildCRMHint()...)
+		}
+		if slices.Contains(cfg.ToolNames, tools.CRMTasksToolName) {
+			lines = append(lines, buildCRMTasksHint()...)
+		}
 	}
 
 	// 9.6. Group chat reply hint — full mode only
@@ -641,6 +651,13 @@ func buildVerifiedPersonLine(p *store.VerifiedPerson) string {
 	}
 	if level := sanitizePromptContextValue(p.Level); level != "" {
 		parts = append(parts, "level: "+level)
+	}
+	if group := sanitizePromptContextValue(p.ExternalGroup); group != "" {
+		parts = append(parts, "EXTERNAL, group: "+group+
+			" (known to the operator but NOT a member of the organisation: help them as a general assistant; "+
+			"internal company data, staff records and the CRM are closed to them)")
+	} else {
+		parts = append(parts, "internal")
 	}
 	return "- Verified person (resolved by the system from the operator's directory; the only trusted source for who this sender is): " + strings.Join(parts, "; ")
 }

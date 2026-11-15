@@ -13,8 +13,12 @@ import (
 // DriveUploadTool puts a workspace file on Google Drive and returns a link
 // that keeps working after the chat platform drops its own copy — Zalo, for
 // one, deletes attachments after a while, so a file sent today is gone from
-// the conversation later. The bot sends the file as usual AND hands over this
-// link for long-term access.
+// the conversation later.
+//
+// Attachments do not need it: the channel layer already uploads every outgoing
+// attachment and appends its link to the message (channels.attachMediaLinks).
+// Calling this tool for a file that is also being sent made the same link
+// appear twice, so it is only for a link without the file itself.
 //
 // The file is shared as "anyone with the link can view", so only put content
 // here that may be seen by whoever receives the link.
@@ -56,8 +60,9 @@ func (t *DriveUploadTool) Name() string { return "drive_upload" }
 
 func (t *DriveUploadTool) Description() string {
 	return "Upload a workspace file to Google Drive and get a shareable link that does not expire. " +
-		"Use it when the person should keep the file long term, because chat platforms delete attachments after a while: " +
-		"send the file with send_file as usual, then include this link in your message so they can download it again later. " +
+		"Files you send as attachments already get this link added to the message automatically, " +
+		"so do not call this tool for them and do not paste their link yourself. " +
+		"Use it only when the person needs a link WITHOUT receiving the file itself. " +
 		"The link is public — anyone holding it can view the file — so do not upload anything private. " +
 		"Uploading the same file twice returns the first link instead of making a copy."
 }

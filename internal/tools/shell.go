@@ -62,6 +62,13 @@ type ExecTool struct {
 	// Per-agent overrides from context (store.WithShellDenyGroups) win per-key.
 	// Updated at startup and via TopicConfigChanged pub/sub for runtime reload.
 	globalDenyGroups map[string]bool
+	// permStore gates who may make the agent run commands (store.CheckExecPermission).
+	permStore store.ConfigPermissionStore
+}
+
+// SetConfigPermStore wires the per-person exec gate. Implements ConfigPermAware.
+func (t *ExecTool) SetConfigPermStore(s store.ConfigPermissionStore) {
+	t.permStore = s
 }
 
 // SetCommandKeywordAllowlist replaces the scoped credentialed CLI keyword
@@ -246,6 +253,12 @@ func (t *ExecTool) Execute(ctx context.Context, args map[string]any) *Result {
 	// Reject NUL bytes — they cause silent shell truncation enabling injection.
 	if strings.ContainsRune(command, '\x00') {
 		return ErrorResult("command contains invalid NUL byte")
+	}
+
+	// Who asked: an explicit exec deny for this person stops here, before any
+	// credential, sandbox or approval handling.
+	if err := store.CheckExecPermission(ctx, t.permStore); err != nil {
+		return ErrorResult(err.Error())
 	}
 
 	// Delegation artifact runs are a physical isolation boundary. Reject before

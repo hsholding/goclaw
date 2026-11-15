@@ -23,6 +23,7 @@ interface TaskListProps {
   members: TeamMemberData[];
   isTeamV2?: boolean;
   emojiLookup?: Map<string, string>;
+  personLookup?: Map<string, string>;
   getTaskDetail: (teamId: string, taskId: string) => Promise<{
     task: TeamTaskData; comments: TeamTaskComment[];
     events: TeamTaskEvent[]; attachments: TeamTaskAttachment[];
@@ -35,7 +36,7 @@ interface TaskListProps {
 }
 
 export function TaskList({
-  tasks, loading, teamId, members, isTeamV2, emojiLookup,
+  tasks, loading, teamId, members, isTeamV2, emojiLookup, personLookup,
   getTaskDetail, deleteTask, deleteTasksBulk, addTaskComment, cancelTask, retryTask,
 }: TaskListProps) {
   const { t } = useTranslation("teams");
@@ -243,8 +244,12 @@ export function TaskList({
                 )}
               </div>
               <span className="flex items-center gap-1 truncate text-sm text-muted-foreground">
-                {ownerEmoji && <span className="text-sm leading-none">{ownerEmoji}</span>}
-                {task.owner_agent_key || "\u2014"}
+                {!task.assignee_user_id && ownerEmoji && (
+                  <span className="text-sm leading-none">{ownerEmoji}</span>
+                )}
+                {(task.assignee_user_id
+                  ? personLookup?.get(task.assignee_user_id) || task.assignee_user_id
+                  : task.owner_agent_key) || "\u2014"}
               </span>
               <span className="text-sm text-muted-foreground">{task.priority}</span>
               <div>

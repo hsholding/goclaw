@@ -95,10 +95,7 @@ func probeVideoURL(ctx context.Context, pinnedIP net.IP, rawURL, mime string) (m
 		tail = nil
 	}
 
-	total := headTotal
-	if tailTotal > total {
-		total = tailTotal
-	}
+	total := max(tailTotal, headTotal)
 	if total <= 0 {
 		// Both ranged reads came back empty-handed, which is what an origin
 		// that rejects Range outright looks like. A plain HEAD still reports
@@ -190,11 +187,11 @@ func parseContentRangeTotal(headerValue string) (int64, error) {
 	if !strings.HasPrefix(headerValue, prefix) {
 		return 0, fmt.Errorf("range probe: missing Content-Range")
 	}
-	idx := strings.IndexByte(headerValue, '/')
-	if idx < 0 {
+	_, after, ok := strings.Cut(headerValue, "/")
+	if !ok {
 		return 0, fmt.Errorf("range probe: malformed Content-Range %q", headerValue)
 	}
-	totalStr := headerValue[idx+1:]
+	totalStr := after
 	if totalStr == "*" {
 		return 0, fmt.Errorf("range probe: unknown total in Content-Range %q", headerValue)
 	}

@@ -371,7 +371,8 @@
     "locked": "에이전트가 실행 중",
     "emptyColumn": "태스크 없음",
     "unassigned": "미할당",
-    "createViaChat": "팀 에이전트와 채팅하여 태스크 생성"
+    "createViaChat": "팀 에이전트와 채팅하여 태스크 생성",
+    "due": "마감 {{date}}"
   },
   "sidebar": {
     "members": "멤버",

@@ -441,6 +441,20 @@ flowchart TD
 
 Writers are managed via `/addwriter` (reply to a user's message) and `/removewriter` commands. The writer list is stored per-agent per-group in the agent store.
 
+### Rules and cron vs. file writes
+
+Changing the agent's context files (SOUL.md, AGENTS.md, HEARTBEAT.md, …) and its cron jobs are separate rights (`context_files`, `cron` in `agent_config_permissions`), checked by `store.CheckContextFilePermission` / `store.CheckCronPermission`:
+
+| Rule for the type | Group chat | Direct chat |
+|-------------------|-----------|-------------|
+| Allow matches | Allowed | Allowed |
+| Deny matches | **Denied, even for a file writer** | **Denied** |
+| No rule | Allowed only for file writers (legacy fallback) | Allowed (legacy) |
+
+Shell commands follow the same idea with config type `exec` (`store.CheckExecPermission`, in `exec` before anything else): an `exec` deny rule matching the person stops the command in groups and direct chats; runs with no person sender (cron, heartbeat, system notifications) are never blocked, and a subagent is checked as the person who asked for it. Subagents inherit the permission store for `exec`, `read_file` and `write_file`, so spawning one is not a way around these gates. Pair an owner-only `exec` with the `export_excel` tool so spreadsheets do not need the shell.
+
+Without `context_files` / `cron` rules nothing changes. To let people write files but keep rules and schedules with the owner, add a wildcard deny plus an owner allow, e.g. `scope="*", config_type="cron", user_id="*", permission="deny"` and the same with `user_id="<owner person code>"`, `permission="allow"` (an individual allow beats a wildcard deny). Rules keyed by a person code apply to every account linked to that person. In a direct chat the sender's own USER.md is never gated. Dashboard admin/operator/owner roles bypass these checks. The group prompt section tells a writer which of these they may not do; the chat command hint (`/addwriter`, `!addwriter`) is only offered on Telegram, Feishu and Discord.
+
 ---
 
 ## 11. Browser Pairing Security

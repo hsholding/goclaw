@@ -379,7 +379,8 @@
     "locked": "代理正在运行",
     "emptyColumn": "暂无任务",
     "unassigned": "未分配",
-    "createViaChat": "与团队代理聊天以创建任务"
+    "createViaChat": "与团队代理聊天以创建任务",
+    "due": "截止 {{date}}"
   },
   "sidebar": {
     "members": "成员",
