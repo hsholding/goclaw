@@ -26,16 +26,22 @@ type Person struct {
 	PersonCode string `json:"personCode,omitempty"`
 }
 
-// UnmarshalJSON accepts a person's name under either key.
+// UnmarshalJSON accepts a person's name, and their user id, under either key.
 //
 // Ant CRM sends "fullName" in truoc/sau/assignee but "name" inside
 // actor.onBehalfOf. Reading only one of them is a silent failure: the field
 // comes back empty, the code falls through to a fallback, and the
 // salesperson is told "API: GoClaw Khởi Tâm vừa giao cho anh/chị" instead of
 // the name of the colleague who actually assigned the customer.
+//
+// The same goes for the id: webhooks say "userId", but the customer block of
+// the read and write API says "id". Read as "userId" only, every customer
+// looked unassigned — the lead follow-up closed all five of its first
+// numbers as "moved to somebody else" within ten minutes of going live.
 func (p *Person) UnmarshalJSON(data []byte) error {
 	var raw struct {
 		UserID     string `json:"userId"`
+		ID         string `json:"id"`
 		FullName   string `json:"fullName"`
 		Name       string `json:"name"`
 		PersonCode string `json:"personCode"`
@@ -44,6 +50,9 @@ func (p *Person) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	p.UserID, p.PersonCode = raw.UserID, raw.PersonCode
+	if p.UserID == "" {
+		p.UserID = raw.ID
+	}
 	p.FullName = raw.FullName
 	if p.FullName == "" {
 		p.FullName = raw.Name
@@ -81,6 +90,8 @@ type Customer struct {
 	// Phone lets somebody act on a notice without opening anything first.
 	Phone    string  `json:"phone"`
 	Assignee *Person `json:"assignee"`
+	// ProfileURL is the CRM's own short link to this customer.
+	ProfileURL string `json:"profileUrl"`
 }
 
 // Name is what to call the customer in a message.

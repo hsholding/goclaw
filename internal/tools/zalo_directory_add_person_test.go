@@ -17,22 +17,22 @@ func dirPeople() []DirectoryPerson {
 // The code is what the CRM mapping, the task list and every log line key on.
 // Reusing one, or inventing an odd shape, breaks all three at once.
 func TestTheNextCodeContinuesTheExistingRun(t *testing.T) {
-	if got := nextFreeCode(dirPeople()); got != "HS0011" {
+	if got := nextFreeCode(dirPeople(), nil); got != "HS0011" {
 		t.Errorf("nextFreeCode = %q, want HS0011", got)
 	}
 	// Gaps in the middle are left alone: codes map to real paperwork, so
 	// filling a hole would hand somebody a predecessor's number.
 	gappy := []DirectoryPerson{{Code: "HS0001"}, {Code: "HS0009"}}
-	if got := nextFreeCode(gappy); got != "HS0010" {
+	if got := nextFreeCode(gappy, nil); got != "HS0010" {
 		t.Errorf("nextFreeCode with gaps = %q, want HS0010", got)
 	}
 	// Width is taken from what is already in use.
 	wide := []DirectoryPerson{{Code: "EMP000042"}}
-	if got := nextFreeCode(wide); got != "EMP000043" {
+	if got := nextFreeCode(wide, nil); got != "EMP000043" {
 		t.Errorf("nextFreeCode = %q, want EMP000043", got)
 	}
 	// An empty directory still produces something usable.
-	if got := nextFreeCode(nil); got != "HS0001" {
+	if got := nextFreeCode(nil, nil); got != "HS0001" {
 		t.Errorf("nextFreeCode(empty) = %q, want HS0001", got)
 	}
 }

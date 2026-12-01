@@ -24,9 +24,6 @@ func TestParseRecognisesCommands(t *testing.T) {
 		{"/stop", CmdStop, ""},
 		{"/tinhtrang", CmdStatus, ""},
 		{"/status", CmdStatus, ""},
-		// A mention typed in front of the command in a group.
-		{"@Khởi Tâm /model 2", CmdModel, "2"},
-		{"@Bot /help", CmdHelp, ""},
 		// Arguments keep their internal spacing but lose the outer padding.
 		{"/swmodel   2  ", CmdSwModel, "2"},
 	}
@@ -60,6 +57,15 @@ func TestParseLeavesOrdinaryMessagesAlone(t *testing.T) {
 		"/",
 		"// comment",
 		"@Khởi Tâm xem giúp em file nhé",
+		// A slash followed by a number is a date, a fraction or "24/7".
+		"/7 thì chạy bằng j vậy",
+		"/2024-01-01 09:00",
+		"chạy 24/7 được không",
+		// Parse never guesses where an @mention ends; the channel removes
+		// mentions by the positions the platform reports. Guessing turned
+		// this question into the command "/7".
+		"@Khởi Tâm bot để chạy 24/7 thì chạy bằng j vậy",
+		"@Khởi Tâm /model 2",
 	}
 	for _, in := range notCommands {
 		if name, _, ok := Parse(in); ok {

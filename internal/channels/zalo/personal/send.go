@@ -16,6 +16,9 @@ const maxTextLength = 2000
 
 // Send delivers an outbound message to a Zalo chat.
 func (c *Channel) Send(ctx context.Context, msg bus.OutboundMessage) error {
+	if c.isOffline() {
+		return c.sendOffline(ctx, msg)
+	}
 	sess := c.session()
 	if !c.IsRunning() || sess == nil {
 		return fmt.Errorf("zalo_personal channel not running")
@@ -64,7 +67,7 @@ func (c *Channel) Send(ctx context.Context, msg bus.OutboundMessage) error {
 
 	// Send text content (if any remains after media).
 	if msg.Content != "" {
-		return c.sendChunkedText(ctx, sess, msg.ChatID, threadType, msg.Content)
+		return c.sendChunkedText(ctx, sess, msg.ChatID, threadType, msg.Content, msg.Metadata["reply_to_message_id"])
 	}
 	return nil
 }
@@ -134,14 +137,14 @@ func (c *Channel) sendFile(ctx context.Context, sess *protocol.Session, chatID s
 	return err
 }
 
-func (c *Channel) sendChunkedText(ctx context.Context, sess *protocol.Session, chatID string, threadType protocol.ThreadType, text string) error {
+func (c *Channel) sendChunkedText(ctx context.Context, sess *protocol.Session, chatID string, threadType protocol.ThreadType, text, replyToID string) error {
 	// Only the first chunk is sent as a quoted reply; the rest follow plainly.
-	quote := c.takeQuoteTarget(chatID, threadType)
+	quote := c.takeQuoteTarget(chatID, replyToID, threadType)
 
 	if c.textStyleEnabled() {
 		plain, styles := renderStyled(text)
 		for _, chunk := range splitStyled(plain, styles, maxTextLength) {
-			opts := protocol.SendOptions{Quote: quote, Styles: chunk.Styles}
+			opts := protocol.SendOptions{Quote: quote, Styles: chunk.Styles, Mentions: c.mentionsFor(ctx, chatID, threadType, chunk.Text)}
 			if err := c.sendTextWithRetry(ctx, sess, chatID, threadType, chunk.Text, opts); err != nil {
 				return err
 			}
@@ -151,7 +154,8 @@ func (c *Channel) sendChunkedText(ctx context.Context, sess *protocol.Session, c
 	}
 
 	for _, chunk := range channels.ChunkMarkdown(text, maxTextLength) {
-		if err := c.sendTextWithRetry(ctx, sess, chatID, threadType, chunk, protocol.SendOptions{Quote: quote}); err != nil {
+		opts := protocol.SendOptions{Quote: quote, Mentions: c.mentionsFor(ctx, chatID, threadType, chunk)}
+		if err := c.sendTextWithRetry(ctx, sess, chatID, threadType, chunk, opts); err != nil {
 			return err
 		}
 		quote = nil
@@ -164,10 +168,10 @@ func (c *Channel) sendChunkedText(ctx context.Context, sess *protocol.Session, c
 //   - A message with extras (quote, text styles) that Zalo rejects is retried
 //     once as a plain message, so an optional feature can never make a reply
 //     undeliverable.
-//   - Error 127 ("sent too fast") means Zalo confirmed the message was NOT
-//     delivered, so it is safe to resend after a pause. No other error is
-//     retried: after a timeout or unknown error the message may have arrived,
-//     and resending would duplicate it.
+//   - Error 127 ("sent too fast") and a bare-string answer (RefusedError)
+//     mean Zalo did NOT deliver the message, so it is safe to resend after a
+//     pause. No other error is retried: after a timeout or unknown error the
+//     message may have arrived, and resending would duplicate it.
 func (c *Channel) sendTextWithRetry(ctx context.Context, sess *protocol.Session, chatID string, threadType protocol.ThreadType, text string, opts protocol.SendOptions) error {
 	var err error
 	for attempt := 0; ; attempt++ {
@@ -191,8 +195,8 @@ func (c *Channel) sendTextWithRetry(ctx context.Context, sess *protocol.Session,
 			return err
 		}
 		delay := notDeliveredBackoff[attempt]
-		slog.Warn("zalo_personal: sent too fast (127), message not delivered — retrying",
-			"chat_id", chatID, "attempt", attempt+1, "delay", delay)
+		slog.Warn("zalo_personal: message not delivered — retrying",
+			"chat_id", chatID, "attempt", attempt+1, "delay", delay, "error", err)
 		select {
 		case <-ctx.Done():
 			return ctx.Err()

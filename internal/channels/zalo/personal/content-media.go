@@ -21,6 +21,13 @@ func extractContentAndMedia(content protocol.Content, maxBytes int64) (string, [
 	if text := content.Text(); text != "" {
 		return text, nil
 	}
+	// A contact card is a name and a phone number, not a file: its link is
+	// the Zalo home page.
+	if card := content.ContactCard(); card != nil {
+		slog.Info("zalo_personal: contact card read", "keys", strings.Join(card.Keys, ","),
+			"has_phone", card.Phone != "", "has_uid", card.UserID != "")
+		return card.Text(), nil
+	}
 	att := content.ParseAttachment()
 	if att == nil || att.URL() == "" {
 		return "", nil
@@ -88,19 +95,11 @@ func downloadFile(ctx context.Context, fileURL string, maxBytes int64) (string, 
 	}
 
 	client := &http.Client{Timeout: 30 * time.Second}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fileURL, nil)
+	resp, err := getAttachment(ctx, client, fileURL, downloadRetryWaits)
 	if err != nil {
-		return "", fmt.Errorf("download: %w", err)
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("download: %w", err)
+		return "", err
 	}
 	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("download status %d", resp.StatusCode)
-	}
 
 	path := fileURL
 	if i := strings.IndexByte(path, '?'); i >= 0 {
@@ -127,6 +126,63 @@ func downloadFile(ctx context.Context, fileURL string, maxBytes int64) (string, 
 		return "", fmt.Errorf("file too large: %d bytes (max %d)", written, maxBytes)
 	}
 	return fixDownloadedExt(tmpFile.Name()), nil
+}
+
+// downloadRetryWaits are the pauses before asking again for an attachment the
+// CDN says is not ready. Zalo's photo CDN answers 202 with no body when a
+// picture was sent a moment ago and its edge has not pulled it from origin yet
+// (28/11/2026: 202 at 09:12:12, the same URL served the image right after),
+// and the bot then told the sender it could not open the picture. Messages are
+// handled one at a time by the listener, so the waits stay short: 6 s at most.
+var downloadRetryWaits = []time.Duration{time.Second, 2 * time.Second, 3 * time.Second}
+
+// getAttachment GETs fileURL and returns the 200 response. A "not ready yet"
+// status (202, 502, 503, 504) is asked again after each wait in waits; any
+// other status, a transport error or a cancelled ctx ends it.
+func getAttachment(ctx context.Context, client *http.Client, fileURL string, waits []time.Duration) (*http.Response, error) {
+	for attempt := 0; ; attempt++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, fileURL, nil)
+		if err != nil {
+			return nil, fmt.Errorf("download: %w", err)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			return nil, fmt.Errorf("download: %w", err)
+		}
+		if resp.StatusCode == http.StatusOK {
+			if attempt > 0 {
+				slog.Info("zalo_personal: attachment ready after retry", "attempts", attempt+1)
+			}
+			return resp, nil
+		}
+		// Drain a little so the connection can be reused, then let it go.
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+		resp.Body.Close()
+
+		if !attachmentNotReady(resp.StatusCode) || attempt >= len(waits) {
+			return nil, fmt.Errorf("download status %d", resp.StatusCode)
+		}
+		slog.Info("zalo_personal: attachment not ready, retrying",
+			"status", resp.StatusCode, "attempt", attempt+1, "wait", waits[attempt])
+		timer := time.NewTimer(waits[attempt])
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, fmt.Errorf("download: %w", ctx.Err())
+		case <-timer.C:
+		}
+	}
+}
+
+// attachmentNotReady reports a status worth asking again for: the CDN
+// accepted the request but has nothing to hand out yet, or a gateway in front
+// of it hiccupped.
+func attachmentNotReady(status int) bool {
+	switch status {
+	case http.StatusAccepted, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return true
+	}
+	return false
 }
 
 // fixDownloadedExt renames a downloaded temp file to match its sniffed content

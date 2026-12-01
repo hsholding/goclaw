@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -162,6 +163,11 @@ func SendText(ctx context.Context, sess *Session, threadID string, threadType Th
 }
 
 // parseMsgID reads {"msgId": ...} from a decrypted send response.
+//
+// Zalo sometimes answers with a bare JSON string instead. A string that
+// holds the object itself is a success sent double-encoded; any other string
+// is a refusal (see RefusedError), reported with Zalo's own words so that
+// nobody has to guess why the message did not go.
 func parseMsgID(data json.RawMessage, op string) (string, error) {
 	if len(data) == 0 {
 		return "", nil
@@ -169,10 +175,27 @@ func parseMsgID(data json.RawMessage, op string) (string, error) {
 	var result struct {
 		MsgID json.Number `json:"msgId"`
 	}
-	if err := json.Unmarshal(data, &result); err != nil {
+	err := json.Unmarshal(data, &result)
+	if err == nil {
+		return result.MsgID.String(), nil
+	}
+	var text string
+	if json.Unmarshal(data, &text) != nil {
 		return "", fmt.Errorf("zalo_personal: parse %s result: %w", op, err)
 	}
-	return result.MsgID.String(), nil
+	if json.Unmarshal([]byte(text), &result) == nil && result.MsgID != "" {
+		return result.MsgID.String(), nil
+	}
+	return "", &RefusedError{Op: op, Reply: shortReply(text)}
+}
+
+// shortReply keeps a server answer short enough for a log line or an error.
+func shortReply(s string) string {
+	s = strings.TrimSpace(s)
+	if r := []rune(s); len(r) > 200 {
+		return string(r[:200]) + "…"
+	}
+	return s
 }
 
 // buildMentionInfo validates mentions and returns the JSON string Zalo expects.

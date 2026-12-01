@@ -29,7 +29,10 @@ func oauthConfig(clientID, clientSecret, redirectURI string) *oauth2.Config {
 		ClientSecret: clientSecret,
 		Endpoint:     google.Endpoint,
 		RedirectURL:  redirectURI,
-		Scopes:       []string{Scope},
+		// Upload into the bot's own files, and read the folders people hand
+		// it. Read access is what lets a Drive link be fetched without the
+		// owner downloading and re-sending every file.
+		Scopes: []string{Scope, ScopeReadOnly},
 	}
 }
 
@@ -50,19 +53,22 @@ func AuthURL(clientID, clientSecret, redirectURI, state string) (string, error) 
 	), nil
 }
 
-// ExchangeCode turns the one-time code from the redirect into a refresh token.
-func ExchangeCode(ctx context.Context, clientID, clientSecret, redirectURI, code string) (string, error) {
+// ExchangeCode turns the one-time code from the redirect into a refresh
+// token, and returns the scopes the person actually granted: Google lets them
+// untick read access on the consent screen.
+func ExchangeCode(ctx context.Context, clientID, clientSecret, redirectURI, code string) (refreshToken, scopes string, err error) {
 	if code == "" {
-		return "", fmt.Errorf("gdrive: authorization code is empty")
+		return "", "", fmt.Errorf("gdrive: authorization code is empty")
 	}
 	token, err := oauthConfig(clientID, clientSecret, redirectURI).Exchange(ctx, code)
 	if err != nil {
-		return "", fmt.Errorf("gdrive: exchange authorization code: %w", err)
+		return "", "", fmt.Errorf("gdrive: exchange authorization code: %w", err)
 	}
 	if token.RefreshToken == "" {
-		return "", fmt.Errorf("gdrive: Google returned no refresh token — reconnect and make sure the consent screen appears")
+		return "", "", fmt.Errorf("gdrive: Google returned no refresh token — reconnect and make sure the consent screen appears")
 	}
-	return token.RefreshToken, nil
+	scopes, _ = token.Extra("scope").(string)
+	return token.RefreshToken, scopes, nil
 }
 
 // NewState returns an unguessable value tying a consent redirect back to the

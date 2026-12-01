@@ -278,10 +278,24 @@ func wireAntCRMNotices(h *httpapi.AntCRMWebhookHandler, msgBus *bus.MessageBus, 
 		return
 	}
 	ownKey := ""
+	var nextTask func(context.Context, string, string) *antcrm.Task
 	if crm := newAntCRMClient(); crm != nil {
 		if id, err := crm.Probe(context.Background()); err == nil {
 			ownKey = id.APIKey.ID
 			warnExcessAntCRMScopes(id)
+			if antCRMTasksReady(id) {
+				// After somebody finishes a task on the CRM screen, point
+				// them at the next one — read as that person, so it is
+				// their own list and nobody else's.
+				nextTask = func(ctx context.Context, person, finishedID string) *antcrm.Task {
+					d, err := crm.Digest(ctx, person, "")
+					if err != nil {
+						slog.Warn("ant crm: cannot read what comes next", "person", person, "error", err)
+						return nil
+					}
+					return d.Next(finishedID)
+				}
+			}
 		} else {
 			// Without it the gateway cannot tell its own work from a person's,
 			// and would answer the person who just gave it an order.
@@ -292,6 +306,7 @@ func wireAntCRMNotices(h *httpapi.AntCRMWebhookHandler, msgBus *bus.MessageBus, 
 	// Asking goes through the agent, so the question and the answer stay in
 	// the salesperson's own conversation.
 	notifier.Ask = antCRMAsker(msgBus, channelMgr, contacts)
+	notifier.NextTask = nextTask
 	h.SetProcessor(func(ctx context.Context, _ string, payload []byte) {
 		notifier.Handle(ctx, payload)
 	})
@@ -341,10 +356,83 @@ func startAntCRMReminder(ctx context.Context, pgStores *store.Stores, msgBus *bu
 	go reminder.Run(ctx)
 }
 
+// Task nudge times, HH:MM in company time. The morning mark is not here: it
+// follows the plan deadline set in Ant CRM.
+const (
+	TaskNudgeAfternoonEnv = "GOCLAW_TASK_NUDGE_AFTERNOON" // default 14:00
+	TaskNudgeEveningEnv   = "GOCLAW_TASK_NUDGE_EVENING"   // default 17:30
+	// TaskEscalateToEnv is the person code told about somebody's backlog
+	// when Ant CRM does not say who they report to. Unset: nobody is told.
+	TaskEscalateToEnv = "GOCLAW_TASK_ESCALATE_TO"
+)
+
+// startAntCRMTaskReminder runs the task nudges once tasks live in Ant CRM.
+// It shares the appointment reminder's ledger, so "already said" survives a
+// restart the same way.
+func startAntCRMTaskReminder(ctx context.Context, pgStores *store.Stores, msgBus *bus.MessageBus, channelMgr *channels.Manager) {
+	crm := newAntCRMClient()
+	if crm == nil || pgStores == nil || pgStores.DB == nil {
+		return
+	}
+	id, err := crm.Probe(ctx)
+	if err != nil || !antCRMTasksReady(id) {
+		return
+	}
+	send := antCRMPersonSender(msgBus, channelMgr)
+	if send == nil {
+		return
+	}
+	deliveries := pg.NewAntCRMDeliveryStore(pgStores.DB)
+	reminder := antcrm.NewTaskReminder(crm, send, func(ctx context.Context, key, label string) (bool, error) {
+		return deliveries.Claim(ctx, store.AntCRMDelivery{DeliveryID: key, Event: label})
+	})
+	reminder.Release = deliveries.Release
+	if pgStores.Tenants != nil {
+		reminder.People = func(ctx context.Context) []string {
+			rows, err := pgStores.Tenants.ListUsers(ctx, store.MasterTenantID)
+			if err != nil {
+				slog.Warn("antcrm task reminder: cannot read the directory", "error", err)
+				return nil
+			}
+			out := make([]string, 0, len(rows))
+			for _, r := range rows {
+				if code := strings.TrimSpace(r.UserID); code != "" {
+					out = append(out, code)
+				}
+			}
+			return out
+		}
+	}
+	reminder.EscalateTo = strings.TrimSpace(os.Getenv(TaskEscalateToEnv))
+	if m, ok := clockEnv(TaskNudgeAfternoonEnv); ok {
+		reminder.Afternoon = m
+	}
+	if m, ok := clockEnv(TaskNudgeEveningEnv); ok {
+		reminder.Evening = m
+	}
+	go reminder.Run(ctx)
+}
+
+// clockEnv reads an HH:MM setting as minutes past midnight.
+func clockEnv(key string) (int, bool) {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return 0, false
+	}
+	t, err := time.Parse("15:04", raw)
+	if err != nil {
+		slog.Warn("ignoring a task nudge time that is not HH:MM", "setting", key, "value", raw)
+		return 0, false
+	}
+	return t.Hour()*60 + t.Minute(), true
+}
+
 // usedAntCRMScopes are the permissions this gateway's code actually calls on.
 var usedAntCRMScopes = map[string]bool{
 	"crm:read": true, "crm:write": true, "crm:gate": true, "users:read": true,
 	antcrm.ScopeTasksRead: true, antcrm.ScopeTasksWrite: true,
+	// Adding staff from chat: the account, then the code tied to it.
+	antcrm.ScopeUsersWrite: true, antcrm.ScopeActorsPropose: true, antcrm.ScopeActorsLink: true,
 }
 
 // AntCRMTasksEnv moves the company task list into Ant CRM. It is a switch of

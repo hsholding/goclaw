@@ -2,13 +2,17 @@ package tools
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/nextlevelbuilder/goclaw/internal/antcrm"
 	"github.com/nextlevelbuilder/goclaw/internal/store"
@@ -56,21 +60,29 @@ func (t *CRMTasksTool) Parameters() map[string]any {
 		"properties": map[string]any{
 			"action": map[string]any{
 				"type": "string",
-				"enum": []string{"list", "get", "people", "create", "update", "done", "reopen", "delete", "add_step", "tick_step", "note"},
+				"enum": []string{
+					"list", "get", "people", "team", "create", "create_many", "update", "done", "reopen", "delete",
+					"add_step", "tick_step", "note", "start", "stop", "still_working", "log_time",
+				},
 				"description": "list: tasks, narrowed by scope/status/search. get: one task with its history. " +
-					"people: who the person asking may give work to. create: file a task (with assignee = give it to somebody). " +
+					"people: who the person asking may give work to. create: file ONE task (with assignee = give it to somebody). " +
+					"create_many: file several tasks from one message or voice note — pass them as items; it previews first and files them only after the person agrees. " +
 					"update: change title, description, deadline, flags, or move it to another person. done / reopen: close or reopen. " +
 					"delete: move to the bin. add_step: add a checklist line. tick_step: tick or untick one. " +
-					"note: record progress against the task.",
+					"note: record progress against the task. " +
+					"team: a department's work in numbers, for whoever leads it (\"phòng em hôm nay thế nào\", \"tuần này phòng kinh doanh ra sao\"). " +
+					"start: start the clock on a task (\"em bắt đầu làm việc 128\"). stop: stop the clock that is running (\"dừng\", \"nghỉ đã\"). " +
+					"still_working: answer the bot's \"còn làm không?\" with yes. " +
+					"log_time: record minutes worked by hand (\"việc 128 em làm 45 phút\").",
 			},
 			"task": map[string]any{
 				"type": "string",
-				"description": "Which task: its number (\"128\"), its id from a listing, or words from its title. " +
-					"Words matching more than one task are refused with the candidates — ask which.",
+				"description": "Which EXISTING task (not for create — a new task's wording goes in title): its number (\"128\"), " +
+					"its id from a listing, or words from its title. Words matching more than one task are refused with the candidates — ask which.",
 			},
 			"title": map[string]any{
 				"type":        "string",
-				"description": "For create and update: one line saying what has to be done.",
+				"description": "REQUIRED for create: one line saying what has to be done, e.g. \"Soạn báo giá căn 2PN\". For update: the new wording.",
 			},
 			"description": map[string]any{
 				"type":        "string",
@@ -91,8 +103,9 @@ func (t *CRMTasksTool) Parameters() map[string]any {
 			"category": map[string]any{
 				"type": "string",
 				"enum": []string{"work", "health", "relationship", "study", "finance", "growth"},
-				"description": "For create and update on the person's OWN task: which part of life it belongs to. " +
-					"\"work\" is visible to their manager; anything else, or nothing, is private to them. Given work is always \"work\".",
+				"description": "Leave this out: every task is \"work\" unless said otherwise. Pass another category ONLY when the " +
+					"person's own message calls the task personal in so many words (\"việc cá nhân\", \"việc riêng\") — the tool checks " +
+					"their message and files it as work when it does not say so. A personal task is hidden from their manager.",
 			},
 			"repeat": map[string]any{
 				"type":        "string",
@@ -112,6 +125,40 @@ func (t *CRMTasksTool) Parameters() map[string]any {
 			"step": map[string]any{
 				"type":        "string",
 				"description": "For add_step: the new line. For tick_step: the line's position (\"2\") or words from it.",
+			},
+			"items": map[string]any{
+				"type":        "array",
+				"description": "For create_many: 2 to 20 tasks. Each item takes the same fields as create.",
+				"items": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"title":            map[string]any{"type": "string"},
+						"description":      map[string]any{"type": "string"},
+						"due":              map[string]any{"type": "string", "description": "YYYY-MM-DD HH:MM or YYYY-MM-DD"},
+						"assignee":         map[string]any{"type": "string", "description": "Colleague's name; empty = the person's own task"},
+						"urgent":           map[string]any{"type": "boolean"},
+						"important":        map[string]any{"type": "boolean"},
+						"duration_minutes": map[string]any{"type": "number"},
+					},
+					"required": []string{"title"},
+				},
+			},
+			"minutes": map[string]any{
+				"type":        "number",
+				"description": "For log_time: minutes worked, 1 to 480. Convert \"1 tiếng rưỡi\" to 90 yourself and say the number back.",
+			},
+			"department": map[string]any{
+				"type":        "string",
+				"description": "For team: a department by name. Leave empty for the department the person asking leads.",
+			},
+			"from": map[string]any{
+				"type":        "string",
+				"description": "For team: start of a period, YYYY-MM-DD. With to, adds planned/done counts for that period (at most 31 days).",
+			},
+			"to": map[string]any{"type": "string", "description": "For team: end of the period, YYYY-MM-DD."},
+			"reason": map[string]any{
+				"type":        "string",
+				"description": "For delete: why the task is being dropped, in the person's words. Required when the task is marked needs_decision.",
 			},
 			"undo": map[string]any{"type": "boolean", "description": "For tick_step: untick instead of tick."},
 			"text": map[string]any{"type": "string", "description": "For note: the progress to record."},
@@ -134,7 +181,7 @@ func (t *CRMTasksTool) Parameters() map[string]any {
 			"search":  map[string]any{"type": "string", "description": "For list: words in the title."},
 			"confirmed": map[string]any{
 				"type": "boolean",
-				"description": "For delete, and for update that moves a task to another person: the first call (without it) only " +
+				"description": "For delete, create_many, and update that moves a task to another person: the first call (without it) only " +
 					"describes the change. Set true only after the person's NEXT message agrees — the tool refuses a confirmation in the same turn.",
 			},
 		},
@@ -155,8 +202,8 @@ func (t *CRMTasksTool) Execute(ctx context.Context, args map[string]any) *Result
 	}
 	if !caller.Internal() {
 		slog.Warn("security.crm_tasks.external_person_refused", "person", caller.UserID, "group", caller.ExternalGroup)
-		return ErrorResult("the task list is only for people inside the company, and this person is filed as external. " +
-			"Tell them plainly; do not retry.")
+		return ErrorResult("the company task list is only for people inside the company, and this person is filed as external. " +
+			"Their reminders work as before through the reminder book (skill lich-nhac-hen) — use that; do not retry this tool.")
 	}
 	me := caller.UserID
 
@@ -169,6 +216,8 @@ func (t *CRMTasksTool) Execute(ctx context.Context, args map[string]any) *Result
 		return t.people(ctx, me)
 	case "create":
 		return t.create(ctx, me, args)
+	case "create_many":
+		return t.createMany(ctx, me, args)
 	case "update":
 		return t.update(ctx, me, args)
 	case "done":
@@ -183,8 +232,18 @@ func (t *CRMTasksTool) Execute(ctx context.Context, args map[string]any) *Result
 		return t.tickStep(ctx, me, args)
 	case "note":
 		return t.note(ctx, me, args)
+	case "team":
+		return t.team(ctx, me, args)
+	case "start":
+		return t.startTimer(ctx, me, args)
+	case "stop":
+		return t.stopTimer(ctx, me)
+	case "still_working":
+		return t.stillWorking(ctx, me)
+	case "log_time":
+		return t.logTime(ctx, me, args)
 	}
-	return ErrorResult("unknown action — use list, get, people, create, update, done, reopen, delete, add_step, tick_step or note")
+	return ErrorResult("unknown action — use list, get, people, team, create, create_many, update, done, reopen, delete, add_step, tick_step, note, start, stop, still_working or log_time")
 }
 
 func (t *CRMTasksTool) list(ctx context.Context, me string, args map[string]any) *Result {
@@ -294,13 +353,67 @@ func (t *CRMTasksTool) people(ctx context.Context, me string) *Result {
 }
 
 func (t *CRMTasksTool) create(ctx context.Context, me string, args map[string]any) *Result {
-	title := strings.TrimSpace(asString(args["title"]))
-	if title == "" {
-		return ErrorResult("a task needs a title — one line saying what has to be done")
-	}
-	fields := map[string]any{"title": title}
-	if errRes := taskFields(args, fields, true); errRes != nil {
+	fields, givenTo, downgraded, errRes := t.newTaskFields(ctx, me, args, true)
+	if errRes != nil {
 		return errRes
+	}
+	res, err := t.deps.Client.CreateTask(ctx, me, fields)
+	if err != nil {
+		return ErrorResult(taskErrorText(err))
+	}
+	extra := map[string]any{}
+	if downgraded {
+		extra["category_note"] = personalNotSaidNote
+	}
+	if givenTo != "" {
+		extra["given_to"] = givenTo
+		extra["notice"] = "Người nhận sẽ được bot nhắn riêng ngay sau đây. Nếu không nhắn được, người giao sẽ nhận một tin báo riêng — đừng tự khẳng định là đã nhắn."
+	}
+	return taskReply(ctx, res, extra)
+}
+
+// newTaskFields turns what was said about one new task into the body the CRM
+// takes. Shared by create and create_many, so a task filed as one of ten is
+// held to the same rules as a task filed alone.
+func (t *CRMTasksTool) newTaskFields(ctx context.Context, me string, args map[string]any, titleFromTask bool) (fields map[string]any, givenTo string, downgraded bool, errRes *Result) {
+	title := strings.TrimSpace(asString(args["title"]))
+	if title == "" && titleFromTask {
+		// On create there is no existing task to point at, so a name put in
+		// "task" can only be the new task's title. Refusing it sent the
+		// model round in circles: it kept passing the same words in the
+		// same place, six times, and the person got an error instead of
+		// their task.
+		title = strings.TrimSpace(strings.TrimPrefix(asString(args["task"]), "#"))
+	}
+	if title == "" {
+		// The model often has the wording but files it under another name
+		// ("step", "name", …) or only in "description". A third of create
+		// calls failed that way and each retry costs the person a full model
+		// round. Take the words where they are instead of asking again.
+		for _, k := range []string{"step", "name", "subject", "summary", "content"} {
+			if v := strings.TrimSpace(asString(args[k])); v != "" {
+				title = v
+				break
+			}
+		}
+		if title == "" {
+			first, _, _ := strings.Cut(strings.TrimSpace(asString(args["description"])), "\n")
+			if r := []rune(strings.TrimSpace(first)); len(r) > 0 && len(r) <= 160 {
+				title = string(r)
+			}
+		}
+	}
+	if title == "" || looksLikeUUID(title) {
+		return nil, "", false, ErrorResult(`create needs the parameter "title": one line saying what has to be done. ` +
+			`Call again with action="create" and title="<the words>" — do not repeat the same call.`)
+	}
+	if _, err := strconv.Atoi(title); err == nil {
+		return nil, "", false, ErrorResult(`"` + title + `" is a task number, not a title. To change an existing task use action="update"; ` +
+			`to file a new one pass its wording as "title".`)
+	}
+	fields = map[string]any{"title": title}
+	if errRes := taskFields(args, fields, true); errRes != nil {
+		return nil, "", false, errRes
 	}
 	if id := strings.TrimSpace(asString(args["customer"])); id != "" {
 		fields["customerId"] = id
@@ -309,31 +422,138 @@ func (t *CRMTasksTool) create(ctx context.Context, me string, args map[string]an
 		fields["steps"] = steps
 	}
 
-	givenTo := ""
+	// Everything is work unless the person said, in their own words, that it
+	// is personal. The model's reading of a task is not enough to hide it
+	// from the person's manager — that takes them saying so.
+	downgraded = workUnlessSaidPersonal(ctx, fields, true)
+
 	if who := strings.TrimSpace(asString(args["assignee"])); who != "" {
 		p, errRes := t.resolveAssignee(ctx, me, who)
 		if errRes != nil {
-			return errRes
+			return nil, "", false, errRes
 		}
 		// Naming yourself is filing your own task, not giving one.
 		if !strings.EqualFold(p.PersonCode, me) {
 			fields["assigneeCode"] = p.PersonCode
 			givenTo = p.FullName
 			// Work given to somebody is work, whatever was said about it.
-			delete(fields, "category")
+			fields["category"] = "work"
 		}
 	}
+	return fields, givenTo, downgraded, nil
+}
 
-	res, err := t.deps.Client.CreateTask(ctx, me, fields)
+// createMany files several tasks at once, after the person has seen the list.
+//
+// One sentence or one voice note can hold five pieces of work, and what the
+// model heard is not always what was said. Filing them unseen means finding
+// out by reading the task list afterwards. So the first call only reads the
+// list back; the tasks are filed when the person's next message agrees.
+func (t *CRMTasksTool) createMany(ctx context.Context, me string, args map[string]any) *Result {
+	raw, _ := args["items"].([]any)
+	if len(raw) == 0 {
+		return ErrorResult("create_many needs items: a list of tasks, each with at least a title")
+	}
+	if len(raw) > 20 {
+		return ErrorResult(fmt.Sprintf("%d tasks is more than one batch takes (20). File them in two goes.", len(raw)))
+	}
+	var (
+		items   []map[string]any
+		preview []map[string]any
+	)
+	for i, r := range raw {
+		item, ok := r.(map[string]any)
+		if !ok {
+			return ErrorResult(fmt.Sprintf("item %d is not a task object", i+1))
+		}
+		fields, givenTo, _, errRes := t.newTaskFields(ctx, me, item, false)
+		if errRes != nil {
+			return ErrorResult(fmt.Sprintf("item %d: %s", i+1, errRes.ForLLM))
+		}
+		items = append(items, fields)
+		line := map[string]any{"n": i + 1, "title": fields["title"]}
+		if due, ok := fields["dueAt"].(string); ok {
+			if at, err := time.Parse(time.RFC3339, due); err == nil {
+				layout := "02/01/2006"
+				if hasTime, _ := fields["hasTime"].(bool); hasTime {
+					layout = "15:04 02/01/2006"
+				}
+				line["due"] = at.In(antcrm.Zone).Format(layout)
+			}
+		} else {
+			line["due"] = "chưa có hạn"
+		}
+		if givenTo != "" {
+			line["for"] = givenTo
+		}
+		preview = append(preview, line)
+	}
+
+	body, _ := json.Marshal(items)
+	sum := sha256.Sum256(body)
+	key := gateKey(ctx, CRMTasksToolName, me, "create_many", hex.EncodeToString(sum[:8]))
+	if !asBool(args["confirmed"]) {
+		taskGate.propose(ctx, key, false)
+		out, _ := json.Marshal(map[string]any{
+			"status": "needs_confirmation",
+			"tasks":  preview,
+			"message": "NOTHING HAS BEEN FILED YET. Read this list back to them exactly — number, wording, deadline, who it is for — " +
+				"and ask whether it is right. Then STOP. Call again with the SAME items and confirmed=true only after their NEXT message agrees. " +
+				"If they correct something, call again without confirmed to preview the corrected list.",
+		})
+		return SilentResult(string(out))
+	}
+	if err := taskGate.approve(ctx, key); err != nil {
+		return ErrorResult(err.Error() + " (The items must be exactly the ones previewed.)")
+	}
+
+	results, err := t.deps.Client.CreateTasks(ctx, me, items)
+	if antcrm.IsCode(err, antcrm.CodeNotFound) || antcrm.IsCode(err, "http_404") {
+		// A CRM that does not have the batch endpoint yet. The person has
+		// agreed to the list; file it one line at a time instead of telling
+		// them it cannot be done.
+		results, err = nil, nil
+		for i, item := range items {
+			res, cErr := t.deps.Client.CreateTask(ctx, me, item)
+			r := antcrm.BatchResult{Index: i}
+			var ae *antcrm.APIError
+			switch {
+			case cErr == nil && res != nil:
+				r.OK, r.Task = true, res.Task
+			case errors.As(cErr, &ae):
+				r.Err = ae
+			default:
+				r.Err = &antcrm.APIError{Code: "unreachable", Message: fmt.Sprint(cErr)}
+			}
+			results = append(results, r)
+		}
+	}
 	if err != nil {
 		return ErrorResult(taskErrorText(err))
 	}
-	extra := map[string]any{}
-	if givenTo != "" {
-		extra["given_to"] = givenTo
-		extra["notice"] = "Người nhận sẽ được bot nhắn riêng ngay sau đây. Nếu không nhắn được, người giao sẽ nhận một tin báo riêng — đừng tự khẳng định là đã nhắn."
+	var filed, refused []map[string]any
+	for _, r := range results {
+		title := ""
+		if r.Index >= 0 && r.Index < len(items) {
+			title, _ = items[r.Index]["title"].(string)
+		}
+		if r.OK && r.Task != nil {
+			filed = append(filed, summariseTask(ctx, *r.Task, false))
+			continue
+		}
+		why := "the CRM refused this line"
+		if r.Err != nil {
+			why = taskErrorText(r.Err)
+		}
+		refused = append(refused, map[string]any{"title": title, "why": why})
 	}
-	return taskReply(ctx, res, extra)
+	resp := map[string]any{"filed": filed, "filed_count": len(filed)}
+	if len(refused) > 0 {
+		resp["refused"] = refused
+		resp["refused_note"] = "Say plainly which ones were NOT filed and why. Do not report the whole batch as done."
+	}
+	out, _ := json.Marshal(resp)
+	return SilentResult(string(out))
 }
 
 func (t *CRMTasksTool) update(ctx context.Context, me string, args map[string]any) *Result {
@@ -350,6 +570,9 @@ func (t *CRMTasksTool) update(ctx context.Context, me string, args map[string]an
 	}
 
 	extra := map[string]any{}
+	if workUnlessSaidPersonal(ctx, fields, false) {
+		extra["category_note"] = personalNotSaidNote
+	}
 	if who := strings.TrimSpace(asString(args["assignee"])); who != "" {
 		p, errRes := t.resolveAssignee(ctx, me, who)
 		if errRes != nil {
@@ -398,7 +621,30 @@ func (t *CRMTasksTool) close(ctx context.Context, me string, args map[string]any
 	if err != nil {
 		return ErrorResult(taskErrorText(err))
 	}
-	return taskReply(ctx, res, nil)
+	var extra map[string]any
+	if done && res != nil && res.Changed {
+		extra = t.whatNext(ctx, me, task.ID)
+	}
+	return taskReply(ctx, res, extra)
+}
+
+// whatNext reads what the person should turn to now that a task is done. It
+// is the CRM's first choice, not one made here; a failure to read it is no
+// reason to fail the completion that already went through.
+func (t *CRMTasksTool) whatNext(ctx context.Context, me, finishedID string) map[string]any {
+	d, err := t.deps.Client.Digest(ctx, me, "")
+	if err != nil {
+		return nil
+	}
+	next := d.Next(finishedID)
+	// A private task is not named in a group, even to its owner.
+	if next == nil || ToolPeerKindFromCtx(ctx) == "group" && next.Personal() {
+		return nil
+	}
+	return map[string]any{
+		"next_task": summariseTask(ctx, *next, false),
+		"next_note": "Sau khi báo đã xong, gợi ý việc này làm tiếp trong MỘT câu ngắn (số việc, tên, hạn). Chỉ gợi ý, không hỏi dồn.",
+	}
 }
 
 func (t *CRMTasksTool) remove(ctx context.Context, me string, args map[string]any) *Result {
@@ -406,8 +652,20 @@ func (t *CRMTasksTool) remove(ctx context.Context, me string, args map[string]an
 	if errRes != nil {
 		return errRes
 	}
+	reason := strings.TrimSpace(asString(args["reason"]))
+	// A task carried this long is not dropped without a word. The reason is
+	// what its giver, or the person themselves a month on, will want to read.
+	if task.NeedsDecision && reason == "" {
+		return ErrorResult("This task has been carried over long enough that dropping it needs a reason. " +
+			"Ask them why in one line, then call delete again with reason. Nothing was changed.")
+	}
 	if errRes := t.confirm(ctx, me, args, *task, "delete", "xoá việc (đưa vào thùng rác, khôi phục được trên màn Ant CRM)"); errRes != nil {
 		return errRes
+	}
+	if reason != "" {
+		if _, err := t.deps.Client.AddTaskNote(ctx, me, task.ID, "Bỏ việc: "+reason); err != nil {
+			return ErrorResult("The reason could not be recorded, so the task was NOT deleted: " + taskErrorText(err))
+		}
 	}
 	res, err := t.deps.Client.DeleteTask(ctx, me, task.ID)
 	if err != nil {
@@ -471,6 +729,181 @@ func (t *CRMTasksTool) note(ctx context.Context, me string, args map[string]any)
 	}
 	recentNotes.remember(key)
 	return taskReply(ctx, res, nil)
+}
+
+// team reports a department's work in numbers to whoever leads it. The CRM
+// decides who leads what; it sends counts only, never what a task says, and
+// leaves private tasks out altogether.
+func (t *CRMTasksTool) team(ctx context.Context, me string, args map[string]any) *Result {
+	deptID := ""
+	if name := strings.TrimSpace(asString(args["department"])); name != "" {
+		depts, err := t.deps.Client.Departments(ctx)
+		if err != nil {
+			return ErrorResult(taskErrorText(err))
+		}
+		want := foldPersonName(name)
+		var hits []antcrm.Department
+		for _, d := range depts {
+			if folded := foldPersonName(d.Name); folded == want {
+				hits = []antcrm.Department{d}
+				break
+			} else if strings.Contains(folded, want) || strings.Contains(foldPersonName(d.Path), want) {
+				hits = append(hits, d)
+			}
+		}
+		switch len(hits) {
+		case 0:
+			var names []string
+			for _, d := range depts {
+				names = append(names, d.Name)
+			}
+			return ErrorResult(fmt.Sprintf("No department matches %q. The departments are: %s. Ask which.", name, strings.Join(names, ", ")))
+		case 1:
+			deptID = hits[0].ID
+		default:
+			var names []string
+			for _, d := range hits {
+				names = append(names, d.Path)
+			}
+			return ErrorResult(fmt.Sprintf("%q fits %d departments: %s. Ask which one. Never pick.", name, len(hits), strings.Join(names, "; ")))
+		}
+	}
+	from, to := strings.TrimSpace(asString(args["from"])), strings.TrimSpace(asString(args["to"]))
+	team, err := t.deps.Client.DigestTeam(ctx, me, deptID, from, to)
+	if err != nil {
+		return ErrorResult(taskErrorText(err))
+	}
+
+	members := make([]map[string]any, 0, len(team.Members))
+	for _, m := range team.Members {
+		row := map[string]any{
+			"name": antcrm.Clean(m.FullName, 80), "today": m.TodayCount, "done_today": m.DoneToday, "late": m.OverdueCount,
+		}
+		if m.NeedsDecisionCount > 0 {
+			row["need_a_decision"] = m.NeedsDecisionCount
+		}
+		if m.OverLimit {
+			row["over_backlog_limit"] = true
+		}
+		if m.ZeroDoneStreak > 0 {
+			row["working_days_with_nothing_done"] = m.ZeroDoneStreak
+		}
+		if from != "" || to != "" {
+			row["planned_in_period"], row["done_in_period"] = m.PlannedInRange, m.DoneInRange
+		}
+		if !m.Linked {
+			row["not_on_the_bot"] = true
+		}
+		members = append(members, row)
+	}
+	resp := map[string]any{
+		"date": team.Date, "members": members,
+		"totals": map[string]any{
+			"people": team.Totals.MemberCount, "today": team.Totals.TodayCount, "done_today": team.Totals.DoneToday,
+			"late": team.Totals.OverdueCount, "need_a_decision": team.Totals.NeedsDecisionCount,
+		},
+		"note": "Chỉ là SỐ, và chỉ tính việc công việc (không gồm việc cá nhân của từng người). Bot không xem được nội dung việc của người khác qua lệnh này — muốn xem việc cụ thể thì dùng list scope=team. Trả lời gọn: tổng trước, rồi ai đang tồn nhiều nhất.",
+	}
+	if team.Department != nil {
+		resp["department"] = antcrm.Clean(team.Department.Name, 80)
+	} else {
+		resp["department"] = "toàn công ty"
+	}
+	if from != "" || to != "" {
+		resp["period"] = team.Range.From + " → " + team.Range.To
+		resp["totals"].(map[string]any)["planned_in_period"] = team.Totals.PlannedInRange
+		resp["totals"].(map[string]any)["done_in_period"] = team.Totals.DoneInRange
+	}
+	out, _ := json.Marshal(resp)
+	return SilentResult(string(out))
+}
+
+// startTimer starts the clock on a task. The CRM keeps the clock: it is the
+// same one the CRM screen shows, and whatever was running gives way to it.
+func (t *CRMTasksTool) startTimer(ctx context.Context, me string, args map[string]any) *Result {
+	task, errRes := t.find(ctx, me, args)
+	if errRes != nil {
+		return errRes
+	}
+	res, err := t.deps.Client.StartTimer(ctx, me, task.ID)
+	if err != nil {
+		return ErrorResult(taskErrorText(err))
+	}
+	m := map[string]any{"started": res.Changed}
+	if res.Task != nil {
+		m["task"] = summariseTask(ctx, *res.Task, false)
+	}
+	if !res.Changed {
+		m["note"] = "The clock was already running on this task. Say so; nothing changed."
+	}
+	if res.Stopped != nil && res.Stopped.Task != nil {
+		m["stopped_instead"] = map[string]any{
+			"task":    fmt.Sprintf("#%d %s", res.Stopped.Task.No, maskPhonesInGroup(ctx, res.Stopped.Task.Name())),
+			"minutes": res.Stopped.Minutes,
+		}
+		m["stopped_note"] = "Một người chỉ chạy một việc một lúc: việc trên vừa tự dừng và đã được ghi số phút đó. Nói cho họ biết."
+	}
+	out, _ := json.Marshal(m)
+	return SilentResult(string(out))
+}
+
+func (t *CRMTasksTool) stopTimer(ctx context.Context, me string) *Result {
+	res, err := t.deps.Client.StopTimer(ctx, me)
+	if err != nil {
+		return ErrorResult(taskErrorText(err))
+	}
+	if !res.Changed || res.Task == nil {
+		out, _ := json.Marshal(map[string]any{"stopped": false, "note": "No clock was running for this person. Say so."})
+		return SilentResult(string(out))
+	}
+	out, _ := json.Marshal(map[string]any{
+		"stopped": true, "minutes_recorded": res.Minutes, "task": summariseTask(ctx, *res.Task, false),
+		"note": "Nói số phút vừa ghi. Dưới 1 phút thì không ghi gì — nói đúng như vậy.",
+	})
+	return SilentResult(string(out))
+}
+
+func (t *CRMTasksTool) stillWorking(ctx context.Context, me string) *Result {
+	run, err := t.deps.Client.ConfirmTimer(ctx, me)
+	if err != nil {
+		return ErrorResult(taskErrorText(err))
+	}
+	if run == nil {
+		out, _ := json.Marshal(map[string]any{"running": false,
+			"note": "No clock is running for this person — it may have been stopped already. Say so, and offer to start it again or to log the time by hand."})
+		return SilentResult(string(out))
+	}
+	out, _ := json.Marshal(map[string]any{"running": true, "minutes_so_far": run.RunningMin,
+		"note": "Đã ghi nhận còn đang làm. Em sẽ hỏi lại sau 4 tiếng nữa."})
+	return SilentResult(string(out))
+}
+
+// logTime records minutes by hand. The request is tied to this turn, so the
+// model calling twice records once while the person saying it again in a
+// later message records again.
+func (t *CRMTasksTool) logTime(ctx context.Context, me string, args map[string]any) *Result {
+	task, errRes := t.find(ctx, me, args)
+	if errRes != nil {
+		return errRes
+	}
+	n, _ := args["minutes"].(float64)
+	minutes := int(n)
+	if minutes < 1 || minutes > 480 {
+		return ErrorResult("minutes must be between 1 and 480 (8 hours) for one entry. " +
+			"If they worked longer, ask them to split it; if no number was said, ask how long.")
+	}
+	ctx = antcrm.WithIdempotencySalt(ctx, runTurnFromCtx(ctx).id)
+	res, err := t.deps.Client.LogTime(ctx, me, task.ID, minutes, strings.TrimSpace(asString(args["text"])))
+	if err != nil {
+		return ErrorResult(taskErrorText(err))
+	}
+	m := map[string]any{"recorded_minutes": minutes}
+	if res.Task != nil {
+		m["task"] = summariseTask(ctx, *res.Task, false)
+		m["total_minutes_on_task"] = res.Task.SpentMin
+	}
+	out, _ := json.Marshal(m)
+	return SilentResult(string(out))
 }
 
 // find resolves what the person called a task to exactly one task.
@@ -597,6 +1030,55 @@ func (t *CRMTasksTool) confirm(ctx context.Context, me string, args map[string]a
 	return SilentResult(string(out))
 }
 
+// personalMarkers are the words that make a task personal. The owner's rule:
+// a task is work by default, and becomes personal only when the person's
+// message says exactly one of these (or they tick a personal category on the
+// CRM screen themselves). Compared with diacritics folded away, so "ca nhan"
+// typed without accents counts.
+var personalMarkers = []string{"ca nhan", "viec rieng", "rieng tu", "doi tu"}
+
+const personalNotSaidNote = "Đã ghi là việc CÔNG VIỆC: tin nhắn của họ không nói đây là việc cá nhân. " +
+	"Đừng nói là đã ghi vào mục cá nhân. Nếu họ muốn việc này là cá nhân thì họ nói rõ \"việc cá nhân\", hoặc tự chọn danh mục trên màn Ant CRM."
+
+// saidPersonal reports whether the message that started this turn calls the
+// task personal in so many words.
+func saidPersonal(ctx context.Context) bool {
+	// Punctuation is word spacing here: "việc cá nhân: mai đi khám" says it
+	// as plainly as the same words without the colon.
+	spaced := strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.Is(unicode.Mn, r) {
+			return r
+		}
+		return ' '
+	}, runTurnFromCtx(ctx).text)
+	text := " " + foldPersonName(spaced) + " "
+	for _, m := range personalMarkers {
+		if strings.Contains(text, " "+m+" ") {
+			return true
+		}
+	}
+	return false
+}
+
+// workUnlessSaidPersonal makes a task work unless the person said otherwise.
+// On create a missing category becomes "work"; on either, a personal category
+// the person did not ask for is turned back into "work". It reports whether
+// it overrode what the model passed.
+func workUnlessSaidPersonal(ctx context.Context, fields map[string]any, creating bool) bool {
+	cat, has := fields["category"].(string)
+	switch {
+	case !has || cat == "":
+		if creating {
+			fields["category"] = "work"
+		}
+		return false
+	case cat == "work" || saidPersonal(ctx):
+		return false
+	}
+	fields["category"] = "work"
+	return true
+}
+
 // taskFields copies the optional fields that create and update share.
 func taskFields(args map[string]any, fields map[string]any, creating bool) *Result {
 	if v, ok := args["description"]; ok {
@@ -715,6 +1197,15 @@ func summariseTask(ctx context.Context, task antcrm.Task, full bool) map[string]
 		m["overdue_days"] = task.OverdueDays
 		m["overdue"] = true
 	}
+	if task.Running {
+		m["clock_running"] = true
+	}
+	if task.RescheduleCount > 0 {
+		m["times_moved"] = task.RescheduleCount
+	}
+	if task.NeedsDecision {
+		m["needs_decision"] = "Đã tồn quá lâu: KHÔNG dời tiếp sang ngày mai. Người này phải chọn — làm ngay, hẹn một ngày cụ thể do chính họ nói, hoặc bỏ kèm lý do."
+	}
 	if task.Assignee != nil {
 		m["for"] = antcrm.Clean(task.Assignee.FullName, 80)
 	}
@@ -807,9 +1298,27 @@ func taskErrorText(err error) string {
 				"they can mark it done or add a note instead. Do not retry."
 		case "only_assigner_reassigns":
 			return "Only the person who gave this task can move it to somebody else. Do not retry."
+		case "not_assignee":
+			return "Only the person doing a task can start its clock or log time on it — not whoever gave it. Say so. Do not retry."
+		case "not_team_lead":
+			return "This person does not lead a department, so there is no team summary for them — their own tasks are under list. " +
+				"If they named another department, they may only see their own and those under it. Do not retry."
 		case "read_only":
 			return "This person can see that task but not change it. Do not retry."
 		}
+	}
+	if antcrm.IsCode(err, antcrm.CodeConflict) && antcrm.DetailReason(err) == "task_done" {
+		return "That task is already done, so its clock cannot be started. If they are working on it again, reopen it first — ask before doing so."
+	}
+	if antcrm.IsCode(err, antcrm.CodeConflict) && antcrm.DetailReason(err) == "too_many_overdue" {
+		var ae *antcrm.APIError
+		count, limit := "", ""
+		if errors.As(err, &ae) {
+			count, limit = fmt.Sprint(ae.Details["count"]), fmt.Sprint(ae.Details["limit"])
+		}
+		return fmt.Sprintf("NOT FILED. This person has %s late tasks and the limit is %s, so the CRM will not take new work of their own until the backlog shrinks. "+
+			"Say exactly that, then offer to go through the late ones now (list with overdue=true): for each — done, a real new date, or drop with a reason. "+
+			"Work given to them by a manager is not blocked. Do not retry.", count, limit)
 	}
 	if antcrm.IsCode(err, "validation_failed") {
 		switch antcrm.DetailReason(err) {
@@ -818,6 +1327,13 @@ func taskErrorText(err error) string {
 		case "customer_not_found":
 			return "That customer does not exist, or this person cannot write to them. Look the customer up with crm_customers first."
 		}
+	}
+	if antcrm.IsCode(err, antcrm.CodeActorNotLinked) {
+		// Not being in Ant CRM is not a reason to go unreminded. The
+		// gateway's own reminder book still works for them.
+		return "This person is not linked to Ant CRM, so the company task list is closed to them. " +
+			"For a REMINDER they asked for, fall back to the reminder book (skill lich-nhac-hen) exactly as before — do not refuse. " +
+			"For giving or tracking work, say they are not linked yet and that the owner can link them. Do not retry this tool."
 	}
 	if antcrm.IsCode(err, antcrm.CodeNotFound) {
 		return "No such task, or it is outside what this person may see (a deleted task also reads this way)."

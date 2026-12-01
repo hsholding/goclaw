@@ -231,6 +231,7 @@ func runGateway() {
 		slog.Error("failed to load config", "error", err)
 		os.Exit(1)
 	}
+	store.SetDefaultLocale(cfg.SystemMessagesSnapshot().DefaultLocale)
 	if err := config.ValidateGatewayAuth(cfg.Gateway); err != nil {
 		slog.Error("unsafe gateway auth configuration", "error", err)
 		os.Exit(1)
@@ -817,7 +818,14 @@ func runGateway() {
 	channelMgr.SetSystemMessages(systemmessages.NewResolver(cfg))
 	deps.channelMgr = channelMgr
 	server.SetChannelManager(channelMgr)
+	// Evaluation copy only: inject test messages into an offline Zalo channel
+	// and read back what would have been sent. Never on a production gateway.
+	if os.Getenv("GOCLAW_ZALO_OFFLINE") == "1" {
+		server.AddEvalZaloHandler(httpapi.NewEvalZaloHandler(channelMgr))
+		slog.Warn("security.eval_zalo_routes_enabled", "msg", "GOCLAW_ZALO_OFFLINE=1: /v1/eval/zalo/* routes are registered")
+	}
 	wireAntCRMNotices(deps.antCRMWebhook, msgBus, channelMgr, pgStores.Contacts)
+	wireHSStudioNotices(deps.hsStudioWebhook, msgBus, channelMgr, pgStores.Tenants)
 
 	// Wire channel member resolver into permission grant paths (WS + HTTP) so
 	// file_writer grants coming from the Web UI auto-enrich their metadata.
@@ -916,6 +924,15 @@ func runGateway() {
 			})
 		}
 	}
+	// Same for drive_read: the readers follow whatever is connected right now.
+	if t, ok := toolsReg.Get("drive_read"); ok {
+		if dr, ok := t.(tools.DriveReadAware); ok && pgStores != nil && pgStores.ConfigSecrets != nil {
+			secrets := pgStores.ConfigSecrets
+			dr.SetDriveReaderFactory(func(ctx context.Context) ([]*gdrive.Client, error) {
+				return gdrive.ReadersFromStore(ctx, secrets)
+			})
+		}
+	}
 	// Wire stores on zalo_directory_access tool (owner-only access grants from chat)
 	if t, ok := toolsReg.Get("zalo_directory_access"); ok {
 		if da, ok := t.(tools.DirectoryAccessAware); ok && pgStores != nil && pgStores.Contacts != nil && pgStores.Tenants != nil {
@@ -927,11 +944,22 @@ func runGateway() {
 				// already listed.
 				Tenants:          pgStores.Tenants,
 				ListGroupMembers: channelMgr.ListGroupMembers,
+				// Names and accounts are checked against the CRM's staff
+				// list, and a phone number the CRM holds settles which Zalo
+				// account is whose.
+				CRMStaff:           directoryCRMStaff,
+				FindAccountByPhone: channelMgr.FindAccountByPhone,
+				// Staff added from chat get their CRM account, and their code
+				// tied to it, in the same step.
+				CRM: newDirectoryCRM(),
 			}
 			if pgStores.Agents != nil {
 				deps.MigrateUserData = pgStores.Agents.MigrateUserDataOnMerge
 			}
 			da.SetDirectoryAccessDeps(deps)
+			// The owner's /check, /kichhoat and /thuhoi share these deps.
+			staffAccessCmd = newStaffAccess(deps, channelMgr, cfg.ResolvedDataDir(),
+				staffSessionRecorder(cfg, pgStores.Agents, pgStores.Sessions, channelMgr))
 		}
 	}
 	// Wire group lister on zalo_list_groups tool
@@ -1067,6 +1095,11 @@ func runGateway() {
 	server.StartUpdateChecker(ctx)
 	startMediaRetention(ctx, cfg, workspace, pgStores)
 	startAntCRMReminder(ctx, pgStores, msgBus, channelMgr)
+	startAntCRMTaskReminder(ctx, pgStores, msgBus, channelMgr)
+	startMotivation(ctx, pgStores, msgBus, channelMgr)
+	startLeads(ctx, pgStores, msgBus, channelMgr)
+	startCareAsk(ctx, pgStores, msgBus, channelMgr)
+	startHSStudioDoc(ctx, pgStores, msgBus, channelMgr)
 	startAntCRMMaintenance(ctx, deps.antCRMWebhook)
 
 	sigCh := make(chan os.Signal, 1)

@@ -671,6 +671,9 @@ func (s *Server) SetPairingService(ps store.PairingStore) { s.pairingService = p
 // SetAgentsHandler sets the agent CRUD handler.
 func (s *Server) SetAgentsHandler(h *httpapi.AgentsHandler) { s.handlers = append(s.handlers, h) }
 
+// AddEvalZaloHandler registers the evaluation-only Zalo inject/outbox routes.
+func (s *Server) AddEvalZaloHandler(h *httpapi.EvalZaloHandler) { s.handlers = append(s.handlers, h) }
+
 // SetSkillsHandler sets the skill management handler.
 func (s *Server) SetSkillsHandler(h *httpapi.SkillsHandler) { s.handlers = append(s.handlers, h) }
 
@@ -804,6 +807,18 @@ func (s *Server) SetMemoryHandler(h *httpapi.MemoryHandler) { s.handlers = appen
 // the only one of this gateway reachable from the Internet; everything else
 // stays on the internal port.
 func (s *Server) SetAntCRMWebhookHandler(h *httpapi.AntCRMWebhookHandler) {
+	s.handlers = append(s.handlers, h)
+}
+
+// SetHSStudioWebhookHandler mounts the receiver for HS Studio's video
+// notices, the second path opened to the Internet.
+func (s *Server) SetHSStudioWebhookHandler(h *httpapi.HSStudioWebhookHandler) {
+	s.handlers = append(s.handlers, h)
+}
+
+// SetHSStudioDocHandler mounts where HS Studio pulls the approved A&K
+// document, the third path opened to the Internet.
+func (s *Server) SetHSStudioDocHandler(h *httpapi.HSStudioDocHandler) {
 	s.handlers = append(s.handlers, h)
 }
 

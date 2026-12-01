@@ -413,7 +413,7 @@ func init() {
 		MsgCmdHelpTitle:      "可用命令：",
 		MsgCmdHelpHint:       "只有列表中的命令有效，其他内容不会被当作命令。",
 		MsgCmdUnknown:        "没有 /%s 这个命令。输入 /help 查看列表。",
-		MsgCmdOwnerOnly:      "只有账号所有者才能使用 /%s。",
+		MsgCmdOwnerOnly:      "斜杠命令仅限账号所有者使用。直接正常发消息即可。",
 		MsgCmdModelCurrent:   "当前模型：%s（%s）",
 		MsgCmdModelListTitle: "用 /swmodel <编号> 切换：",
 		MsgCmdModelNoList:    "没有配置可切换的备用模型。",

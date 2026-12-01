@@ -56,6 +56,9 @@ type pendingChange struct {
 	code    string
 	runID   string
 	expires time.Time
+	// reserved is something the preview promised that a second preview must
+	// not promise again — the directory code a new person was shown with.
+	reserved string
 }
 
 type confirmGate struct {
@@ -88,11 +91,50 @@ func (g *confirmGate) propose(ctx context.Context, key string, withCode bool) st
 		}
 	}
 	p := pendingChange{runID: runTurnFromCtx(ctx).id, expires: now.Add(confirmTTL)}
-	if withCode {
+	if prev, ok := g.pending[key]; ok {
+		// The same change previewed again keeps its code and what it
+		// reserved. A model that repeats a preview must not silently
+		// invalidate the code the person is already looking at.
+		p.reserved = prev.reserved
+		if withCode {
+			p.code = prev.code
+		}
+	}
+	if withCode && p.code == "" {
 		p.code = newConfirmCode()
 	}
 	g.pending[key] = p
 	return p.code
+}
+
+// reserve attaches a value to a pending change, so other previews can avoid
+// promising the same thing while this one waits for its answer.
+func (g *confirmGate) reserve(key, value string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if p, ok := g.pending[key]; ok {
+		p.reserved = value
+		g.pending[key] = p
+	}
+}
+
+// reservation returns what the pending change under key reserved, and what
+// every other live pending change reserved.
+func (g *confirmGate) reservation(key string) (own string, others []string) {
+	now := g.now()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for k, p := range g.pending {
+		if p.reserved == "" || now.After(p.expires) {
+			continue
+		}
+		if k == key {
+			own = p.reserved
+		} else {
+			others = append(others, p.reserved)
+		}
+	}
+	return own, others
 }
 
 // approve reports whether a change may go ahead, and forgets it when it may.

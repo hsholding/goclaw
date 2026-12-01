@@ -53,13 +53,13 @@ func TestTakeQuoteTarget_Modes(t *testing.T) {
 		ch.msgCache.put("g1", protocol.ThreadTypeGroup, group)
 		ch.msgCache.put("u1", protocol.ThreadTypeUser, dm)
 
-		if got := ch.takeQuoteTarget("g1", protocol.ThreadTypeGroup) != nil; got != tc.wantGroup {
+		if got := ch.takeQuoteTarget("g1", "", protocol.ThreadTypeGroup) != nil; got != tc.wantGroup {
 			t.Errorf("mode %q: group quote = %v, want %v", tc.mode, got, tc.wantGroup)
 		}
-		if got := ch.takeQuoteTarget("u1", protocol.ThreadTypeUser) != nil; got != tc.wantDM {
+		if got := ch.takeQuoteTarget("u1", "", protocol.ThreadTypeUser) != nil; got != tc.wantDM {
 			t.Errorf("mode %q: DM quote = %v, want %v", tc.mode, got, tc.wantDM)
 		}
-		if ch.takeQuoteTarget("g1", protocol.ThreadTypeGroup) != nil {
+		if ch.takeQuoteTarget("g1", "", protocol.ThreadTypeGroup) != nil {
 			t.Errorf("mode %q: quote target must be one-shot", tc.mode)
 		}
 	}
@@ -74,14 +74,14 @@ func TestTakeQuoteTarget_SkipsStaleAndUnquotable(t *testing.T) {
 	stale.at = time.Now().Add(-quoteTargetMaxAge - time.Minute)
 	ch.msgCache.byID["1"] = stale
 	ch.msgCache.mu.Unlock()
-	if ch.takeQuoteTarget("g1", protocol.ThreadTypeGroup) != nil {
+	if ch.takeQuoteTarget("g1", "", protocol.ThreadTypeGroup) != nil {
 		t.Error("a stale message must not be quoted")
 	}
 
 	poll := cachedText("2", "u1", "g1")
 	poll.MsgType = "group.poll"
 	ch.msgCache.put("g1", protocol.ThreadTypeGroup, poll)
-	if ch.takeQuoteTarget("g1", protocol.ThreadTypeGroup) != nil {
+	if ch.takeQuoteTarget("g1", "", protocol.ThreadTypeGroup) != nil {
 		t.Error("a poll must not be quoted")
 	}
 }
@@ -135,7 +135,7 @@ func TestHandleEvent_UndoForgetsMessage(t *testing.T) {
 	ch := newTestChannel(t, config.ZaloPersonalConfig{QuoteReply: "all"})
 	ch.msgCache.put("g1", protocol.ThreadTypeGroup, cachedText("1", "u1", "g1"))
 	ch.handleEvent(context.Background(), protocol.Event{Kind: protocol.EventUndo, ThreadID: "g1", MsgID: "1"})
-	if ch.takeQuoteTarget("g1", protocol.ThreadTypeGroup) != nil {
+	if ch.takeQuoteTarget("g1", "", protocol.ThreadTypeGroup) != nil {
 		t.Error("a recalled message must not be quoted")
 	}
 }
@@ -174,5 +174,52 @@ func TestReactionEmoji(t *testing.T) {
 	}
 	if got := newTestChannel(t, config.ZaloPersonalConfig{ReactionEmoji: "not-an-emoji"}).reactionEmoji(); got != protocol.ReactionLike {
 		t.Errorf("unknown emoji must fall back to like, got %q", got)
+	}
+}
+
+// Two people write to a group while the first run is still going. Each reply
+// must quote the message that started it, whatever order they arrive in.
+func TestQuoteTargetFollowsReplyID(t *testing.T) {
+	ch := &Channel{msgCache: newInboundCache(8)}
+	first := protocol.TMessage{MsgID: "m1", CliMsgID: "c1", UIDFrom: "u1", MsgType: "webchat", Content: protocol.Content{String: new("first")}}
+	second := protocol.TMessage{MsgID: "m2", CliMsgID: "c2", UIDFrom: "u2", MsgType: "webchat", Content: protocol.Content{String: new("second")}}
+	ch.msgCache.put("g1", protocol.ThreadTypeGroup, first)
+	ch.msgCache.put("g1", protocol.ThreadTypeGroup, second)
+
+	got := ch.takeQuoteTarget("g1", "m1", protocol.ThreadTypeGroup)
+	if got == nil || got.MsgID != "m1" {
+		t.Fatalf("reply to m1 quoted %+v, want m1", got)
+	}
+	if ch.takeQuoteTarget("g1", "m1", protocol.ThreadTypeGroup) != nil {
+		t.Fatal("second reply to m1 must not quote again")
+	}
+	got = ch.takeQuoteTarget("g1", "m2", protocol.ThreadTypeGroup)
+	if got == nil || got.MsgID != "m2" {
+		t.Fatalf("reply to m2 quoted %+v, want m2", got)
+	}
+	// A reply naming a message that is no longer cached quotes nothing rather
+	// than falling back to whatever is latest in the thread.
+	ch.msgCache.put("g1", protocol.ThreadTypeGroup, protocol.TMessage{MsgID: "m3", CliMsgID: "c3", UIDFrom: "u3", MsgType: "webchat", Content: protocol.Content{String: new("third")}})
+	if ch.takeQuoteTarget("g1", "gone", protocol.ThreadTypeGroup) != nil {
+		t.Fatal("unknown reply id must not quote the latest message")
+	}
+}
+
+// Two sends are never closer than minGap, whatever the burst limit allows.
+func TestSendLimiterMinGap(t *testing.T) {
+	l := newSendLimiter(20, 30*time.Second)
+	l.minGap = 1500 * time.Millisecond
+	t0 := time.Date(2026, 11, 26, 8, 21, 36, 0, time.UTC)
+	if w := l.reserve(t0); w != 0 {
+		t.Fatalf("first send waited %v", w)
+	}
+	if w := l.reserve(t0.Add(100 * time.Millisecond)); w != 1400*time.Millisecond {
+		t.Fatalf("second send 100ms later: wait %v, want 1.4s", w)
+	}
+	if w := l.reserve(t0.Add(1500 * time.Millisecond)); w != 0 {
+		t.Fatalf("second send after the gap waited %v", w)
+	}
+	if def := newSendLimiterFromConfig(config.ZaloPersonalConfig{}); def.minGap != sendMinGap {
+		t.Errorf("default limiter gap = %v, want %v", def.minGap, sendMinGap)
 	}
 }

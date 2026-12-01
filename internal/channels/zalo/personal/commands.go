@@ -2,6 +2,9 @@ package personal
 
 import (
 	"log/slog"
+	"sort"
+	"unicode"
+	"unicode/utf16"
 
 	"github.com/nextlevelbuilder/goclaw/internal/channels"
 	"github.com/nextlevelbuilder/goclaw/internal/channels/chatcmd"
@@ -46,4 +49,52 @@ func (c *Channel) dispatchCommand(text, senderID, threadID, messageID, senderNam
 	// The access policy has already been enforced by the caller.
 	c.HandleAuthorizedMessage(senderID, threadID, text, nil, metadata, peerKind)
 	return true
+}
+
+// stripLeadingMentions removes the @mentions a group message opens with, so
+// "@Khởi Tâm /viec" reads as the command "/viec".
+//
+// Only the spans Zalo itself reports as mentions are removed, and only while
+// they sit at the very start of the text (one after another, with spaces
+// between). Everything else is left exactly as typed. The earlier rule —
+// drop everything from "@" up to the first "/" — could not tell a display
+// name from a sentence, and turned "@Khởi Tâm bot để chạy 24/7 thì chạy bằng
+// gì" into the command "/7".
+//
+// Mention offsets are UTF-16 code units, as Zalo clients count them.
+func stripLeadingMentions(text string, mentions []*protocol.TMention) string {
+	if len(mentions) == 0 {
+		return text
+	}
+	units := utf16.Encode([]rune(text))
+	spans := make([]*protocol.TMention, 0, len(mentions))
+	for _, m := range mentions {
+		if m != nil && m.Pos >= 0 && m.Len > 0 && m.Pos+m.Len <= len(units) {
+			spans = append(spans, m)
+		}
+	}
+	sort.Slice(spans, func(i, j int) bool { return spans[i].Pos < spans[j].Pos })
+
+	cur := 0
+	skipSpace := func() {
+		for cur < len(units) && units[cur] < 0xD800 && unicode.IsSpace(rune(units[cur])) {
+			cur++
+		}
+	}
+	skipSpace()
+	start := cur
+	for _, m := range spans {
+		if m.Pos+m.Len <= cur {
+			continue // a duplicate of a span already passed
+		}
+		if m.Pos != cur {
+			break // text that is not a mention comes first
+		}
+		cur = m.Pos + m.Len
+		skipSpace()
+	}
+	if cur == start {
+		return text
+	}
+	return string(utf16.Decode(units[cur:]))
 }

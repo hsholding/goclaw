@@ -187,8 +187,8 @@ func (c *Client) send(ctx context.Context, method, path, actingPerson string, qu
 		}
 		reader = strings.NewReader(string(raw))
 		if idempotent {
-			sum := sha256.Sum256(fmt.Appendf(nil, "%s\x1f%s\x1f%s\x1f%s\x1f%d",
-				actingPerson, method, path, raw, time.Now().Unix()/600))
+			sum := sha256.Sum256(fmt.Appendf(nil, "%s\x1f%s\x1f%s\x1f%s\x1f%d\x1f%s",
+				actingPerson, method, path, raw, time.Now().Unix()/600, idempotencySalt(ctx)))
 			idemKey = hex.EncodeToString(sum[:16])
 		}
 	}

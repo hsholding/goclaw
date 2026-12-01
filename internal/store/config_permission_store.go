@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -18,6 +19,8 @@ const (
 	ConfigTypeCron         = "cron"          // Cron job management access
 	ConfigTypeContextFiles = "context_files" // Context file write access
 	ConfigTypeExec         = "exec"          // Making the agent run shell commands from chat
+	ConfigTypeSkills       = "skills"        // Creating, changing or deleting skills from chat
+	ConfigTypeMemory       = "memory"        // Changing the agent's curated memory (knowledge, lessons)
 	ConfigTypeWildcard     = "*"             // Any config type
 )
 
@@ -55,7 +58,8 @@ func ValidConfigPermission(permission string) bool {
 // agent_config_permissions evaluator.
 func ValidConfigType(configType string) bool {
 	switch configType {
-	case ConfigTypeFileWriter, ConfigTypeHeartbeat, ConfigTypeCron, ConfigTypeContextFiles, ConfigTypeExec, ConfigTypeWildcard:
+	case ConfigTypeFileWriter, ConfigTypeHeartbeat, ConfigTypeCron, ConfigTypeContextFiles, ConfigTypeExec,
+		ConfigTypeSkills, ConfigTypeMemory, ConfigTypeWildcard:
 		return true
 	default:
 		return false
@@ -395,4 +399,94 @@ func CheckCronPermission(ctx context.Context, permStore ConfigPermissionStore) e
 		noTenant:   "permission denied: tenant context is required for group cron permissions",
 		noSender:   "permission denied: system context cannot manage cron jobs in group chats",
 	})
+}
+
+// CheckSkillsPermission returns an error if the caller may not create, change
+// or delete skills (skill_manage, publish_skill). Same gate as
+// CheckCronPermission: in a group it needs skills, or file_writer when no
+// skills rule matches; an explicit skills deny wins and also applies in
+// direct chats; runs with no person sender are not blocked.
+func CheckSkillsPermission(ctx context.Context, permStore ConfigPermissionStore) error {
+	return checkConfigChange(ctx, permStore, configChangeGate{
+		configType: ConfigTypeSkills,
+		what:       "create, change or delete skills",
+		noTenant:   "permission denied: tenant context is required for group skill changes",
+		noSender:   "permission denied: system context cannot change skills in group chats",
+	})
+}
+
+// CheckMemoryPermission returns an error if the caller may not change the
+// agent's curated memory (knowledge notes, lessons, MEMORY.md). Same gate as
+// CheckCronPermission. Callers decide which memory paths are curated; daily
+// notes written by the pre-compaction flush are not.
+func CheckMemoryPermission(ctx context.Context, permStore ConfigPermissionStore) error {
+	return checkConfigChange(ctx, permStore, configChangeGate{
+		configType: ConfigTypeMemory,
+		what:       "change the agent's shared knowledge and lessons",
+		noTenant:   "permission denied: tenant context is required for group memory changes",
+		noSender:   "permission denied: system context cannot change shared knowledge in group chats",
+	})
+}
+
+// CallerHoldsDirectGrant reports whether the person talking to the agent holds
+// an allow rule that NAMES them (their sender ID or their person code) for
+// exactly configType, in a direct chat — or is a dashboard caller with an
+// elevated RBAC role. It is stricter than the change gates above on purpose:
+// it widens what the caller can reach (every cron job of the agent, every
+// skill granted to it, the agent's own rules), so
+//   - a wildcard user rule ("user_id=*") or a wildcard type rule
+//     ("config_type=*") never counts — those are meant to relax group gates,
+//     not to make everyone the owner;
+//   - an individual deny on either ID (for the type or for "*") wins;
+//   - it never applies in a group, where other members read the replies, nor
+//     to synthetic senders (subagents, announces, tickers), even when an
+//     elevated role was carried along with them.
+func CallerHoldsDirectGrant(ctx context.Context, permStore ConfigPermissionStore, configType string) bool {
+	if permStore == nil || configType == "" || configType == ConfigTypeWildcard {
+		return false
+	}
+	agentID := AgentIDFromContext(ctx)
+	if agentID == uuid.Nil {
+		return false
+	}
+	userID := UserIDFromContext(ctx)
+	if strings.HasPrefix(userID, "group:") || strings.HasPrefix(userID, "guild:") {
+		return false
+	}
+	senderID := SenderIDFromContext(ctx)
+	if isSyntheticSender(senderID) {
+		return false
+	}
+	if isAdminRole(ctx) {
+		return true
+	}
+	if senderID == "" {
+		return false
+	}
+	ids := map[string]bool{strings.SplitN(senderID, "|", 2)[0]: true}
+	if p := VerifiedPersonFromContext(ctx); p != nil && p.UserID != "" {
+		ids[p.UserID] = true
+	}
+	allowed := false
+	for _, ct := range []string{configType, ConfigTypeWildcard} {
+		rules, err := permStore.List(ctx, agentID, ct, "")
+		if err != nil {
+			slog.Warn("security.config_grant_check_failed", "config_type", ct, "error", err)
+			return false
+		}
+		for _, r := range rules {
+			if !ids[r.UserID] || (r.Scope != "*" && r.Scope != DirectChatScope) {
+				continue
+			}
+			switch r.Permission {
+			case "deny":
+				return false
+			case "allow":
+				if ct == configType {
+					allowed = true
+				}
+			}
+		}
+	}
+	return allowed
 }

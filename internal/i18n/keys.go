@@ -433,7 +433,7 @@ const (
 	MsgCmdHelpTitle      = "cmd.help_title"      // "Commands:"
 	MsgCmdHelpHint       = "cmd.help_hint"       // hint line under the list
 	MsgCmdUnknown        = "cmd.unknown"         // "No command /%s. Type /help."
-	MsgCmdOwnerOnly      = "cmd.owner_only"      // "Only the owner can use /%s."
+	MsgCmdOwnerOnly      = "cmd.owner_only"      // "Commands are the owner's; write normally."
 	MsgCmdModelCurrent   = "cmd.model_current"   // "Model in use: %s (%s)"
 	MsgCmdModelListTitle = "cmd.model_list"      // "Switch with /swmodel <number>:"
 	MsgCmdModelNoList    = "cmd.model_no_list"   // no alternatives configured

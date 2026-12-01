@@ -22,7 +22,8 @@ import (
 type Channel struct {
 	*channels.BaseChannel
 	config      config.ZaloPersonalConfig
-	typingCtrls sync.Map // threadID → *typing.Controller
+	typingCtrls sync.Map     // threadID → *typing.Controller
+	offline     offlineState // evaluation copy: no Zalo connection (see offline.go)
 	replyCache  *replycontext.Cache
 
 	msgCache    *inboundCache // recently received messages, for quote / seen / reactions
@@ -32,6 +33,14 @@ type Channel struct {
 	identities  sync.Map      // sender uid → struct{}: identity sync already attempted this process
 	groupTitles sync.Map      // group ID → display name ("" = lookup failed), fetched once per process
 	ownNames    sync.Map      // own account uid → display name ("" = lookup failed)
+
+	// "Tạo động lực" (see motivation.go).
+	groupActivity sync.Map // group ID → time.Time a person last wrote there
+	comfortAt     sync.Map // group ID → time.Time the bot last answered an unaddressed sigh
+	mentionPlans  sync.Map // group ID → mentionPlan for the next outgoing message
+
+	rosters      sync.Map // group ID → cachedRoster: names members can be tagged by (mentions.go)
+	speakerNames sync.Map // sender uid → cachedSpeaker: the directory name to show for an account (names.go)
 
 	mu       sync.RWMutex // protects sess and listener
 	sess     *protocol.Session
@@ -154,6 +163,11 @@ func (c *Channel) Start(ctx context.Context) error {
 		"channel", "zalo_personal",
 		"msg", "Zalo Personal is unofficial and reverse-engineered. Account may be locked/banned. Use at own risk.",
 	)
+
+	if offlineMode() {
+		c.startOffline()
+		return nil
+	}
 
 	sess, err := c.authenticate(ctx)
 	if err != nil {

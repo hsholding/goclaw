@@ -1065,6 +1065,8 @@
       "context_files_desc": "Controls who can modify agent identity files (SOUL.md, etc.) via chat.",
       "exec": "Shell (exec)",
       "exec_desc": "Controls who can make the agent run shell commands via chat. Only a deny rule restricts it; background jobs are never blocked.",
+      "skills_desc": "Controls who can create, change or delete the agent's skills via chat. An explicit allow also lets that person edit every skill of the agent from a direct chat.",
+      "memory_desc": "Controls who can change the agent's shared knowledge and lessons via chat. Everyone else can only add proposals to the review queue and to daily notes.",
       "all": "All (*)",
       "all_desc": "Full access to all configuration types."
     },

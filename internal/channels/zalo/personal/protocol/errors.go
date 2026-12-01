@@ -73,11 +73,27 @@ var errorMeanings = map[int]string{
 // ErrorMeaning returns a short English description of a known Zalo error code, or "".
 func ErrorMeaning(code int) string { return errorMeanings[code] }
 
+// RefusedError is a send that Zalo answered with a bare string instead of a
+// message id. It happens when messages go out too quickly: on 2026-11-25 and
+// 11-26 the 5th to 9th of nine messages fired within 0.1s got this answer,
+// and none of them reached the phone. So it counts as not delivered.
+type RefusedError struct {
+	Op    string
+	Reply string // Zalo's answer, shortened
+}
+
+func (e *RefusedError) Error() string {
+	return fmt.Sprintf("zalo_personal: Zalo refused the %s and did not deliver it (it answered %q). "+
+		"This happens when too many messages go out in a short time. Nothing was sent; it can be sent again in a minute.",
+		e.Op, e.Reply)
+}
+
 // IsNotDelivered reports whether err means Zalo confirmed the message did not
 // reach the recipient, so resending cannot create a duplicate. Timeouts and
 // unknown errors are NOT included: the message may have been delivered.
 func IsNotDelivered(err error) bool {
-	return ErrorCode(err) == ErrCodeSendTooFast
+	var re *RefusedError
+	return ErrorCode(err) == ErrCodeSendTooFast || errors.As(err, &re)
 }
 
 // IsThrottled reports whether err is Zalo asking the account to slow down.

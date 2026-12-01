@@ -3,6 +3,8 @@ package scheduler
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -462,5 +464,179 @@ func TestSessionQueue_InterruptMode(t *testing.T) {
 	outcome := <-ch2
 	if outcome.Err != nil {
 		t.Fatalf("r2 should complete successfully: %v", outcome.Err)
+	}
+}
+
+// Three questions sent while the bot is still answering an earlier one get
+// one run and one reply, not three runs minutes apart.
+func TestSessionQueue_MergesQueuedMessagesFromOnePerson(t *testing.T) {
+	cfg := QueueConfig{Mode: QueueModeQueue, Cap: 10, Drop: DropOld, MaxConcurrent: 1}
+	release := make(chan struct{})
+	var mu sync.Mutex
+	var ran []string
+	runFn := func(ctx context.Context, req agent.RunRequest) (*agent.RunResult, error) {
+		mu.Lock()
+		ran = append(ran, req.Message)
+		first := len(ran) == 1
+		mu.Unlock()
+		if first {
+			<-release
+		}
+		return &agent.RunResult{Content: "ok"}, nil
+	}
+	laneMgr := NewLaneManager([]LaneConfig{{Name: LaneMain, Concurrency: 10}})
+	sq := NewSessionQueue("s", LaneMain, cfg, laneMgr, runFn)
+	sq.SetMergeQueued(true)
+	ctx := context.Background()
+	msg := func(id, text, sender string) agent.RunRequest {
+		return agent.RunRequest{RunID: id, SessionKey: "s", Channel: "zl", ChatID: "u1", UserID: "u1", SenderID: sender, Message: text}
+	}
+	c1 := sq.Enqueue(ctx, msg("r1", "câu 1", "u1"))
+	time.Sleep(20 * time.Millisecond) // r1 is running
+	c2 := sq.Enqueue(ctx, msg("r2", "câu 2", "u1"))
+	c3 := sq.Enqueue(ctx, msg("r3", "câu 3", "u1"))
+	c4 := sq.Enqueue(ctx, msg("r4", "thông báo", "notification:crm")) // not the person: never folded
+	close(release)
+
+	for _, c := range []<-chan RunOutcome{c1, c2, c4} {
+		if o := <-c; o.Err != nil {
+			t.Fatalf("unexpected error: %v", o.Err)
+		}
+	}
+	if o := <-c3; !errors.Is(o.Err, ErrMessageMerged) {
+		t.Fatalf("r3 should be merged into r2, got %v", o.Err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(ran) != 3 {
+		t.Fatalf("want 3 runs (r1, r2+r3, r4), got %d: %q", len(ran), ran)
+	}
+	if !strings.Contains(ran[1], "câu 2") || !strings.Contains(ran[1], "câu 3") || !strings.Contains(ran[1], "2 messages") {
+		t.Errorf("merged run message: %q", ran[1])
+	}
+	if ran[2] != "thông báo" {
+		t.Errorf("notification run: %q", ran[2])
+	}
+}
+
+// Without the switch (groups, cron, announcements) nothing is folded.
+func TestSessionQueue_NoMergeUnlessEnabled(t *testing.T) {
+	cfg := QueueConfig{Mode: QueueModeQueue, Cap: 10, Drop: DropOld, MaxConcurrent: 1}
+	release := make(chan struct{})
+	var count atomic.Int32
+	runFn := func(ctx context.Context, req agent.RunRequest) (*agent.RunResult, error) {
+		if count.Add(1) == 1 {
+			<-release
+		}
+		return &agent.RunResult{}, nil
+	}
+	laneMgr := NewLaneManager([]LaneConfig{{Name: LaneMain, Concurrency: 10}})
+	sq := NewSessionQueue("s", LaneMain, cfg, laneMgr, runFn)
+	ctx := context.Background()
+	req := func(id string) agent.RunRequest {
+		return agent.RunRequest{RunID: id, SessionKey: "s", ChatID: "u1", SenderID: "u1", Message: id}
+	}
+	c1 := sq.Enqueue(ctx, req("r1"))
+	time.Sleep(20 * time.Millisecond)
+	c2, c3 := sq.Enqueue(ctx, req("r2")), sq.Enqueue(ctx, req("r3"))
+	close(release)
+	for _, c := range []<-chan RunOutcome{c1, c2, c3} {
+		if o := <-c; o.Err != nil {
+			t.Fatalf("unexpected error: %v", o.Err)
+		}
+	}
+	if count.Load() != 3 {
+		t.Fatalf("want 3 runs, got %d", count.Load())
+	}
+}
+
+// A burst longer than the cap is answered in runs of at most four messages.
+func TestSessionQueue_MergeIsCapped(t *testing.T) {
+	cfg := QueueConfig{Mode: QueueModeQueue, Cap: 20, Drop: DropOld, MaxConcurrent: 1}
+	release := make(chan struct{})
+	var mu sync.Mutex
+	var ran []string
+	runFn := func(ctx context.Context, req agent.RunRequest) (*agent.RunResult, error) {
+		mu.Lock()
+		ran = append(ran, req.Message)
+		first := len(ran) == 1
+		mu.Unlock()
+		if first {
+			<-release
+		}
+		return &agent.RunResult{}, nil
+	}
+	laneMgr := NewLaneManager([]LaneConfig{{Name: LaneMain, Concurrency: 10}})
+	sq := NewSessionQueue("s", LaneMain, cfg, laneMgr, runFn)
+	sq.SetMergeQueued(true)
+	ctx := context.Background()
+	var outs []<-chan RunOutcome
+	for i := range 8 { // one running, seven queued
+		outs = append(outs, sq.Enqueue(ctx, agent.RunRequest{RunID: string(rune('a' + i)), SessionKey: "s", ChatID: "u1", SenderID: "u1", Message: "m"}))
+		if i == 0 {
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	close(release)
+	for _, c := range outs {
+		<-c
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	// 1 running + 7 queued → runs of 1, 4, 3.
+	if len(ran) != 3 {
+		t.Fatalf("want 3 runs, got %d", len(ran))
+	}
+	if !strings.Contains(ran[1], "[4 messages") || !strings.Contains(ran[2], "[3 messages") {
+		t.Errorf("merged sizes: %q / %q", ran[1][:20], ran[2][:20])
+	}
+}
+
+// TestSessionQueue_MergingQueueHoldsABurst: the owner forwarded 28 contact
+// cards in three seconds and the queue, capped at 10, dropped 19 of them.
+// A merging queue holds a burst like that; one without merging keeps its cap.
+func TestSessionQueue_MergingQueueHoldsABurst(t *testing.T) {
+	for _, merge := range []bool{true, false} {
+		cfg := QueueConfig{Mode: QueueModeQueue, Cap: 10, Drop: DropOld, MaxConcurrent: 1}
+		release := make(chan struct{})
+		var mu sync.Mutex
+		runs := 0
+		runFn := func(ctx context.Context, req agent.RunRequest) (*agent.RunResult, error) {
+			mu.Lock()
+			runs++
+			first := runs == 1
+			mu.Unlock()
+			if first {
+				<-release
+			}
+			return &agent.RunResult{Content: "ok"}, nil
+		}
+		laneMgr := NewLaneManager([]LaneConfig{{Name: LaneMain, Concurrency: 10}})
+		sq := NewSessionQueue("s", LaneMain, cfg, laneMgr, runFn)
+		sq.SetMergeQueued(merge)
+		ctx := context.Background()
+		var outs []<-chan RunOutcome
+		for i := range 29 {
+			outs = append(outs, sq.Enqueue(ctx, agent.RunRequest{
+				RunID: fmt.Sprintf("r%d", i), SessionKey: "s", Channel: "zl", ChatID: "u1", UserID: "u1", SenderID: "u1",
+				Message: fmt.Sprintf("card %d", i),
+			}))
+			if i == 0 {
+				time.Sleep(20 * time.Millisecond) // the first is running
+			}
+		}
+		close(release)
+		dropped := 0
+		for _, c := range outs {
+			if o := <-c; errors.Is(o.Err, ErrQueueDropped) {
+				dropped++
+			}
+		}
+		switch {
+		case merge && dropped != 0:
+			t.Errorf("merging queue dropped %d of a 28-message burst", dropped)
+		case !merge && dropped != 18:
+			t.Errorf("queue without merging dropped %d, want 18 (cap 10 kept)", dropped)
+		}
 	}
 }

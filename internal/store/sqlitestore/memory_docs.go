@@ -164,6 +164,9 @@ func (s *SQLiteMemoryStore) ListDocuments(ctx context.Context, agentID, userID s
 
 // IndexDocument chunks a document and stores chunks (without embeddings in SQLite).
 func (s *SQLiteMemoryStore) IndexDocument(ctx context.Context, agentID, userID, path string) error {
+	if store.IsUnindexedMemoryPath(path) {
+		return nil // the review queue stays out of search until entries are approved
+	}
 	content, err := s.GetDocument(ctx, agentID, userID, path)
 	if err != nil {
 		return err

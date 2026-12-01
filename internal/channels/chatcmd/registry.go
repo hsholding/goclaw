@@ -7,6 +7,12 @@
 // imagination — which it did, inventing commands that never existed. Every
 // command the bot will answer is registered here; anything else gets a short
 // "no such command" reply instead of reaching the model.
+//
+// Every command is reserved for the bot's owner — a person holding a grant
+// level (GOCLAW_DIRECTORY_GRANT_LEVELS, default "chu,owner"). Anyone else who
+// types one, /help included, gets a fixed refusal from the gateway and is told
+// to write normally. There is no per-command switch: one rule for all of them
+// is a rule nobody has to remember the exceptions to.
 package chatcmd
 
 import "strings"
@@ -40,10 +46,6 @@ type Command struct {
 	Usage string
 	// DescKey is the i18n key of the one-line description.
 	DescKey string
-	// OwnerOnly restricts the command to a person holding a grant level
-	// (GOCLAW_DIRECTORY_GRANT_LEVELS, default "chu,owner"). Commands that only
-	// affect the caller's own conversation are open to everyone.
-	OwnerOnly bool
 }
 
 // Command names. Referenced by the gateway's dispatcher.
@@ -57,6 +59,10 @@ const (
 	CmdWork        = "viec"
 	CmdWorkGiven   = "viecgiao"
 	CmdWorkOverdue = "viectre"
+	CmdCheck       = "check"
+	CmdActivate    = "kichhoat"
+	CmdRevoke      = "thuhoi"
+	CmdFun         = "vui"
 )
 
 // commands is the registry, in the order /help lists them.
@@ -68,18 +74,16 @@ var commands = []Command{
 		DescKey: "cmd.desc.help",
 	},
 	{
-		Name:      CmdModel,
-		Aliases:   []string{"models", "m"},
-		Usage:     "/model [1-9]",
-		DescKey:   "cmd.desc.model",
-		OwnerOnly: true,
+		Name:    CmdModel,
+		Aliases: []string{"models", "m"},
+		Usage:   "/model [1-9]",
+		DescKey: "cmd.desc.model",
 	},
 	{
-		Name:      CmdSwModel,
-		Aliases:   []string{"sw", "doimodel", "switch"},
-		Usage:     "/swmodel [1-9]",
-		DescKey:   "cmd.desc.swmodel",
-		OwnerOnly: true,
+		Name:    CmdSwModel,
+		Aliases: []string{"sw", "doimodel", "switch"},
+		Usage:   "/swmodel [1-9]",
+		DescKey: "cmd.desc.swmodel",
 	},
 	{
 		Name:    CmdNew,
@@ -94,9 +98,6 @@ var commands = []Command{
 		DescKey: "cmd.desc.stop",
 	},
 	{
-		// Open to everyone: a person must be able to see their own work
-		// without asking the owner for it.
-		//
 		// The three lists are three commands rather than one command with a
 		// word after it, so every one of them is a single thing to type. A
 		// command with an argument is a command people get wrong.
@@ -118,11 +119,38 @@ var commands = []Command{
 		DescKey: "cmd.desc.work_overdue",
 	},
 	{
-		Name:      CmdStatus,
-		Aliases:   []string{"status", "trangthai"},
-		Usage:     "/tinhtrang",
-		DescKey:   "cmd.desc.status",
-		OwnerOnly: true,
+		// Who in the company can chat with the bot, and changing that. The
+		// two that change something take names and then wait for "ok".
+		Name:    CmdCheck,
+		Aliases: []string{"kiemtra", "nhansu", "ketnoi"},
+		Usage:   "/check",
+		DescKey: "cmd.desc.check",
+	},
+	{
+		Name:    CmdActivate,
+		Aliases: []string{"activate", "kichhoatsale"},
+		Usage:   "/kichhoat <tên>, <tên>",
+		DescKey: "cmd.desc.activate",
+	},
+	{
+		Name:    CmdRevoke,
+		Aliases: []string{"revoke", "thuhoisale"},
+		Usage:   "/thuhoi <tên>, <tên>",
+		DescKey: "cmd.desc.revoke",
+	},
+	{
+		// "Chế độ vui": the bot drops a reaction now and then on group
+		// messages that did not address it. Switched per group.
+		Name:    CmdFun,
+		Aliases: []string{"funmode", "camxuc", "thacamxuc"},
+		Usage:   "/vui bat|tat [it|vua|nhieu]",
+		DescKey: "cmd.desc.fun",
+	},
+	{
+		Name:    CmdStatus,
+		Aliases: []string{"status", "trangthai"},
+		Usage:   "/tinhtrang",
+		DescKey: "cmd.desc.status",
 	},
 }
 

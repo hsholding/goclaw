@@ -278,6 +278,20 @@ func (d *gatewayDeps) wireHTTPHandlersOnServer(
 		d.server.SetAntCRMWebhookHandler(h)
 		slog.Info("ant crm webhook receiver mounted",
 			"path", "/v1/integrations/ant-crm/webhook", "secret_configured", secret != "")
+
+		// HS Studio's video notices share the delivery ledger under their
+		// own key prefix. Mounted without a key too, for the same reason.
+		hsKey := strings.TrimSpace(os.Getenv(HSStudioWebhookKeyEnv))
+		hs := httpapi.NewHSStudioWebhookHandler(hsKey, deliveries)
+		d.hsStudioWebhook = hs
+		d.server.SetHSStudioWebhookHandler(hs)
+		slog.Info("hs studio webhook receiver mounted",
+			"path", "/v1/integrations/hs-studio/webhook", "key_configured", hsKey != "")
+		// Where HS Studio pulls the approved A&K document, with the same key.
+		if dh := newHSStudioDocHandler(d.pgStores.SystemConfigs); dh != nil {
+			d.server.SetHSStudioDocHandler(dh)
+			slog.Info("hs studio document mounted", "path", "/v1/integrations/hs-studio/kien-thuc/{slug}", "key_configured", hsKey != "")
+		}
 	}
 
 	// Knowledge graph API

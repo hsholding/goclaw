@@ -30,7 +30,7 @@ func TestToolNamesAreSorted(t *testing.T) {
 // TestTimeSectionContainsDate verifies the time section includes today's date.
 func TestTimeSectionContainsDate(t *testing.T) {
 	prompt := BuildSystemPrompt(SystemPromptConfig{Mode: PromptFull})
-	today := time.Now().UTC().Format("2006-01-02")
+	today := time.Now().Format("2006-01-02") // the server's own date, not UTC's
 	if !strings.Contains(prompt, today) {
 		t.Errorf("prompt missing today's date %s", today)
 	}
@@ -172,5 +172,16 @@ func TestStableFilesAboveBoundary(t *testing.T) {
 	// USER.md is dynamic → below boundary
 	if !strings.Contains(parts[1], "user profile here") {
 		t.Error("USER.md should be below cache boundary")
+	}
+}
+
+// The offset label must not contain a colon, or the date line would look like
+// it carries a time of day.
+func TestUTCOffsetLabel(t *testing.T) {
+	cases := map[int]string{0: "UTC", 7 * 3600: "UTC+7", -5 * 3600: "UTC-5", 5*3600 + 1800: "UTC+5h30"}
+	for off, want := range cases {
+		if got := utcOffsetLabel(off); got != want || strings.Contains(got, ":") {
+			t.Errorf("utcOffsetLabel(%d) = %q, want %q", off, got, want)
+		}
 	}
 }

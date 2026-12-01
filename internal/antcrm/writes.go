@@ -16,6 +16,12 @@ type WriteResult struct {
 	Changed  bool         `json:"changed"`
 	Result   string       `json:"result"` // enter/enter-by-phone only
 	Customer *CRMCustomer `json:"customer"`
+	// Profile and Warnings answer a write that carried a profile (§6.19).
+	Profile  *ProfileResult `json:"profile,omitempty"`
+	Warnings []Warning      `json:"warnings,omitempty"`
+	// ProfileError is set when the profile was refused as malformed and the
+	// write went through without it.
+	ProfileError string `json:"-"`
 }
 
 // SetStage moves a customer to another step of the sales pipeline.

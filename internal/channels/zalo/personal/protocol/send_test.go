@@ -2,11 +2,13 @@ package protocol
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"image/color"
 	"image/jpeg"
 	"image/png"
 	"io"
+	"strings"
 	"testing"
 )
 
@@ -131,5 +133,32 @@ func TestBuildMultipartBody(t *testing.T) {
 	}
 	if !bytes.Contains(body, []byte("test.png")) {
 		t.Error("body does not contain filename")
+	}
+}
+
+// Zalo answering a send with a bare string means the message did not go
+// (2026-11-25/26: four of nine burst messages never arrived).
+func TestParseMsgIDBareStringIsRefusal(t *testing.T) {
+	id, err := parseMsgID([]byte(`{"msgId":7712345}`), "send message")
+	if err != nil || id != "7712345" {
+		t.Fatalf("object: id=%q err=%v", id, err)
+	}
+	id, err = parseMsgID([]byte(`"{\"msgId\":\"7712346\"}"`), "send message")
+	if err != nil || id != "7712346" {
+		t.Fatalf("double-encoded object: id=%q err=%v", id, err)
+	}
+	_, err = parseMsgID([]byte(`"Tin nhắn gửi quá nhanh"`), "send message")
+	var re *RefusedError
+	if !errors.As(err, &re) || re.Reply != "Tin nhắn gửi quá nhanh" {
+		t.Fatalf("bare string: err=%v, want RefusedError carrying Zalo's text", err)
+	}
+	if !IsNotDelivered(err) {
+		t.Fatal("a refusal must count as not delivered, so it is resent")
+	}
+	if !strings.Contains(err.Error(), "Nothing was sent") {
+		t.Errorf("error should tell the model plainly that nothing was sent: %v", err)
+	}
+	if _, err = parseMsgID([]byte(`[1,2]`), "send message"); err == nil || IsNotDelivered(err) {
+		t.Fatalf("unknown shape: err=%v, want a plain parse error (may have been delivered)", err)
 	}
 }

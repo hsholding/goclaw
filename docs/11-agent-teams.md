@@ -762,7 +762,7 @@ task list in half.
 | Surface | What it shows |
 |---------|---------------|
 | `staff_tasks` tool | `list`, `create`, `get`, `progress`, `complete`, `cancel`, `reassign` |
-| `/viec`, `/viecgiao`, `/viectre` | the three lists, answered from the database without a model turn. Three commands rather than one with an argument, so each is a single thing to type |
+| `/viec`, `/viecgiao`, `/viectre` | the three lists, answered from the database without a model turn. Three commands rather than one with an argument, so each is a single thing to type. Owner only, like every chat command; anyone else asks the bot in words and gets the same lists through `staff_tasks` |
 | Web board & list | a task with `assignee_user_id` shows the person's name (resolved via `/v1/tenant-users`) instead of the agent fallback, plus its deadline |
 | Store | `ListPersonTasks` / `CountPersonTasks` on both PostgreSQL and SQLite |
 

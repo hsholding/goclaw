@@ -2,6 +2,8 @@ package tools
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,7 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/nextlevelbuilder/goclaw/internal/antcrm"
+	"github.com/nextlevelbuilder/goclaw/internal/store"
 )
 
 // The whole point of the gate: a model that was talked into it can set
@@ -212,4 +217,68 @@ func TestTimesAreReadInTheCompanyZone(t *testing.T) {
 	if got := at.UTC().Format(time.RFC3339); got != "2030-06-01T08:00:00Z" {
 		t.Errorf("15:00 was read as %s UTC, want 08:00", got)
 	}
+}
+
+// The owner names several new people in one message. Each preview must show
+// its own directory code, repeating a preview must not change the code the
+// owner is already looking at, and each person must end up with the code
+// that was shown for them.
+func TestSeveralPeoplePreviewedTogetherKeepTheirOwnCodes(t *testing.T) {
+	f := newDirFixture()
+	tenants := &fakeDirTenants{people: []store.TenantUserData{f.owner, f.vy}}
+	f.tool.SetDirectoryAccessDeps(DirectoryAccessDeps{
+		Contacts:   f.contacts,
+		Tenants:    tenants,
+		ListPeople: func(context.Context, uuid.UUID) ([]store.TenantUserData, error) { return tenants.people, nil },
+	})
+	phu := map[string]any{"action": "add_person", "person_name": "Hoàng Văn Phú", "level": "nhan-vien"}
+	phong := map[string]any{"action": "add_person", "person_name": "Nguyễn Cửu Tấn Phong", "level": "nhan-vien"}
+
+	turn1 := WithRunTurn(ownerCtx(), "batch-1", "thêm Phú và Phong")
+	outPhu, _ := runRaw(t, f, turn1, phu)
+	outPhong, _ := runRaw(t, f, turn1, phong)
+	codePhu, codePhong := outPhu["code"].(string), outPhong["code"].(string)
+	if codePhu == "" || codePhu == codePhong {
+		t.Fatalf("two people were shown the same directory code: %q and %q", codePhu, codePhong)
+	}
+	again, _ := runRaw(t, f, turn1, phu)
+	if again["confirm_code"] != outPhu["confirm_code"] || again["code"] != codePhu {
+		t.Errorf("repeating the preview changed what the owner was shown: %v then %v", outPhu, again)
+	}
+
+	reply := outPhu["confirm_code"].(string) + " " + outPhong["confirm_code"].(string)
+	turn2 := WithRunTurn(ownerCtx(), "batch-2", reply)
+	// Confirmed in the opposite order, once echoing the code and once not.
+	phong["confirmed"], phong["code"] = true, codePhong
+	phu["confirmed"] = true
+	donePhong, res := runRaw(t, f, turn2, phong)
+	if res.IsError || donePhong["code"] != codePhong {
+		t.Fatalf("Phong: %q %v", res.ForLLM, donePhong)
+	}
+	donePhu, res := runRaw(t, f, turn2, phu)
+	if res.IsError || donePhu["code"] != codePhu {
+		t.Fatalf("Phú: %q %v", res.ForLLM, donePhu)
+	}
+}
+
+// fakeDirTenants is the directory as far as adding a person needs it.
+type fakeDirTenants struct {
+	store.TenantStore
+	people []store.TenantUserData
+}
+
+func (f *fakeDirTenants) CreateTenantUserReturning(_ context.Context, _ uuid.UUID, userID, displayName, _ string) (*store.TenantUserData, error) {
+	p := store.TenantUserData{ID: uuid.New(), UserID: userID, DisplayName: &displayName}
+	f.people = append(f.people, p)
+	return &p, nil
+}
+
+func (f *fakeDirTenants) SetTenantUserProfile(_ context.Context, _, id uuid.UUID, _ *string, metadata json.RawMessage) (*store.TenantUserData, error) {
+	for i := range f.people {
+		if f.people[i].ID == id {
+			f.people[i].Metadata = metadata
+			return &f.people[i], nil
+		}
+	}
+	return nil, sql.ErrNoRows
 }

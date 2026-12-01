@@ -2,6 +2,7 @@ package antcrm
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -13,6 +14,25 @@ import (
 // Messages carry this link so a sale can open the record rather than retype
 // what the bot said.
 const CustomerURLPath = "/crm/%s/ho-so"
+
+// CustomerLink is the link to put in a chat message for a customer.
+//
+// The CRM hands out a short one with every customer block (profileUrl,
+// ending in the customer's number). That is the one to use: a link built
+// here from the customer's id works too, but it is forty characters of
+// identifier in the middle of a chat line, and it was what went out for as
+// long as this side ignored the field. The long form is kept only for the
+// places where the CRM sends no profileUrl at all.
+func CustomerLink(profileURL, id string) string {
+	u := strings.TrimSpace(profileURL)
+	if strings.HasPrefix(u, "https://") && len(u) <= 200 && !strings.ContainsAny(u, " \t\n\r\"<>") {
+		return u
+	}
+	if id == "" {
+		return ""
+	}
+	return CustomerLinkBase + fmt.Sprintf(CustomerURLPath, id)
+}
 
 // CRMCustomer is one customer as the CRM returns it.
 type CRMCustomer struct {
@@ -38,6 +58,19 @@ type CRMCustomer struct {
 	LastInboundAt   *time.Time   `json:"lastInboundAt"`
 	LastOutboundAt  *time.Time   `json:"lastOutboundAt"`
 	NextAppointment *time.Time   `json:"nextAppointmentAt"`
+	// ProfileURL is the CRM's own short link to this customer.
+	ProfileURL string `json:"profileUrl"`
+	// CustomerNo is the customer's number, given when they first enter the
+	// CRM and never reused. Nil for somebody who has never been in it.
+	CustomerNo *int `json:"customerNo"`
+	// Profile fields (§6.19): read to know which are still empty.
+	ZaloGlobalID *string `json:"zaloGlobalId"`
+	AvatarURL    *string `json:"avatarUrl"`
+	Gender       *string `json:"gender"`
+	BirthDate    *string `json:"birthDate"`
+	BirthYear    *int    `json:"birthYear"`
+	Province     *string `json:"province"`
+	AddressLine  *string `json:"addressLine"`
 }
 
 // Name is what to call this customer in a reply.

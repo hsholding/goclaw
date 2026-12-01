@@ -1,6 +1,7 @@
 package store
 
 import (
+	"sync/atomic"
 	"context"
 	"encoding/json"
 	"strings"
@@ -427,6 +428,28 @@ func WithLocale(ctx context.Context, locale string) context.Context {
 // LocaleFromContext extracts the locale from context. Returns "en" if not set.
 func LocaleFromContext(ctx context.Context) string {
 	if v, ok := ctx.Value(LocaleKey).(string); ok && v != "" {
+		return v
+	}
+	return DefaultLocale()
+}
+
+// defaultLocale is what a run speaks when nothing set a locale on its context
+// — channel messages, cron jobs and heartbeats carry none. It is the gateway's
+// configured default (messages.default_locale / GOCLAW_DEFAULT_LOCALE); before
+// this, such runs fell back to English, so system notices reached Vietnamese
+// users in English.
+var defaultLocale atomic.Value
+
+// SetDefaultLocale sets the locale for runs without one. Empty keeps "en".
+func SetDefaultLocale(locale string) {
+	if locale = strings.TrimSpace(locale); locale != "" {
+		defaultLocale.Store(locale)
+	}
+}
+
+// DefaultLocale returns the locale used when a context carries none.
+func DefaultLocale() string {
+	if v, ok := defaultLocale.Load().(string); ok && v != "" {
 		return v
 	}
 	return "en"

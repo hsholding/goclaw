@@ -114,6 +114,7 @@ func builtinToolSeedData() []store.BuiltinToolDef {
 		{Name: "list_group_members", DisplayName: "List Group Members", Description: "List the members of the current group chat", Category: "messaging", Enabled: true},
 		{Name: "zalo_list_groups", DisplayName: "Zalo List Groups", Description: "Resolve a Zalo group's real chat ID from its display name", Category: "messaging", Enabled: true},
 		{Name: "zalo_directory_access", DisplayName: "Zalo Directory Access", Description: "Owner-only: grant or revoke a person's access to chat with the bot by linking their Zalo account to the staff directory", Category: "messaging", Enabled: true},
+		{Name: "drive_read", DisplayName: "Google Drive Read", Description: "List a Google Drive folder or download a Drive/Docs link into the workspace (dulieu/drive/) — owner-only, like the shell", Category: "messaging", Enabled: true},
 		{Name: "drive_upload", DisplayName: "Google Drive Upload", Description: "Upload a workspace file to Google Drive and get a shareable link that does not expire", Category: "messaging", Enabled: true},
 
 		// scheduling

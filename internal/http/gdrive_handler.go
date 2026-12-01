@@ -64,12 +64,13 @@ func (h *GDriveHandler) handleStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := map[string]any{
-		"connected":    settings.Connected(),
-		"account":      settings.Account,
-		"folder_id":    settings.FolderID,
-		"app_ready":    settings.ClientID != "" && settings.ClientSecret != "",
-		"has_app_id":   settings.ClientID != "",
+		"connected":  settings.Connected(),
+		"account":    settings.Account,
+		"folder_id":  settings.FolderID,
+		"app_ready":  settings.ClientID != "" && settings.ClientSecret != "",
+		"has_app_id": settings.ClientID != "",
 		"redirect_uri": redirectURI(r),
+		"can_read":     settings.CanReadAll() || settings.ServiceAcct != "", // may fetch Drive links it did not create
 	}
 	if settings.Connected() {
 		if client, err := gdrive.NewFromSettings(r.Context(), settings); err == nil {
@@ -180,7 +181,7 @@ func (h *GDriveHandler) handleCallback(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 
-	refreshToken, err := gdrive.ExchangeCode(ctx, settings.ClientID, settings.ClientSecret, redirect, code)
+	refreshToken, scopes, err := gdrive.ExchangeCode(ctx, settings.ClientID, settings.ClientSecret, redirect, code)
 	if err != nil {
 		slog.Warn("gdrive.connect.exchange_failed", "error", err)
 		h.renderCallback(w, http.StatusBadGateway, "Không lấy được quyền truy cập", err.Error())
@@ -190,6 +191,10 @@ func (h *GDriveHandler) handleCallback(w http.ResponseWriter, r *http.Request) {
 		h.renderCallback(w, http.StatusInternalServerError, "Lỗi", err.Error())
 		return
 	}
+	if err := h.secrets.Set(ctx, gdrive.SecretScopes, scopes); err != nil {
+		slog.Warn("gdrive.connect.scopes_not_saved", "error", err)
+	}
+	settings.Scopes = scopes
 
 	// Record which account was connected, and confirm it can actually store files.
 	settings.RefreshToken = refreshToken
@@ -205,7 +210,12 @@ func (h *GDriveHandler) handleCallback(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	slog.Info("gdrive.connected", "account", account)
+	slog.Info("gdrive.connected", "account", account, "can_read", settings.CanReadAll())
+	if !settings.CanReadAll() {
+		detail += " Bot chưa được quyền đọc Drive (ô quyền xem tệp chưa được chọn), nên chưa tải được thư mục qua link."
+	} else {
+		detail += " Bot đã được quyền đọc Drive để tải thư mục qua link."
+	}
 	h.renderCallback(w, http.StatusOK, "Đã kết nối Google Drive",
 		strings.TrimSpace(account+" "+detail))
 }
@@ -213,7 +223,7 @@ func (h *GDriveHandler) handleCallback(w http.ResponseWriter, r *http.Request) {
 // handleDisconnect forgets the connected account. The app credentials stay,
 // so reconnecting does not need them entered again.
 func (h *GDriveHandler) handleDisconnect(w http.ResponseWriter, r *http.Request) {
-	for _, key := range []string{gdrive.SecretRefreshToken, gdrive.SecretAccount} {
+	for _, key := range []string{gdrive.SecretRefreshToken, gdrive.SecretAccount, gdrive.SecretScopes} {
 		if err := h.secrets.Delete(r.Context(), key); err != nil {
 			writeError(w, http.StatusInternalServerError, "INTERNAL", err.Error())
 			return

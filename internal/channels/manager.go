@@ -396,6 +396,21 @@ func (m *Manager) ListGroupMembers(ctx context.Context, channelName, chatID stri
 	return gmp.ListGroupMembers(ctx, chatID)
 }
 
+// FindAccountByPhone delegates to the channel's PhoneLookupProvider if available.
+func (m *Manager) FindAccountByPhone(ctx context.Context, channelName, phone string) (string, string, error) {
+	m.mu.RLock()
+	ch, ok := m.channels[channelName]
+	m.mu.RUnlock()
+	if !ok {
+		return "", "", fmt.Errorf("channel %q not found", channelName)
+	}
+	plp, ok := ch.(PhoneLookupProvider)
+	if !ok {
+		return "", "", fmt.Errorf("channel %q does not support looking an account up by phone", channelName)
+	}
+	return plp.FindAccountByPhone(ctx, phone)
+}
+
 // ListGroups delegates to the channel's GroupListProvider if available.
 func (m *Manager) ListGroups(ctx context.Context, channelName string) ([]GroupInfo, error) {
 	m.mu.RLock()

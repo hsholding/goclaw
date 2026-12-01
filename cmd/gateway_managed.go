@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 
 	"github.com/google/uuid"
@@ -71,6 +72,7 @@ func wireExtras(
 	var contextFileInterceptor *tools.ContextFileInterceptor
 	if stores.Agents != nil {
 		contextFileInterceptor = tools.NewContextFileInterceptor(stores.Agents, workspace, agentCtxCache, userCtxCache)
+		contextFileInterceptor.SetBackupDir(filepath.Join(appCfg.ResolvedDataDir(), tools.ContextBackupDir))
 	}
 
 	// 1c. Persistent media storage for cross-turn image/document access
@@ -374,7 +376,7 @@ func wireExtras(
 
 	// Wire config perm store for file writer permission checks
 	if stores.ConfigPermissions != nil {
-		for _, toolName := range []string{"read_file", "write_file", "edit", "cron", "exec"} {
+		for _, toolName := range []string{"read_file", "write_file", "edit", "cron", "exec", "skill_manage", "publish_skill", "drive_read"} {
 			if t, ok := toolsReg.Get(toolName); ok {
 				if cpa, ok := t.(tools.ConfigPermAware); ok {
 					cpa.SetConfigPermStore(stores.ConfigPermissions)
@@ -383,6 +385,12 @@ func wireExtras(
 		}
 		if contextFileInterceptor != nil {
 			contextFileInterceptor.SetConfigPermStore(stores.ConfigPermissions)
+		}
+		if writeMemIntc != nil {
+			writeMemIntc.SetConfigPermStore(stores.ConfigPermissions)
+			// Memory logs the agent appends to while talking to anyone
+			// (unanswered questions, data conflicts…): comma-separated globs.
+			writeMemIntc.SetAppendOnlyPaths(strings.Split(os.Getenv("GOCLAW_MEMORY_APPEND_ONLY"), ","))
 		}
 	}
 
@@ -642,6 +650,18 @@ func wireExtras(
 		go runEvolutionCron(stores, sugEngine)
 	}
 
+	// A&K Tower sales cart. Identity comes from the verified sender inside the
+	// tool; the key stays here and never reaches the model.
+	if t := newAKCartTool(); t != nil {
+		toolsReg.Register(t)
+		slog.Info("ak cart tool registered")
+	}
+	// The A&K document HS Studio pulls; the owner approves it each morning.
+	if t := newHSStudioDocTool(stores.SystemConfigs); t != nil {
+		toolsReg.Register(t)
+		slog.Info("hs studio doc tool registered")
+	}
+
 	// Register team tools (team_tasks + workspace interceptor) if team store is available.
 	var postTurn tools.PostTurnProcessor
 	if stores.Teams != nil && stores.Agents != nil {
@@ -660,6 +680,15 @@ func wireExtras(
 			teamPolicy = tools.LiteTeamPolicy{}
 		}
 		toolsReg.Register(tools.NewTeamTasksTool(teamMgr, teamPolicy))
+		// "Tạo động lực": the owner's switch for groups where the bot may
+		// speak up unprompted. Off in every group until switched on.
+		if mt := newMotivationTool(stores.SystemConfigs); mt != nil {
+			toolsReg.Register(mt)
+			slog.Info("group motivation tool registered")
+		}
+		// "Chế độ vui": reactions on unaddressed group messages, switched
+		// per group with /vui. Off in every group until switched on.
+		setupFunReactions(stores.SystemConfigs, appCfg.ResolvedDataDir())
 		// Work people give each other, as opposed to work handed to agents.
 		// Off unless switched on, so gateways that do not want a shared task
 		// list neither grow a team row nor carry the tool in every prompt.
@@ -674,6 +703,22 @@ func wireExtras(
 					toolsReg.Register(tools.NewCRMTool(tools.CRMDeps{Client: crm}))
 					slog.Info("ant crm tool registered",
 						"key", id.APIKey.Name, "scopes", strings.Join(id.Scopes, ","))
+					// Sharing out marketing numbers in group chats.
+					if lt := newLeadsTool(stores.SystemConfigs, crm, id); lt != nil {
+						toolsReg.Register(lt)
+						slog.Info("crm leads tool registered")
+						// Customer-care scores of the salespeople in the
+						// rotations (trial since 26/11).
+						if ct := newCareScoreTool(stores.SystemConfigs, crm); ct != nil {
+							toolsReg.Register(ct)
+						}
+					}
+					// "Hỏi thăm khách": a group game asking salespeople about
+					// their customers. Off in every group until switched on.
+					if at := newCareAskTool(stores.SystemConfigs, crm); at != nil {
+						toolsReg.Register(at)
+						slog.Info("care ask tool registered")
+					}
 					tasksInCRM = antCRMTasksReady(id)
 					if tasksInCRM {
 						toolsReg.Register(tools.NewCRMTasksTool(tools.CRMDeps{Client: crm}))

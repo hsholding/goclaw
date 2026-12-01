@@ -188,7 +188,7 @@ func init() {
 		MsgStatusPhaseCompact:  "Giai đoạn: Đang nén ngữ cảnh...",
 		MsgStatusPhaseDefault:  "Giai đoạn: Đang xử lý...",
 		MsgCancelledReply:      "✋ Đã hủy. Bạn muốn làm gì tiếp?",
-		MsgInjectedAck:         "Đã nhận, tôi sẽ xử lý trong tác vụ hiện tại.",
+		MsgInjectedAck:         "Dạ em nhận rồi ạ, em gộp vào câu đang trả lời luôn.",
 
 		// Knowledge Graph
 		MsgEntityIDRequired:       "entity_id là bắt buộc",
@@ -413,7 +413,7 @@ func init() {
 		MsgCmdHelpTitle:      "Các lệnh dùng được:",
 		MsgCmdHelpHint:       "Gõ đúng lệnh trong danh sách này; lệnh khác bot không nhận.",
 		MsgCmdUnknown:        "Không có lệnh /%s. Gõ /help để xem danh sách.",
-		MsgCmdOwnerOnly:      "Chỉ chủ tài khoản mới dùng được lệnh /%s.",
+		MsgCmdOwnerOnly:      "Lệnh / chỉ chủ tài khoản dùng được. Cứ nhắn tin bình thường để được hỗ trợ.",
 		MsgCmdModelCurrent:   "Model đang dùng: %s (%s)",
 		MsgCmdModelListTitle: "Đổi bằng /swmodel <số>:",
 		MsgCmdModelNoList:    "Chưa cấu hình model dự phòng nào để đổi.",

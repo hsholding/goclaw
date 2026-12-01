@@ -34,6 +34,15 @@ type Notifier struct {
 	// it straight out, so the agent remembers having asked and can act on
 	// the answer. Nil leaves the question unasked.
 	Ask AskFunc
+	// NextTask reads what a person should turn to after finishing a task.
+	// Nil leaves the suggestion out.
+	NextTask func(ctx context.Context, personCode, finishedID string) *Task
+	// lastNext is when each person was last sent a suggestion, so ticking
+	// five tasks in a row on the CRM screen earns one message, not five.
+	lastNext map[string]time.Time
+	// startedSeen is the day each task was last announced as started.
+	startedSeen map[string]string
+
 	// OwnAPIKeyID lets the notifier recognise work this gateway itself did,
 	// so the person who ordered it is not told about their own order.
 	OwnAPIKeyID string
@@ -323,8 +332,8 @@ func writeCustomerDetail(b *strings.Builder, c Customer) {
 	if c.Phone != "" {
 		bits = append(bits, c.Phone)
 	}
-	if c.ID != "" {
-		bits = append(bits, CustomerLinkBase+fmt.Sprintf(CustomerURLPath, c.ID))
+	if link := CustomerLink(c.ProfileURL, c.ID); link != "" {
+		bits = append(bits, link)
 	}
 	if len(bits) > 0 {
 		fmt.Fprintf(b, "\n{small}%s{/small}", strings.Join(bits, " · "))

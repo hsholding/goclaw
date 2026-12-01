@@ -772,6 +772,13 @@ type GroupMember struct {
 	Name     string `json:"name"`
 }
 
+// PhoneLookupProvider is optionally implemented by channels that can tell
+// which account a phone number belongs to. An empty accountID with a nil
+// error means no account can be found by that number.
+type PhoneLookupProvider interface {
+	FindAccountByPhone(ctx context.Context, phone string) (accountID, name string, err error)
+}
+
 // GroupMemberProvider is optionally implemented by channels that can list group members.
 type GroupMemberProvider interface {
 	ListGroupMembers(ctx context.Context, chatID string) ([]GroupMember, error)

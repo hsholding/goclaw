@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/nextlevelbuilder/goclaw/internal/careask"
 	"github.com/nextlevelbuilder/goclaw/internal/channels"
 	"github.com/nextlevelbuilder/goclaw/internal/channels/replycontext"
 	"github.com/nextlevelbuilder/goclaw/internal/channels/typing"
@@ -70,10 +71,18 @@ func (c *Channel) handleDM(msg protocol.UserMessage) {
 
 	// Annotate with sender display name so the agent knows who is messaging.
 	senderName := msg.Data.DName
-	if senderName != "" {
-		content = fmt.Sprintf("[From: %s]\n%s", senderName, content)
+	// The name the model is shown is the one in the company directory when
+	// this account is linked to a person, not the name they gave themselves
+	// on Zalo (see names.go).
+	speaker := c.speakerName(ctx, senderID, senderName)
+	if speaker != "" {
+		content = fmt.Sprintf("[From: %s]\n%s", speaker, content)
 	}
-	c.rememberReplyContext(threadID, displayNameOrID(senderName, senderID), msg.Data, cacheBodyForContent(msg.Data.Content))
+	c.rememberReplyContext(threadID, displayNameOrID(speaker, senderID), msg.Data, cacheBodyForContent(msg.Data.Content))
+	// A late answer to "Hỏi thăm khách", after the private reminder.
+	if note, ok := careask.Route(ctx, c.Name(), threadID, senderID, false, true, body); ok {
+		content += note
+	}
 
 	slog.Debug("zalo_personal DM received",
 		"sender", senderID,
@@ -117,11 +126,15 @@ func (c *Channel) handleGroupMessage(msg protocol.GroupMessage) {
 	if !c.checkGroupPolicy(ctx, senderID, threadID) {
 		return
 	}
+	c.noteGroupActivity(threadID)
 
 	senderName := msg.Data.DName
 	if senderName == "" {
 		senderName = senderID
 	}
+	// What the model reads as this person's name: the directory's, when the
+	// account is linked to somebody; their Zalo display name otherwise.
+	speaker := c.speakerName(ctx, senderID, senderName)
 
 	body, media := extractContentAndMedia(msg.Data.Content, c.mediaMaxBytes())
 	// A reply to an image should carry the image itself, not just the
@@ -138,14 +151,30 @@ func (c *Channel) handleGroupMessage(msg protocol.GroupMessage) {
 	if tag := buildQuoteMediaTag(quoteMedia); tag != "" {
 		content = content + "\n" + tag
 	}
-	c.rememberReplyContext(threadID, senderName, msg.Data.TMessage, cacheBodyForContent(msg.Data.Content))
+	c.rememberReplyContext(threadID, speaker, msg.Data.TMessage, cacheBodyForContent(msg.Data.Content))
+
+	// "Hỏi thăm khách": the salesperson the bot just asked about a customer
+	// is heard without tagging it, and the agent is told which customer the
+	// answer is about (see package careask).
+	addressed := c.checkBotMentioned(msg.Data.Mentions)
+	gameNote, inGame := careask.Route(ctx, c.Name(), threadID, senderID, true, addressed, body)
+	if inGame {
+		content += gameNote
+	}
 
 	// Step 2: @mention gating — record non-mentioned messages in history and return.
 	if c.RequireMention() {
-		wasMentioned := c.checkBotMentioned(msg.Data.Mentions)
+		wasMentioned := addressed || inGame
+		// Somebody who sounds discouraged in a group where "tạo động lực" is
+		// on is answered even though they did not address the bot. The agent
+		// is told why it is seeing the message and may still stay silent.
+		if !wasMentioned && c.shouldComfort(ctx, threadID, body) {
+			wasMentioned = true
+			content += comfortNote
+		}
 		if !wasMentioned {
 			c.GroupHistory().Record(threadID, channels.HistoryEntry{
-				Sender:    senderName,
+				Sender:    speaker,
 				SenderID:  senderID,
 				Body:      content,
 				Media:     media,
@@ -162,14 +191,18 @@ func (c *Channel) handleGroupMessage(msg protocol.GroupMessage) {
 				"group_id", threadID,
 				"sender", senderName,
 			)
+			// "Chế độ vui": maybe a reaction, in groups where it is on.
+			c.maybeReactForFun(threadID, senderID, msg.Data.TMessage)
 			return
 		}
 	}
 
 	// A slash command addressed to the bot in a group is answered by the
 	// gateway. The pending history is left in place: a command is not part of
-	// the conversation the model will be shown.
-	if c.dispatchCommand(body, senderID, threadID, msg.Data.MsgID, senderName, protocol.ThreadTypeGroup) {
+	// the conversation the model will be shown. People type the bot's @mention
+	// first, so the mentions Zalo reports at the start are cut off before the
+	// text is checked for a command.
+	if c.dispatchCommand(stripLeadingMentions(body, msg.Data.Mentions), senderID, threadID, msg.Data.MsgID, senderName, protocol.ThreadTypeGroup) {
 		c.noteHandledMessage(threadID, protocol.ThreadTypeGroup, msg.Data.TMessage)
 		return
 	}
@@ -181,7 +214,7 @@ func (c *Channel) handleGroupMessage(msg protocol.GroupMessage) {
 	)
 
 	// Step 3: flush pending history + annotate current message with sender name.
-	annotated := fmt.Sprintf("[From: %s]\n%s", senderName, content)
+	annotated := fmt.Sprintf("[From: %s]\n%s", speaker, content)
 	finalContent := annotated
 	if c.HistoryLimit() > 0 {
 		finalContent = c.GroupHistory().BuildContext(threadID, annotated, c.HistoryLimit())
@@ -222,7 +255,9 @@ func (c *Channel) handleGroupMessage(msg protocol.GroupMessage) {
 func (c *Channel) startTyping(threadID string, threadType protocol.ThreadType) {
 	sess := c.session()
 	ctrl := typing.New(typing.Options{
-		MaxDuration:       60 * time.Second,
+		// Replies that need several model rounds take one to three minutes;
+		// with the old 60s cap the indicator vanished and the chat looked dead.
+		MaxDuration:       5 * time.Minute,
 		KeepaliveInterval: 4 * time.Second,
 		StartFn: func() error {
 			return protocol.SendTypingEvent(context.Background(), sess, threadID, threadType)

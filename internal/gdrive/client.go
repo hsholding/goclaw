@@ -150,7 +150,7 @@ func New(ctx context.Context, cfg Config) (*Client, error) {
 			ClientID:     cfg.ClientID,
 			ClientSecret: cfg.ClientSecret,
 			Endpoint:     google.Endpoint,
-			Scopes:       []string{Scope},
+			Scopes:       []string{Scope, ScopeReadOnly},
 		}
 		// An expired access token makes oauth2 refresh immediately on first use.
 		token := &oauth2.Token{RefreshToken: cfg.RefreshToken, Expiry: time.Now().Add(-time.Minute)}

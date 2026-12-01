@@ -17,10 +17,6 @@ import (
 // CRMToolName is the tool that answers questions about customers in Ant CRM.
 const CRMToolName = "crm_customers"
 
-// crmWebBase is where a customer's profile lives, so a reply can carry a link
-// the person can open instead of retyping what the bot said.
-const crmWebBase = "https://zalo.hsholding.vn"
-
 // crmListLimit bounds one listing. Longer than this stops being an answer.
 const crmListLimit = 15
 
@@ -67,7 +63,8 @@ func (t *CRMTool) Parameters() map[string]any {
 					"list", "get", "stages", "appointments",
 					"set_stage", "assign", "add_carer", "note", "schedule", "reschedule", "enter_by_phone", "enter",
 				},
-				"description": "Reading — list: customers, optionally narrowed. get: one customer in full. " +
+				"description": "Reading — list: customers, optionally narrowed (no notes). get: one customer in full, with " +
+					"their recent notes and history read live from the CRM — the only way to know what was recorded. " +
 					"stages: the sales pipeline. appointments: what is coming up for the person asking. " +
 					"Changing — set_stage: move a customer along the pipeline. assign: hand a customer to a " +
 					"colleague. add_carer: put a colleague alongside the current one. note: record what the " +
@@ -90,8 +87,10 @@ func (t *CRMTool) Parameters() map[string]any {
 				"description": "For assign: keep the previous owner on as a joint carer, or take them off. Default is the CRM's own.",
 			},
 			"reason": map[string]any{
-				"type":        "string",
-				"description": "For assign: why, recorded on the customer.",
+				"type": "string",
+				"description": "For assign: why, recorded on the customer. " +
+					"A marketing number a leader is handing out goes through crm_leads distribute, never assign: " +
+					"assign skips the 10- and 30-minute follow-up and the evening report.",
 			},
 			"text": map[string]any{
 				"type": "string",
@@ -131,7 +130,8 @@ func (t *CRMTool) Parameters() map[string]any {
 			"confirmed": map[string]any{
 				"type": "boolean",
 				"description": "For assign and add_carer: the first call (without it) only describes the change. Set true " +
-					"only after the person's NEXT message agrees — the tool refuses a confirmation in the same turn as the preview.",
+					"only after the person's NEXT message agrees — the tool refuses a confirmation in the same turn as the preview. " +
+					"For note: only after the tool asked which customer and the person's next message said yes to the one offered.",
 			},
 			"force": map[string]any{
 				"type":        "boolean",
@@ -159,8 +159,10 @@ func (t *CRMTool) Parameters() map[string]any {
 					"Leave empty for everything the person asking may see.",
 			},
 			"customer": map[string]any{
-				"type":        "string",
-				"description": "For get: the customer id from a previous listing.",
+				"type": "string",
+				"description": "Which customer: the id from a previous listing, or the customer number people say (\"khách 1019\" → \"1019\", digits only). " +
+					"For note: the customer the person named in THIS message. Never one picked from older chat — if they did not " +
+					"say, the tool asks them.",
 			},
 		},
 		"required": []string{"action"},
@@ -257,6 +259,8 @@ func (t *CRMTool) list(ctx context.Context, person string, args map[string]any) 
 		"scope": fmt.Sprintf(
 			"Số này là số khách mà %s được CRM cho phép xem, KHÔNG phải tổng số khách trong CRM.",
 			person),
+		"notes": "Danh sách không kèm ghi chú. Muốn biết khách đã được ghi chú hay cập nhật chưa thì gọi get cho khách đó — " +
+			"đừng đoán từ danh sách.",
 	}
 	if who != "" {
 		shared := 0
@@ -325,6 +329,7 @@ func (t *CRMTool) get(ctx context.Context, person string, args map[string]any) *
 	if hidePhones(ctx, one) {
 		one["privacy"] = groupPrivacyNote
 	}
+	t.addHistory(ctx, person, *c, one)
 	out, _ := json.Marshal(one)
 	return SilentResult(string(out))
 }
@@ -406,7 +411,12 @@ func summariseCustomer(c antcrm.CRMCustomer, full bool, asker string) map[string
 	m := map[string]any{
 		"id":   c.ID,
 		"name": c.Name(),
-		"link": crmWebBase + fmt.Sprintf(antcrm.CustomerURLPath, c.ID),
+		"link": antcrm.CustomerLink(c.ProfileURL, c.ID),
+	}
+	if c.CustomerNo != nil {
+		// What people say back: "khách 1019". It is accepted wherever a
+		// customer id is.
+		m["number"] = *c.CustomerNo
 	}
 	if c.Phone != "" {
 		m["phone"] = c.Phone

@@ -59,6 +59,16 @@ type DirectoryAccessDeps struct {
 	MigrateUserData func(ctx context.Context, oldUserIDs []string, newUserID string) error
 	// ListGroupMembers lists the members of a group chat on a channel. Optional.
 	ListGroupMembers func(ctx context.Context, channel, chatID string) ([]channels.GroupMember, error)
+	// CRMStaff lists the company's staff as the CRM records them, read on
+	// behalf of actingPerson. Optional: without it names and accounts are not
+	// checked against the CRM.
+	CRMStaff func(ctx context.Context, actingPerson string) ([]DirectoryCRMStaff, error)
+	// FindAccountByPhone asks the platform which account a phone number
+	// belongs to; an empty id means none can be found. Optional.
+	FindAccountByPhone func(ctx context.Context, channel, phone string) (accountID, name string, err error)
+	// CRM gives a member of staff their CRM account and ties their directory
+	// code to it. Optional: without it people are added to the directory only.
+	CRM DirectoryCRM
 }
 
 // DirectoryAccessAware tools receive their dependencies after construction.
@@ -143,18 +153,37 @@ func (t *DirectoryAccessTool) Parameters() map[string]any {
 		"properties": map[string]any{
 			"action": map[string]any{
 				"type": "string",
-				"enum": []string{"list", "find_account", "grant", "revoke", "add_person"},
+				"enum": []string{"list", "find_account", "grant", "revoke", "add_person", "link_crm"},
 				"description": "list: directory people and their linked accounts. find_account: search Zalo accounts the bot has seen. " +
 					"grant: link an account to a person. revoke: unlink an account. " +
-					"add_person: add somebody new to the directory and link their account in one step — without confirmed it only shows what would happen.",
+					"add_person: add somebody new to the directory and link their account in one step — without confirmed it only shows what would happen. " +
+					"For company staff, pass phone as well: the same step then gives them their Ant CRM account (or finds the one they have) and ties the new code to it. " +
+					"link_crm: for somebody ALREADY in the directory — tie their code to their Ant CRM account, making the account first when phone is given and the CRM does not know them. Also how a half-finished add_person is completed.",
 			},
 			"query": map[string]any{
 				"type":        "string",
-				"description": "find_account: part of the person's Zalo display name. Empty lists recent accounts (and the current group's members).",
+				"description": "find_account: the person's name. Empty lists recent accounts (and the current group's members). When several accounts match, the one registered to the phone number the CRM holds for that person is marked phone_match.",
+			},
+			"phone": map[string]any{
+				"type": "string",
+				"description": "find_account: a phone number the owner gave, to find exactly which Zalo account is theirs. Use this instead of query when the owner supplies a number. " +
+					"add_person / link_crm: the staff member's phone number, exactly as the owner gave it — the Ant CRM account is made for this number and the CRM sends their sign-in details to it. Never guess or reuse a number.",
+			},
+			"crm_department": map[string]any{
+				"type":        "string",
+				"description": "add_person / link_crm: the Ant CRM department for a NEW CRM account, only when the owner named one. Leave empty for the company default.",
+			},
+			"crm_group": map[string]any{
+				"type":        "string",
+				"description": "add_person / link_crm: the Ant CRM permission group for a NEW CRM account, only when the owner named one. Leave empty for the default, which exists for rank nhan-vien only.",
+			},
+			"not_in_crm": map[string]any{
+				"type":        "boolean",
+				"description": "add_person: true only when the tool said the CRM lists a similar name and the owner answered that this is a different person who is not in the CRM.",
 			},
 			"person": map[string]any{
 				"type":        "string",
-				"description": "grant: the person's directory code, exactly as returned by list (e.g. HS0007).",
+				"description": "grant / link_crm: the person's directory code, exactly as returned by list (e.g. HS0007).",
 			},
 			"person_name": map[string]any{
 				"type":        "string",
@@ -183,7 +212,7 @@ func (t *DirectoryAccessTool) Parameters() map[string]any {
 			},
 			"confirmed": map[string]any{
 				"type":        "boolean",
-				"description": "grant / revoke / add_person: true only after the owner's NEXT message contains the confirmation code the preview gave. The tool checks that message itself; setting this early is refused.",
+				"description": "grant / revoke / add_person / link_crm: true only after the owner's NEXT message contains the confirmation code the preview gave. The tool checks that message itself; setting this early is refused.",
 			},
 		},
 		"required": []string{"action"},
@@ -249,8 +278,11 @@ func (t *DirectoryAccessTool) Execute(ctx context.Context, args map[string]any) 
 	case "list":
 		return t.list(ctx, channelType, channel, people)
 	case "find_account":
+		if phone := strings.TrimSpace(asString(args["phone"])); phone != "" {
+			return t.findByPhone(ctx, channelType, channel, people, phone)
+		}
 		query, _ := args["query"].(string)
-		return t.findAccount(ctx, channelType, channel, people, query)
+		return t.findAccount(ctx, channelType, channel, people, caller, query)
 	case "grant":
 		person, _ := args["person"].(string)
 		account, _ := args["account_id"].(string)
@@ -262,8 +294,10 @@ func (t *DirectoryAccessTool) Execute(ctx context.Context, args map[string]any) 
 		return t.revoke(ctx, channelType, channel, people, caller, account, confirmed)
 	case "add_person":
 		return t.addPerson(ctx, channelType, channel, people, caller, args)
+	case "link_crm":
+		return t.linkCRM(ctx, people, caller, args)
 	default:
-		return ErrorResult("unknown action; use list, find_account, grant, revoke or add_person")
+		return ErrorResult("unknown action; use list, find_account, grant, revoke, add_person or link_crm")
 	}
 }
 
@@ -285,6 +319,9 @@ type directoryAccountView struct {
 	Name      string `json:"name,omitempty"`
 	LinkedTo  string `json:"linked_to,omitempty"` // directory code, when linked
 	Source    string `json:"source,omitempty"`    // "contact" or "group_member"
+	// PhoneMatch is set on the account registered to the phone number the
+	// CRM (or the owner) gave for the person being looked for.
+	PhoneMatch string `json:"phone_match,omitempty"`
 }
 
 func personView(p store.TenantUserData) directoryPersonView {
@@ -325,7 +362,7 @@ func (t *DirectoryAccessTool) list(ctx context.Context, channelType, channel str
 	return jsonResult(map[string]any{"channel": channel, "count": len(views), "people": views})
 }
 
-func (t *DirectoryAccessTool) findAccount(ctx context.Context, channelType, channel string, people []store.TenantUserData, query string) *Result {
+func (t *DirectoryAccessTool) findAccount(ctx context.Context, channelType, channel string, people []store.TenantUserData, caller *store.VerifiedPerson, query string) *Result {
 	query = strings.TrimSpace(query)
 	codeByID := make(map[uuid.UUID]string, len(people))
 	for _, p := range people {
@@ -374,6 +411,11 @@ func (t *DirectoryAccessTool) findAccount(ctx context.Context, channelType, chan
 	}
 
 	res := map[string]any{"channel": channel, "query": query, "count": len(out), "accounts": out}
+	if query != "" {
+		if hint := t.markPhoneMatch(ctx, channel, query, caller, out); hint != "" {
+			res["hint"] = hint
+		}
+	}
 	if len(out) == 0 {
 		res["hint"] = "No matching Zalo account has been seen on this channel. The person must first send the bot a message, or post in a group the bot is in; then search again. Do not make up an account_id."
 	}
@@ -462,6 +504,25 @@ func (t *DirectoryAccessTool) grant(ctx context.Context, channelType, channel st
 	}
 	key := gateKey(ctx, directoryAccessToolName, caller.UserID, "grant", person.UserID, accountID)
 	if !confirmed {
+		// Staff are checked against the CRM before the owner is asked: a
+		// nickname that fits two colleagues is the mistake this catches.
+		if target.External == "" {
+			if staff := t.crmStaff(ctx, caller); staff != nil {
+				inCRM := crmStaffForPerson(staff, person.UserID, target.Name)
+				if inCRM == nil {
+					change["crm"] = "Ant CRM has no member of staff under the name " + target.Name + " — say so to the owner."
+				} else {
+					change["crm"] = "Ant CRM lists this person as " + inCRM.Name + "."
+				}
+				notes, refusal := t.checkAccountAgainstCRM(ctx, channel, accountID, target.Name, inCRM, staff)
+				if refusal != "" {
+					return ErrorResult(refusal)
+				}
+				for k, v := range notes {
+					change[k] = v
+				}
+			}
+		}
 		code := directoryGate.propose(ctx, key, true)
 		change["status"] = "needs_confirmation"
 		change["confirm_code"] = code

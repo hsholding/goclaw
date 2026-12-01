@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
+	"sort"
 	"time"
 
 	"github.com/google/uuid"
@@ -84,7 +86,7 @@ VALID ACTIONS AND EXACT PAYLOAD SHAPES:
     "provider": "string",
     "model": "string",
     "deleteAfterRun": true|false,
-    "disabled": true|false
+    "enabled": true|false         // false pauses the job (keeps it), true resumes it
   }
 }
 
@@ -184,21 +186,31 @@ func (t *CronTool) Execute(ctx context.Context, args map[string]any) *Result {
 	// per-individual and break collaborative /cron list/add/remove UX.
 	userID := store.UserIDFromContext(ctx)
 
+	// Jobs the caller can see and change. Normally only their own; a person
+	// granted cron explicitly, talking in a direct chat, manages every job of
+	// this agent — including jobs set up from the dashboard, which are owned
+	// by "system" and were otherwise unreachable from chat. New jobs are
+	// still created under the caller's own user ID.
+	jobScopeUserID := userID
+	if action != "add" && store.CallerHoldsDirectGrant(ctx, t.permStore, store.ConfigTypeCron) {
+		jobScopeUserID = ""
+	}
+
 	switch action {
 	case "status":
 		return t.handleStatus()
 	case "list":
-		return t.handleList(ctx, args, agentID, userID)
+		return t.handleList(ctx, args, agentID, jobScopeUserID)
 	case "add":
 		return t.handleAdd(ctx, args, agentID, userID)
 	case "update":
-		return t.handleUpdate(ctx, args, agentID, userID)
+		return t.handleUpdate(ctx, args, agentID, jobScopeUserID)
 	case "remove":
-		return t.handleRemove(ctx, args, agentID, userID)
+		return t.handleRemove(ctx, args, agentID, jobScopeUserID)
 	case "run":
-		return t.handleRun(ctx, args, agentID, userID)
+		return t.handleRun(ctx, args, agentID, jobScopeUserID)
 	case "runs":
-		return t.handleRuns(ctx, args, agentID, userID)
+		return t.handleRuns(ctx, args, agentID, jobScopeUserID)
 	default:
 		return ErrorResult(fmt.Sprintf("unknown action: %s", action))
 	}
@@ -421,6 +433,22 @@ func (t *CronTool) handleUpdate(ctx context.Context, args map[string]any, agentI
 	delete(patchObj, "command")
 	delete(patchObj, "commandArgv")
 
+	// "disabled" is what this tool's description used to advertise, but the
+	// patch only knows "enabled": a {"disabled": true} patch was silently
+	// dropped and the model reported a job as paused while it kept running.
+	// Keep accepting it; an explicit "enabled" wins.
+	if disabled, ok := patchObj["disabled"].(bool); ok {
+		if _, hasEnabled := patchObj["enabled"]; !hasEnabled {
+			patchObj["enabled"] = !disabled
+		}
+	}
+	delete(patchObj, "disabled")
+	if v, has := patchObj["enabled"]; has {
+		if _, ok := v.(bool); !ok {
+			return ErrorResult(`patch.enabled must be true or false`)
+		}
+	}
+
 	var patch store.CronJobPatch
 	// Re-marshal and unmarshal to leverage JSON tags
 	patchJSON, _ := json.Marshal(patchObj)
@@ -443,6 +471,17 @@ func (t *CronTool) handleUpdate(ctx context.Context, args map[string]any, agentI
 			return errR
 		}
 		patch.ProviderID = pid
+	}
+
+	// A patch that changes nothing is almost always a misspelt field; say so
+	// instead of answering with the unchanged job as if it had been updated.
+	if reflect.DeepEqual(patch, store.CronJobPatch{}) {
+		keys := make([]string, 0, len(patchObj))
+		for k := range patchObj {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		return ErrorResult(fmt.Sprintf("patch changes nothing: none of %v is a field this tool can update (see the update payload in the description)", keys))
 	}
 
 	// Validate atMs not in the past when updating schedule
@@ -528,7 +567,24 @@ func (t *CronTool) handleRuns(ctx context.Context, args map[string]any, agentID,
 		limit = int(v)
 	}
 
-	entries, total := t.cronStore.GetRunLog(ctx, jobID, limit, 0)
+	var entries []store.CronRunLogEntry
+	var total int
+	if jobID != "" {
+		entries, total = t.cronStore.GetRunLog(ctx, jobID, limit, 0)
+	} else {
+		// No job named: only the runs of jobs this caller can see. The store's
+		// "all jobs" log spans every agent and user of the tenant, including
+		// job output (reports) meant for someone else.
+		for _, job := range t.cronStore.ListJobs(ctx, true, agentID, userID) {
+			e, n := t.cronStore.GetRunLog(ctx, job.ID, limit, 0)
+			entries = append(entries, e...)
+			total += n
+		}
+		sort.Slice(entries, func(i, j int) bool { return entries[i].Ts > entries[j].Ts })
+		if limit > 0 && len(entries) > limit {
+			entries = entries[:limit]
+		}
+	}
 
 	result := map[string]any{
 		"entries": entries,

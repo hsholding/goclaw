@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/nextlevelbuilder/goclaw/internal/providers"
+	"github.com/nextlevelbuilder/goclaw/internal/store"
 	"github.com/nextlevelbuilder/goclaw/internal/tracing"
 	usagecaps "github.com/nextlevelbuilder/goclaw/internal/usage/caps"
 )
@@ -99,9 +101,10 @@ func (t *ReadDocumentTool) SetLocalParser(p DocumentParser) {
 func (t *ReadDocumentTool) Name() string { return "read_document" }
 
 func (t *ReadDocumentTool) Description() string {
-	return "Analyze documents (PDF, DOCX, images of documents, etc.) attached to the conversation. " +
-		"Use when you see <media:document> tags and need to extract or analyze document content. " +
-		"Specify what you want to extract or analyze."
+	return "Read documents attached to the conversation or saved in the workspace: Excel (.xlsx), PowerPoint (.pptx), " +
+		"Word (.docx), PDF and text files. Use when you see <media:document> tags, or for files fetched with drive_read. " +
+		"Excel comes back as rows (\"row | cell | cell\") with an overview of every sheet; for a big sheet ask for one " +
+		"sheet and a row range at a time. PowerPoint comes back slide by slide with speaker notes."
 }
 
 func (t *ReadDocumentTool) Parameters() map[string]any {
@@ -118,7 +121,15 @@ func (t *ReadDocumentTool) Parameters() map[string]any {
 			},
 			"path": map[string]any{
 				"type":        "string",
-				"description": "Optional file path from a <media:document path=\"...\"> tag. Use this when the tag provides a path or the file is an archive that should be inspected with exec.",
+				"description": "Optional file path from a <media:document path=\"...\"> tag, or a workspace path such as dulieu/drive/…/file.xlsx.",
+			},
+			"sheet": map[string]any{
+				"type":        "string",
+				"description": "Excel only: read just this sheet (its name as listed in the overview).",
+			},
+			"rows": map[string]any{
+				"type":        "string",
+				"description": "Excel only, with sheet: which rows, e.g. \"301-600\". Without it the first 300 rows of each sheet are shown.",
 			},
 		},
 		"required": []string{"prompt"},
@@ -126,6 +137,13 @@ func (t *ReadDocumentTool) Parameters() map[string]any {
 }
 
 func (t *ReadDocumentTool) Execute(ctx context.Context, args map[string]any) *Result {
+	// Documents and the workspace hold company files: only the company's
+	// current people (and background jobs) may have them read.
+	if err := store.CheckInternalStaff(ctx); err != nil {
+		slog.Warn("security.read_document.not_staff", "sender", store.SenderIDFromContext(ctx))
+		return ErrorResult("reading documents is only for the company's own staff, and the system does not recognise this person as one. " +
+			"Tell them plainly that you cannot open files for them; do not retry and do not try another tool on the file.")
+	}
 	prompt, _ := args["prompt"].(string)
 	if prompt == "" {
 		prompt = "Analyze this document and describe its contents."
@@ -174,6 +192,32 @@ func (t *ReadDocumentTool) Execute(ctx context.Context, args map[string]any) *Re
 		}
 		slog.Info("read_document: returning text content directly", "mime", docMime, "size", len(data))
 		return NewResult(content)
+	}
+
+	// Office files (Excel, PowerPoint, Word) are read in-process: always on,
+	// no extractor binary, no model call. Nothing in the file is executed.
+	if kind := detectOffice(docMime, filepath.Ext(docPath), data); kind != officeNone {
+		var req officeRequest
+		req.Sheet = strings.TrimSpace(asString(args["sheet"]))
+		from, to, rerr := parseRowRange(asString(args["rows"]))
+		if rerr != nil {
+			return ErrorResult(rerr.Error())
+		}
+		req.FromRow, req.ToRow = from, to
+		text, err := extractOffice(data, kind, req)
+		switch {
+		case err == nil:
+			slog.Info("read_document: office extraction", "kind", string(kind), "bytes", len(text))
+			return NewResult(text)
+		case errors.Is(err, errOfficeLegacy):
+			return ErrorResult("this file is in the old Office format (.xls / .ppt / .doc) or is password-protected, so it cannot be read. " +
+				"Ask the person to open it and save it as .xlsx / .pptx / .docx (File → Save As), or remove the password, and send it again.")
+		case errors.Is(err, ErrParserEmpty):
+			return NewResult("The document opened but holds no text.")
+		default:
+			slog.Warn("read_document: office extraction failed", "kind", string(kind), "error", err.Error())
+			return ErrorResult(fmt.Sprintf("Could not read %s: %v. Ask the person to check the file, or to save it again and resend.", displayPath, err))
+		}
 	}
 
 	// Local-first extraction (opt-in): for PDF/DOCX with an available local

@@ -526,6 +526,8 @@ func processNormalMessage(
 		ProviderOverride:           providerOverride,
 	}, scheduler.ScheduleOpts{
 		MaxConcurrent: maxConcurrent,
+		// A direct chat answers messages that piled up during a run together.
+		MergeQueued: maxConcurrent == 1,
 	})
 
 	// Handle result asynchronously to not block the flush callback.
@@ -553,6 +555,12 @@ func processNormalMessage(
 		}
 
 		if outcome.Err != nil {
+			// Folded into the run of an earlier message from the same person,
+			// which answers this one too: nothing to send from here.
+			if errors.Is(outcome.Err, scheduler.ErrMessageMerged) {
+				slog.Info("inbound: message answered together with an earlier one", "channel", channel, "session", session)
+				return
+			}
 			// Don't send error for cancelled runs (/stop command) —
 			// publish empty outbound to clean up thinking/typing indicators.
 			if errors.Is(outcome.Err, context.Canceled) {

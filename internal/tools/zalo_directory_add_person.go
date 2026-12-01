@@ -92,15 +92,80 @@ func (t *DirectoryAccessTool) addPerson(
 		return ErrorResult("an owner-level person cannot be created from chat — that would be a way to mint a second owner. Do it in the dashboard.")
 	}
 
+	// Staff are named the way the CRM names them. A Zalo nickname ("Hoàng
+	// Phú") is not what goes in the directory when the CRM knows the person
+	// as "Hoàng Văn Phú" — two lists that spell one person two ways is how
+	// people stop being matched across them.
+	var staff []DirectoryCRMStaff
+	var inCRM *DirectoryCRMStaff
+	crmNote := ""
+	if external == "" {
+		if staff = t.crmStaff(ctx, caller); staff != nil {
+			exact, partial := matchCRMStaff(staff, name)
+			switch {
+			case exact != nil:
+				inCRM, name = exact, exact.Name
+				crmNote = "Ant CRM lists this person as " + exact.Name + "."
+			case asBool(args["not_in_crm"]) || len(partial) == 0:
+				crmNote = "NOT in the Ant CRM staff list under this name — say so to the owner before they confirm."
+			case len(partial) == 1:
+				return ErrorResult(fmt.Sprintf(
+					"Ant CRM lists this person as %q. Call again with person_name set to exactly that, so the directory and the CRM carry the same full name. "+
+						"Only if the owner says this is somebody else who is not in the CRM, call again with not_in_crm=true. Nothing was changed.",
+					partial[0].Name))
+			default:
+				return ErrorResult(fmt.Sprintf(
+					"Ant CRM has several members of staff that %q could be: %s. Ask the owner which one, then use that full name. Nothing was changed.",
+					name, crmStaffNames(partial)))
+			}
+			if inCRM != nil && inCRM.PersonCode != "" {
+				if _, listed := FindPersonByCode(dir, strings.ToUpper(inCRM.PersonCode)); listed {
+					return ErrorResult(fmt.Sprintf(
+						"Ant CRM already ties %s to directory code %s, and that code is in the directory. Link their account with action=grant instead. Nothing was changed.",
+						inCRM.Name, strings.ToUpper(inCRM.PersonCode)))
+				}
+			}
+		}
+	}
+
 	if clash := similarPeople(dir, name); len(clash) > 0 {
 		return ErrorResult(fmt.Sprintf(
-			"the directory already has %s. Is this the same person? If so, link their account to that code with action=grant; if not, give a name that tells them apart. Nothing was changed.",
+			"the directory already has %s. Is this the same person? If so, link their account to that code with action=grant; if not, give a name that tells them apart. Do not call again with the same name: ask the owner which it is first. Nothing was changed.",
 			personList(clash)))
 	}
 
+	title := strings.TrimSpace(asString(args["title"]))
+	accountID := strings.TrimSpace(asString(args["account_id"]))
+
+	// The CRM half: staff only. Somebody outside the company never gets
+	// there, so a phone number given for them is refused rather than dropped.
+	phone := strings.TrimSpace(asString(args["phone"]))
+	crmDept := strings.TrimSpace(asString(args["crm_department"]))
+	crmGroup := strings.TrimSpace(asString(args["crm_group"]))
+	if external != "" && (phone != "" || crmDept != "" || crmGroup != "") {
+		return ErrorResult("an external person gets no CRM account — leave phone, crm_department and crm_group out. Nothing was changed.")
+	}
+	crmKey := crmFingerprint(phone, crmDept, crmGroup)
+
+	// A code the tool picks is promised to this person from the preview until
+	// the answer: several people previewed in one message each get their own
+	// code, and the one confirmed second still gets the code the owner was
+	// shown. The pending change is therefore keyed without the code.
+	autoKey := gateKey(ctx, directoryAccessToolName, caller.UserID,
+		append([]string{"add_person", "", foldPersonName(name), level, external, title, accountID}, crmKey...)...)
+	promised, promisedToOthers := directoryGate.reservation(autoKey)
+
 	code := strings.ToUpper(strings.TrimSpace(asString(args["code"])))
-	if code == "" {
-		code = nextFreeCode(dir)
+	key := autoKey
+	switch {
+	case code == "" || code == promised:
+		code = promised
+		if _, taken := FindPersonByCode(dir, code); code == "" || taken {
+			code = nextFreeCode(dir, promisedToOthers)
+		}
+	default:
+		key = gateKey(ctx, directoryAccessToolName, caller.UserID,
+			append([]string{"add_person", code, foldPersonName(name), level, external, title, accountID}, crmKey...)...)
 	}
 	if !codePattern.MatchString(code) {
 		return ErrorResult(fmt.Sprintf("%q is not a valid code — letters then digits, like HS0011", code))
@@ -108,9 +173,6 @@ func (t *DirectoryAccessTool) addPerson(
 	if _, taken := FindPersonByCode(dir, code); taken {
 		return ErrorResult(fmt.Sprintf("code %s already belongs to somebody. Leave the code out to take the next free one.", code))
 	}
-
-	title := strings.TrimSpace(asString(args["title"]))
-	accountID := strings.TrimSpace(asString(args["account_id"]))
 
 	// Check the account before creating anybody, so a bad account id does not
 	// leave a half-made person behind.
@@ -130,8 +192,31 @@ func (t *DirectoryAccessTool) addPerson(
 		}
 	}
 
+	var plan crmPlan
+	if external == "" {
+		var refusal string
+		if plan, refusal = t.planCRM(ctx, staff, inCRM, code, level, phone, crmDept, crmGroup, false); refusal != "" {
+			return ErrorResult(refusal)
+		}
+	}
+
 	draft := map[string]any{
 		"code": code, "name": name, "level": level,
+	}
+	if crmNote != "" {
+		draft["crm"] = crmNote
+	}
+	if d := plan.describe(code); d != "" {
+		draft["crm_account"] = d
+	}
+	if accountID != "" && staff != nil && !asBool(args["confirmed"]) {
+		notes, refusal := t.checkAccountAgainstCRM(ctx, channel, accountID, name, inCRM, staff)
+		if refusal != "" {
+			return ErrorResult(refusal)
+		}
+		for k, v := range notes {
+			draft[k] = v
+		}
 	}
 	if external != "" {
 		delete(draft, "level")
@@ -147,14 +232,14 @@ func (t *DirectoryAccessTool) addPerson(
 
 	// Without confirmation this only reports what would happen. Creating a
 	// person is not something to do on one reading of one sentence.
-	key := gateKey(ctx, directoryAccessToolName, caller.UserID,
-		"add_person", code, foldPersonName(name), level, external, title, accountID)
 	if !asBool(args["confirmed"]) {
 		confirmCode := directoryGate.propose(ctx, key, true)
+		directoryGate.reserve(key, code)
 		draft["status"] = "needs_confirmation"
 		draft["confirm_code"] = confirmCode
 		draft["message"] = previewMessage(confirmCode) +
-			" Show all of it: the code, the full name, the rank (or, for an external person, the group) and the Zalo account."
+			" Show all of it: the code, the full name, the rank (or, for an external person, the group), the Zalo account" +
+			" and, when crm_account is there, what happens in Ant CRM."
 		return jsonResult(draft)
 	}
 	if err := directoryGate.approve(ctx, key); err != nil {
@@ -180,6 +265,7 @@ func (t *DirectoryAccessTool) addPerson(
 		_, mErr = profiles.SetTenantUserProfile(ctx, tenantID, created.ID, nil, meta)
 	}
 	draft["created"] = true
+	delete(draft, "crm_account") // that was the plan; what happened is written below
 	slog.Info("security.directory_access.person_added", "by", caller.UserID, "code", code, "level", level, "external", external)
 	if mErr != nil {
 		// They exist but without a rank, which means every later permission
@@ -192,6 +278,7 @@ func (t *DirectoryAccessTool) addPerson(
 	if accountID == "" {
 		draft["linked"] = false
 		draft["message"] = fmt.Sprintf("%s was added. No Zalo account linked yet — use action=grant when they message.", code)
+		t.applyCRM(ctx, caller, plan, code, name, draft)
 		return jsonResult(draft)
 	}
 
@@ -208,6 +295,9 @@ func (t *DirectoryAccessTool) addPerson(
 		draft["linked"] = false
 		draft["warning"] = fmt.Sprintf("%s was added, but linking the Zalo account failed: %s. Link it with action=grant.",
 			code, linkRes.ForLLM)
+		if external == "" {
+			t.applyCRM(ctx, caller, plan, code, name, draft)
+		}
 		return jsonResult(draft)
 	}
 	draft["linked"] = true
@@ -215,16 +305,26 @@ func (t *DirectoryAccessTool) addPerson(
 		draft["message"] = fmt.Sprintf("%s was added as an external person (%s) and their Zalo account is linked.", code, external)
 		return jsonResult(draft)
 	}
-	draft["message"] = fmt.Sprintf("%s was added and their Zalo account is linked. Tell the owner to link %s to the CRM as well.", code, code)
+	draft["message"] = fmt.Sprintf("%s was added and their Zalo account is linked.", code)
+	t.applyCRM(ctx, caller, plan, code, name, draft)
+	if _, said := draft["crm_account"]; !said && draft["crm_warning"] == nil {
+		draft["message"] = fmt.Sprintf("%s was added and their Zalo account is linked. Tell the owner to link %s to the CRM as well.", code, code)
+	}
 	return jsonResult(draft)
 }
 
 // nextFreeCode returns the lowest unused code following the prefix and width
-// already in use, so a directory of HS0001..HS0010 yields HS0011.
-func nextFreeCode(people []DirectoryPerson) string {
+// already in use, so a directory of HS0001..HS0010 yields HS0011. Codes
+// promised to people still waiting for confirmation count as used.
+func nextFreeCode(people []DirectoryPerson, promised []string) string {
 	prefix, width, highest := "HS", 4, 0
+	codes := make([]string, 0, len(people)+len(promised))
 	for _, p := range people {
-		m := codeParts.FindStringSubmatch(strings.ToUpper(p.Code))
+		codes = append(codes, p.Code)
+	}
+	codes = append(codes, promised...)
+	for _, c := range codes {
+		m := codeParts.FindStringSubmatch(strings.ToUpper(c))
 		if m == nil {
 			continue
 		}

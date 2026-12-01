@@ -4,8 +4,11 @@ import (
 	"context"
 	"log/slog"
 	"path/filepath"
+	"strings"
 
+	"github.com/nextlevelbuilder/goclaw/internal/i18n"
 	"github.com/nextlevelbuilder/goclaw/internal/providers"
+	"github.com/nextlevelbuilder/goclaw/internal/store"
 	"github.com/nextlevelbuilder/goclaw/internal/tools"
 	"github.com/nextlevelbuilder/goclaw/pkg/protocol"
 )
@@ -168,7 +171,7 @@ func (l *Loop) processToolResult(
 	if level, msg := rs.loopDetector.detect(registryName, argsHash); level != "" {
 		if level == "critical" {
 			slog.Warn("tool loop critical", "agent", l.id, "tool", registryName, "message", msg)
-			rs.finalContent = "I was unable to complete this task — I got stuck repeatedly calling " + registryName + " without making progress. Please try rephrasing your request."
+			rs.finalContent = runStuckMessage()
 			rs.loopKilled = true
 			return toolMsg, nil, toolResultBreak
 		}
@@ -183,7 +186,7 @@ func (l *Loop) processToolResult(
 			if level == "critical" {
 				slog.Warn("tool loop critical: same result",
 					"tool", registryName, "agent", l.id, "run", req.RunID)
-				rs.finalContent = msg
+				rs.finalContent = runStuckMessage()
 				rs.loopKilled = true
 				return toolMsg, nil, toolResultBreak
 			}
@@ -207,7 +210,7 @@ func (l *Loop) checkReadOnlyStreak(rs *runState, req *RunRequest) (warningMsg *p
 			"streak", rs.loopDetector.readOnlyStreak,
 			"unique", rs.loopDetector.readOnlyUnique,
 			"agent", l.id, "run", req.RunID)
-		rs.finalContent = msg
+		rs.finalContent = runStuckMessage()
 		rs.loopKilled = true
 		return nil, true
 	}
@@ -215,4 +218,31 @@ func (l *Loop) checkReadOnlyStreak(rs *runState, req *RunRequest) (warningMsg *p
 		"streak", rs.loopDetector.readOnlyStreak, "agent", l.id, "run", req.RunID)
 	warnMsg := providers.Message{Role: "user", Content: msg}
 	return &warnMsg, false
+}
+
+// runStuckMessage is what the person is told when the loop detector stops a
+// run. The detector's own text names tools and counts ("CRITICAL: read_file
+// returned identical results 6 times…"): that belongs in the log, which each
+// call site already writes, not in someone's chat.
+func runStuckMessage() string {
+	return i18n.T(store.DefaultLocale(), i18n.MsgRunStuck)
+}
+
+// stuckReply is what a run stopped by the loop detector delivers. When the
+// model had already written its answer to the person earlier in this run
+// (text that came with its last tool calls), that answer is kept and a short
+// note says the rest was not finished: replacing it with the bare "I got
+// stuck" sentence hid work that was done — customers created, tasks set — so
+// the person did it all again. With no such text, stuck is used as is.
+func stuckReply(stuck string, pending []providers.Message) string {
+	for i := len(pending) - 1; i >= 0; i-- {
+		m := pending[i]
+		if m.Role != "assistant" {
+			continue
+		}
+		if draft := strings.TrimSpace(m.Content); draft != "" {
+			return draft + "\n\n" + i18n.T(store.DefaultLocale(), i18n.MsgRunStuckTail)
+		}
+	}
+	return stuck
 }

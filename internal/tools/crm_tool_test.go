@@ -434,3 +434,16 @@ func TestEnterBringsACustomerBack(t *testing.T) {
 		t.Errorf("called %q, want the enter endpoint for c9", s.lastPath)
 	}
 }
+
+// The CRM sends its own short link with every customer. That is the one that
+// goes into a chat — for a long time this side ignored it and built a link
+// out of the customer's id instead.
+func TestACustomerCarriesTheCRMsShortLink(t *testing.T) {
+	s := newCRMServer(t)
+	s.body = `{"items":[{"id":"09cb4f1d-4061-400c-976a-8da6bb41a2bd","fullName":"Chị Lan","inCrm":true,
+		"profileUrl":"https://zalo.hsholding.vn/crm/1019"}],"pagination":{"total":1}}`
+	res := crmTool(s).Execute(crmCtx("HS0001"), map[string]any{"action": "list"})
+	if !strings.Contains(res.ForLLM, `https://zalo.hsholding.vn/crm/1019"`) || strings.Contains(res.ForLLM, "ho-so") {
+		t.Errorf("the reply does not carry the short link: %s", res.ForLLM)
+	}
+}

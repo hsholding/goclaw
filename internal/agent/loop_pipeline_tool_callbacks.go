@@ -248,7 +248,7 @@ func (l *Loop) makeCheckReadOnly(req *RunRequest, bridgeRS *runState) func(state
 		warnMsg, shouldBreak := l.checkReadOnlyStreak(bridgeRS, req)
 		if shouldBreak {
 			state.Tool.LoopKilled = bridgeRS.loopKilled
-			state.Observe.FinalContent = bridgeRS.finalContent
+			state.Observe.FinalContent = stuckReply(bridgeRS.finalContent, state.Messages.Pending())
 		}
 		return warnMsg, shouldBreak
 	}
@@ -277,7 +277,7 @@ func syncBridgeToState(bridgeRS *runState, state *pipeline.RunState, action tool
 		}
 	}
 	if state.Tool.LoopKilled && action == toolResultBreak {
-		state.Observe.FinalContent = bridgeRS.finalContent
+		state.Observe.FinalContent = stuckReply(bridgeRS.finalContent, state.Messages.Pending())
 	}
 }
 

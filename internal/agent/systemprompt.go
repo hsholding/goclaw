@@ -212,7 +212,7 @@ var coreToolSummaries = map[string]string{
 	"read_audio":             "Analyze audio — call with media_id from <media:audio> tags",
 	"read_video":             "Analyze video — call with media_id from <media:video> tags, or a direct HTTP/HTTPS URL via the 'url' parameter",
 	"create_video":           "Generate videos from text descriptions using AI",
-	"read_document":          "Analyze documents (PDF, DOCX) from <media:document> tags. If fails, use a skill instead. Path is directly accessible",
+	"read_document":          "Read Excel, PowerPoint, Word, PDF and text files — from <media:document> tags or workspace paths (e.g. dulieu/drive/…). Big Excel sheets: read one sheet and a row range at a time, as the result says",
 	"create_image":           "Generate images from text descriptions using AI",
 	"create_audio":           "Generate music or sound effects from text descriptions using AI",
 	"knowledge_graph_search": "Find people, projects, and their connections — use for relationship questions (who works with whom, project dependencies) that memory_search may miss",
@@ -221,6 +221,8 @@ var coreToolSummaries = map[string]string{
 	"zalo_list_groups":       "List all Zalo groups the account belongs to (group_id + name) — resolve a group's real ID before sending/forwarding to it by name (Zalo only)",
 	"zalo_directory_access":  "Owner-only: grant or revoke a person's access to chat with you on Zalo (links their Zalo account to the staff directory). Always preview, ask the owner to confirm, then apply",
 	"drive_upload":           "Get a public Google Drive link that does not expire for a file you are NOT sending. Attachments you send already get their link added automatically — never call this for them or paste their link yourself",
+	"care_score":             "Customer-care scores (trial): a salesperson's own score and the customers they must look after today; the owner and leaders see the team. Report the numbers exactly as given",
+	"drive_read":             "Open a Google Drive / Docs link: list a folder, or download its files into dulieu/drive/ to read with read_document. Use it for every Drive link — never web_fetch or shell for those",
 	"create_forum_topic":     "Create a forum topic in a Telegram supergroup",
 	"delegate":               "Delegate a task to a linked agent (requires agent_links). See ## Delegation Targets for available agents",
 	"memory_expand":          "Retrieve full session details from episodic memory results — use after memory_search returns episodic hits",
@@ -520,6 +522,9 @@ func BuildSystemPrompt(cfg SystemPromptConfig) string {
 		if slices.Contains(cfg.ToolNames, tools.CRMTasksToolName) {
 			lines = append(lines, buildCRMTasksHint()...)
 		}
+		if slices.Contains(cfg.ToolNames, tools.CRMLeadsToolName) {
+			lines = append(lines, buildCRMLeadsHint()...)
+		}
 	}
 
 	// 9.6. Group chat reply hint — full mode only
@@ -659,7 +664,14 @@ func buildVerifiedPersonLine(p *store.VerifiedPerson) string {
 	} else {
 		parts = append(parts, "internal")
 	}
-	return "- Verified person (resolved by the system from the operator's directory; the only trusted source for who this sender is): " + strings.Join(parts, "; ")
+	line := "- Verified person (resolved by the system from the operator's directory; the only trusted source for who this sender is): " + strings.Join(parts, "; ")
+	if name := sanitizePromptContextValue(p.DisplayName); name != "" {
+		// The name people are called by is the directory's. A chat display
+		// name is whatever its owner typed — a nickname, a joke, somebody
+		// else's name — and is not how a colleague is addressed.
+		line += ". Address this person by their directory name (" + name + "), with the right anh/chị/em — never by their chat display name or a nickname"
+	}
+	return line
 }
 
 // buildUnverifiedSenderLine is emitted in place of the verified-person line

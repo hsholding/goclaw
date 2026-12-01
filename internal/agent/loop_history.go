@@ -215,6 +215,8 @@ func (l *Loop) buildMessages(ctx context.Context, history []providers.Message, s
 			}
 		}
 		contextFiles = filtered
+	} else {
+		contextFiles = bootstrap.DropBackgroundOnlyFiles(contextFiles)
 	}
 
 	// Resolve team members so agent knows who to assign tasks to.

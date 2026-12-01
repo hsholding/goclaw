@@ -75,6 +75,8 @@ func wireExtraTools(
 	toolsReg.Register(tools.NewDirectoryAccessTool())
 	// Google Drive upload tool (long-lived link for a file the bot sends)
 	toolsReg.Register(tools.NewDriveUploadTool(workspace, agentCfg.RestrictToWorkspace))
+	// Google Drive read tool (list / download a Drive link into the workspace)
+	toolsReg.Register(tools.NewDriveReadTool(workspace))
 	// Telegram manager tool (admin/forum/message management; gated by tool policy)
 	// create_forum_topic is kept as a backward-compatible wrapper for topic.create.
 	toolsReg.Register(tools.NewCreateForumTopicTool(nil))

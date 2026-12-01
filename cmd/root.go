@@ -56,6 +56,7 @@ func init() {
 	rootCmd.AddCommand(pairingCmd())
 	rootCmd.AddCommand(agentCmd())
 	rootCmd.AddCommand(doctorCmd())
+	rootCmd.AddCommand(pendingCmd())
 	rootCmd.AddCommand(configCmd())
 	rootCmd.AddCommand(providersCmd())
 	rootCmd.AddCommand(channelsCmd())

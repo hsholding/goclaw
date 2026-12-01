@@ -99,6 +99,9 @@ func BuildPreviewPrompt(ctx context.Context, ag *store.AgentData, mode PromptMod
 			}
 			contextFiles = append(contextFiles, bootstrap.ContextFile{Path: f.FileName, Content: f.Content})
 		}
+		if bootstrap.ModeAllowlist(string(mode)) == nil {
+			contextFiles = bootstrap.DropBackgroundOnlyFiles(contextFiles) // same as the live chat prompt
+		}
 		// Merge per-user overrides if user_id provided.
 		if userID != "" {
 			contextFiles = mergePreviewUserFiles(ctx, deps.AgentStore, ag.ID, contextFiles, userID, mode)

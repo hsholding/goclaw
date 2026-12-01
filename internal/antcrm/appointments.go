@@ -47,6 +47,8 @@ type ApptCustomer struct {
 	FullName string  `json:"fullName"`
 	CRMName  *string `json:"crmName"`
 	Phone    string  `json:"phone"`
+	// ProfileURL is the CRM's short link, when it sends one here.
+	ProfileURL string `json:"profileUrl"`
 }
 
 // Name is what to call the customer in a reminder.

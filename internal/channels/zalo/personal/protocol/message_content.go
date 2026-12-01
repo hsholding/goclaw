@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -101,6 +103,9 @@ func (a *Attachment) IsImage() bool {
 
 // AttachmentText returns a human-readable placeholder for non-text content.
 func (c Content) AttachmentText() string {
+	if card := c.ContactCard(); card != nil {
+		return card.Text()
+	}
 	att := c.ParseAttachment()
 	if att == nil {
 		return ""
@@ -118,4 +123,166 @@ func (c Content) AttachmentText() string {
 		return "[User sent a file]"
 	}
 	return "[User sent a non-text message]"
+}
+
+// ContactCard is a Zalo "danh thiếp": somebody's name, and their phone when
+// the card carries one.
+//
+// Until this was read, a card reached the agent as "[User sent a file: Hoang
+// Vung]" and the channel downloaded the card's link — the Zalo home page — as
+// if it were a document. Leaders hand out leads as cards, so six of seven
+// numbers given in one go were lost although the phone was printed on every
+// card.
+type ContactCard struct {
+	Name   string
+	Phone  string
+	UserID string
+	// Keys lists the field names the card arrived with, for the log — never
+	// their values.
+	Keys []string
+}
+
+// cardActions are the content actions Zalo uses for a contact card.
+var cardActions = map[string]bool{
+	"show.profile":     true,
+	"recommened.user":  true, // sic: Zalo's spelling
+	"recommended.user": true,
+}
+
+// ContactCard returns the card in a message, or nil when it is not one.
+func (c Content) ContactCard() *ContactCard {
+	if c.Raw == nil {
+		return nil
+	}
+	var raw map[string]any
+	if json.Unmarshal(c.Raw, &raw) != nil {
+		return nil
+	}
+	str := func(m map[string]any, keys ...string) string {
+		for _, k := range keys {
+			switch v := m[k].(type) {
+			case string:
+				if s := strings.TrimSpace(v); s != "" {
+					return s
+				}
+			case float64:
+				return strconv.FormatFloat(v, 'f', -1, 64)
+			}
+		}
+		return ""
+	}
+	params := jsonObject(raw["params"])
+	desc := jsonObject(raw["description"])
+	action := strings.ToLower(str(raw, "action"))
+	isCard := cardActions[action]
+	if !isCard {
+		// Some clients send a card with no action but with the contact in
+		// the structured fields. Links, calls, bank cards and plain QR codes
+		// never carry a contact id, so they stay out.
+		for _, m := range []map[string]any{params, desc} {
+			if m != nil && str(m, "contactUid", "contactId") != "" {
+				isCard = true
+			}
+		}
+	}
+	if !isCard {
+		return nil
+	}
+	card := &ContactCard{}
+	for k := range raw {
+		card.Keys = append(card.Keys, k)
+	}
+	for _, m := range []map[string]any{params, desc} {
+		if m == nil {
+			continue
+		}
+		for k := range m {
+			card.Keys = append(card.Keys, "~"+k)
+		}
+		if card.Phone == "" {
+			card.Phone = FindPhone(str(m, "phone", "phoneNumber", "phone_number", "msisdn"))
+		}
+		if card.Name == "" {
+			card.Name = str(m, "zaloName", "displayName", "dName", "userName", "name")
+		}
+		if card.UserID == "" {
+			card.UserID = str(m, "contactUid", "uid", "userId", "userid")
+		}
+	}
+	if card.Name == "" {
+		card.Name = str(raw, "title")
+	}
+	if card.Phone == "" {
+		// The card shows the number under the name; that line is the
+		// description when it is not structured.
+		for _, s := range []string{str(raw, "description"), str(raw, "title")} {
+			if p := FindPhone(s); p != "" {
+				card.Phone = p
+				break
+			}
+		}
+	}
+	if card.UserID == "" && params == nil {
+		card.UserID = str(raw, "params")
+	}
+	slices.Sort(card.Keys)
+	return card
+}
+
+// Text is how the card reads to the agent.
+func (k *ContactCard) Text() string {
+	name := strings.TrimSpace(k.Name)
+	if name == "" {
+		name = "không rõ tên"
+	}
+	if k.Phone != "" {
+		return fmt.Sprintf("[Danh thiếp Zalo: %s · SĐT %s]", name, k.Phone)
+	}
+	return fmt.Sprintf("[Danh thiếp Zalo: %s · danh thiếp không kèm số điện thoại]", name)
+}
+
+// jsonObject reads a field that is either an object or a JSON string holding
+// one.
+func jsonObject(v any) map[string]any {
+	switch t := v.(type) {
+	case map[string]any:
+		return t
+	case string:
+		s := strings.TrimSpace(t)
+		if !strings.HasPrefix(s, "{") {
+			return nil
+		}
+		var m map[string]any
+		if json.Unmarshal([]byte(s), &m) == nil {
+			return m
+		}
+	}
+	return nil
+}
+
+// phonePattern finds a Vietnamese mobile number: 0 or 84 then nine digits,
+// allowing the spaces and dots people type between groups.
+var phonePattern = regexp.MustCompile(`(?:\+?84|0)[\s.]?(?:\d[\s.]?){8}\d`)
+
+// FindPhone returns the first Vietnamese phone number in s, as ten digits
+// starting with 0, or "".
+func FindPhone(s string) string {
+	m := phonePattern.FindString(s)
+	if m == "" {
+		return ""
+	}
+	var b strings.Builder
+	for _, r := range m {
+		if r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	d := b.String()
+	if strings.HasPrefix(d, "84") && len(d) == 11 {
+		d = "0" + d[2:]
+	}
+	if len(d) != 10 || d[0] != '0' {
+		return ""
+	}
+	return d
 }

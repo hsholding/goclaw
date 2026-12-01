@@ -121,6 +121,9 @@ func (t *CRMTool) note(ctx context.Context, person string, args map[string]any) 
 	if id == "" || text == "" {
 		return ErrorResult("need the customer id and what to record")
 	}
+	if stop := t.checkNoteCustomer(ctx, person, args, id); stop != nil {
+		return stop
+	}
 	appt := asString(args["appointment"])
 	noteKey := strings.Join([]string{person, id, appt, text}, "\x1f")
 	if recentNotes.seen(noteKey) {
@@ -243,7 +246,7 @@ func (t *CRMTool) appointments(ctx context.Context, person string, args map[stri
 			"phone":    a.Customer.Phone,
 			"title":    a.Title,
 			"status":   a.Status,
-			"link":     crmWebBase + fmt.Sprintf(antcrm.CustomerURLPath, a.CustomerID),
+			"link":     antcrm.CustomerLink(a.Customer.ProfileURL, a.CustomerID),
 		})
 	}
 	apptResp := map[string]any{"appointments": items, "count": len(items)}
@@ -266,7 +269,7 @@ func writeReply(res *antcrm.WriteResult, extra map[string]any) *Result {
 		}
 		if res.Customer != nil {
 			m["customer"] = res.Customer.Name()
-			m["link"] = crmWebBase + fmt.Sprintf(antcrm.CustomerURLPath, res.Customer.ID)
+			m["link"] = antcrm.CustomerLink(res.Customer.ProfileURL, res.Customer.ID)
 		}
 	}
 	maps.Copy(m, extra)
@@ -427,7 +430,7 @@ func (t *CRMTool) enter(ctx context.Context, person string, args map[string]any)
 		"entered": true,
 		"customer": map[string]any{
 			"id":   id,
-			"link": crmWebBase + fmt.Sprintf(antcrm.CustomerURLPath, id),
+			"link": enteredLink(res, id),
 		},
 		"result": res.Result,
 		"say":    "Đã đưa khách trở lại CRM. Giờ làm tiếp việc lúc nãy được rồi.",
@@ -467,7 +470,7 @@ func (t *CRMTool) confirmHandover(ctx context.Context, person string, args map[s
 		"status":   "needs_confirmation",
 		"change":   what,
 		"customer": c.Name(),
-		"link":     crmWebBase + fmt.Sprintf(antcrm.CustomerURLPath, c.ID),
+		"link":     antcrm.CustomerLink(c.ProfileURL, c.ID),
 		"message": "NOTHING HAS BEEN CHANGED YET. Say exactly what will change — which customer, who has them now, " +
 			"who gets them — and ask. Then STOP. Call again with confirmed=true only after their NEXT message agrees; " +
 			"the tool refuses a confirmation made in this same turn.",
@@ -477,6 +480,15 @@ func (t *CRMTool) confirmHandover(ctx context.Context, person string, args map[s
 	}
 	if c.Assignee != nil {
 		preview["current_assignee"] = c.Assignee.FullName
+	}
+	// Customers are moved because "the salesperson hasn't done anything".
+	// Show what the record says, so that is not decided on a guess.
+	if action == "assign" && c.Assignee != nil {
+		if a, ok := t.customerActivity(ctx, person, *c); ok {
+			preview["current_assignee_activity"] = assigneeView(ctx, a, *c)
+			preview["message"] = preview["message"].(string) + " In the preview, also say what " +
+				"`current_assignee_activity` shows: whether the current carer has recorded anything since they got the customer, and what."
+		}
 	}
 	out, _ := json.Marshal(preview)
 	return SilentResult(string(out))
@@ -554,4 +566,13 @@ func hidePhones(ctx context.Context, items ...map[string]any) bool {
 		}
 	}
 	return true
+}
+
+// enteredLink is the link for a customer just brought back into the CRM: the
+// CRM's short one when the answer carries the customer, the long one if not.
+func enteredLink(res *antcrm.WriteResult, id string) string {
+	if res != nil && res.Customer != nil {
+		return antcrm.CustomerLink(res.Customer.ProfileURL, id)
+	}
+	return antcrm.CustomerLink("", id)
 }

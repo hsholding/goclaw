@@ -413,7 +413,7 @@ func init() {
 		MsgCmdHelpTitle:      "Commands:",
 		MsgCmdHelpHint:       "Only the commands in this list work; anything else is not a command.",
 		MsgCmdUnknown:        "There is no /%s command. Type /help for the list.",
-		MsgCmdOwnerOnly:      "Only the owner can use /%s.",
+		MsgCmdOwnerOnly:      "Slash commands are reserved for the account owner. Just write your message normally.",
 		MsgCmdModelCurrent:   "Model in use: %s (%s)",
 		MsgCmdModelListTitle: "Switch with /swmodel <number>:",
 		MsgCmdModelNoList:    "No alternative model is configured to switch to.",

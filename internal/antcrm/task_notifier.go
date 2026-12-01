@@ -19,6 +19,10 @@ const (
 	EventTaskReopened  = "task.reopened"
 	EventTaskDeleted   = "task.deleted"
 	EventTaskRestored  = "task.restored"
+
+	EventTimerStarted      = "task.timer_started"
+	EventTimerStopped      = "task.timer_stopped"
+	EventTimerNeedsConfirm = "task.timer_needs_confirm"
 )
 
 // taskEvent is the body of a task.* delivery.
@@ -32,6 +36,9 @@ type taskEvent struct {
 		Text string `json:"text"`
 	} `json:"note"`
 	OccurrenceDate string `json:"occurrenceDate"`
+	// Timer events.
+	Minutes int  `json:"minutes"`
+	Auto    bool `json:"auto"`
 }
 
 type taskChange struct {
@@ -67,6 +74,18 @@ func (n *Notifier) handleTask(ctx context.Context, event string, payload []byte)
 	}
 	ev := wrapper.Data
 	t := ev.Task
+	// Clock events come for private tasks too, carrying no title, and are
+	// handled before the private-task rule below would drop them.
+	switch event {
+	case EventTimerStarted, EventTimerStopped:
+		n.handleTimer(ctx, event, ev)
+		return
+	case EventTimerNeedsConfirm:
+		// The reminder loop asks this from the day summary, where a lost
+		// delivery cannot lose the question. Asking here too would ask twice.
+		return
+	}
+
 	// The CRM does not send events for private tasks. If one arrives anyway
 	// it is not passed on: nobody but its owner has any business with it,
 	// and its owner is the one who just changed it.
@@ -114,6 +133,7 @@ func (n *Notifier) handleTask(ctx context.Context, event string, payload []byte)
 			text += " (lần ngày " + d + ")"
 		}
 		n.tellTaskParties(ctx, event, t, parties, text)
+		n.suggestNext(ctx, ev, actorCode)
 	case EventTaskReopened:
 		n.tellTaskParties(ctx, event, t, parties,
 			fmt.Sprintf("↩️ %s việc %s", who(by, "đã mở lại", "Đã mở lại"), taskLabel(t)))
@@ -126,6 +146,119 @@ func (n *Notifier) handleTask(ctx context.Context, event string, payload []byte)
 	}
 	// task.created is a person filing their own work: there is nobody else
 	// on it to tell. Timer events belong to a later phase.
+}
+
+// handleTimer passes on the two clock events worth a message.
+//
+//   - The CRM stopping a clock by itself at the end of the day. The person
+//     did not do that and may not know their hours were cut to the last time
+//     they confirmed — they are the one who has to hear it.
+//   - Somebody starting work on a task they were given. Whoever gave it
+//     learns that it is under way, once a day per task; starting and stopping
+//     the same task five times is not five pieces of news.
+//
+// A person stopping their own clock, or one clock giving way to another, is
+// their own doing and tells nobody anything.
+func (n *Notifier) handleTimer(ctx context.Context, event string, ev taskEvent) {
+	t := ev.Task
+	label := "việc " + taskNo(t)
+	if t.Title != "" {
+		label = "việc " + taskLabel(t)
+	} else if t.No > 0 {
+		label = fmt.Sprintf("việc #%d", t.No)
+	}
+
+	if event == EventTimerStopped {
+		if !ev.Auto || t.Assignee == nil || t.Assignee.PersonCode == "" {
+			return
+		}
+		text := fmt.Sprintf("⏹ Đồng hồ %s **tự dừng lúc 23:59**, ghi **%s**.\n"+
+			"{small}Giờ chỉ tính tới 4 tiếng sau lần anh/chị xác nhận cuối. Làm nhiều hơn thế thì nhắn em số phút để em ghi bù.{/small}",
+			label, hoursMinutes(ev.Minutes))
+		err := n.Send(ctx, t.Assignee.PersonCode, text)
+		slog.Info("antcrm task notice", "event", "task.timer_auto_stopped", "task", t.No, "to", t.Assignee.PersonCode, "error", err)
+		return
+	}
+
+	// Started. Only given work has anybody else to tell, and a private task
+	// arrives with no giver at all.
+	if t.AssignedBy == nil || t.AssignedBy.PersonCode == "" || t.Assignee == nil {
+		return
+	}
+	actor, _ := ordererOf(ev.Actor)
+	if actor == nil || !strings.EqualFold(actor.PersonCode, t.Assignee.PersonCode) ||
+		strings.EqualFold(t.AssignedBy.PersonCode, t.Assignee.PersonCode) {
+		return
+	}
+	n.mu.Lock()
+	if n.startedSeen == nil {
+		n.startedSeen = map[string]string{}
+	}
+	day := n.now().In(Zone).Format("2006-01-02")
+	seen := n.startedSeen[t.ID] == day
+	n.startedSeen[t.ID] = day
+	n.mu.Unlock()
+	if seen {
+		return
+	}
+	text := fmt.Sprintf("▶️ **%s** đã bắt đầu làm %s", Clean(t.Assignee.FullName, maxNameLen), label)
+	if link := taskLink(t); link != "" {
+		text += "\n" + link
+	}
+	err := n.Send(ctx, t.AssignedBy.PersonCode, text)
+	slog.Info("antcrm task notice", "event", event, "task", t.No, "to", t.AssignedBy.PersonCode, "error", err)
+}
+
+// nextEvery is the least time between two "what next" suggestions to one
+// person.
+const nextEvery = 15 * time.Minute
+
+// suggestNext points somebody who has just finished a task at the next one.
+//
+// Only when they finished it themselves, and not through this bot: a person
+// who told the bot "việc 128 xong" gets the suggestion in the bot's own reply,
+// and a second message saying the same would be noise. Somebody whose task
+// was closed for them by a manager did not just free up.
+func (n *Notifier) suggestNext(ctx context.Context, ev taskEvent, actorCode string) {
+	t := ev.Task
+	if n.NextTask == nil || t.Assignee == nil || t.Assignee.PersonCode == "" ||
+		!strings.EqualFold(t.Assignee.PersonCode, actorCode) ||
+		orderedBy(ev.Actor, n.OwnAPIKeyID) != "" {
+		return
+	}
+	person := t.Assignee.PersonCode
+
+	n.mu.Lock()
+	if n.lastNext == nil {
+		n.lastNext = map[string]time.Time{}
+	}
+	now := n.now()
+	recent := now.Sub(n.lastNext[person]) < nextEvery
+	if !recent {
+		n.lastNext[person] = now
+	}
+	n.mu.Unlock()
+	if recent {
+		return
+	}
+
+	next := n.NextTask(ctx, person, t.ID)
+	if next == nil {
+		return
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "👍 Xong việc %s.\n➡️ Việc nên làm tiếp: %s", taskLabel(t), taskLabel(*next))
+	switch {
+	case next.OverdueDays > 0:
+		fmt.Fprintf(&b, " — {red}trễ %d ngày{/red}", next.OverdueDays)
+	case next.DueAt != nil:
+		fmt.Fprintf(&b, " — hạn %s", taskDue(*next))
+	}
+	if link := taskLink(*next); link != "" {
+		b.WriteString("\n" + link)
+	}
+	err := n.Send(ctx, person, b.String())
+	slog.Info("antcrm task notice", "event", "task.next", "task", next.No, "to", person, "error", err)
 }
 
 // taskAssigned handles new work and work moved from one person to another.

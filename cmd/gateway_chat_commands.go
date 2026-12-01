@@ -49,6 +49,21 @@ func handleChatCommand(msg bus.InboundMessage, deps *ConsumerDeps) bool {
 	locale := commandLocale(deps.Cfg)
 	args := strings.TrimSpace(msg.Metadata[chatcmd.MetaCommandArgs])
 
+	// Every command is the owner's. The check comes first, before the name is
+	// even looked up, so anyone else gets the same answer for /help, /viec and
+	// a mistyped word alike — and learns nothing about which commands exist.
+	caller := resolveCommandCaller(ctx, msg, deps)
+	if !isCommandOwner(caller) {
+		who := "an unverified sender"
+		if caller != nil {
+			who = caller.UserID
+		}
+		slog.Warn("security.chat_command.denied",
+			"command", name, "channel", msg.Channel, "caller", who, "sender_id", msg.SenderID)
+		replyToCommand(msg, deps, i18n.T(locale, i18n.MsgCmdOwnerOnly))
+		return true
+	}
+
 	if name == chatcmd.Unknown {
 		replyToCommand(msg, deps, i18n.T(locale, i18n.MsgCmdUnknown, args))
 		return true
@@ -59,25 +74,13 @@ func handleChatCommand(msg bus.InboundMessage, deps *ConsumerDeps) bool {
 		return true
 	}
 
-	caller := resolveCommandCaller(ctx, msg, deps)
-	if cmd.OwnerOnly && !isCommandOwner(caller) {
-		who := "an unverified sender"
-		if caller != nil {
-			who = caller.UserID
-		}
-		slog.Warn("security.chat_command.denied",
-			"command", cmd.Name, "channel", msg.Channel, "caller", who, "sender_id", msg.SenderID)
-		replyToCommand(msg, deps, i18n.T(locale, i18n.MsgCmdOwnerOnly, cmd.Name))
-		return true
-	}
-
 	agentID, sessionKey := inboundCommandTarget(msg, deps)
 	slog.Info("inbound: chat command",
 		"command", cmd.Name, "channel", msg.Channel, "session", sessionKey, "args", args)
 
 	switch cmd.Name {
 	case chatcmd.CmdHelp:
-		replyToCommand(msg, deps, commandHelpText(locale, isCommandOwner(caller)))
+		replyToCommand(msg, deps, commandHelpText(locale))
 	case chatcmd.CmdModel:
 		replyToCommand(msg, deps, runModelCommand(ctx, deps, locale, agentID, sessionKey, args, false))
 	case chatcmd.CmdSwModel:
@@ -96,6 +99,10 @@ func handleChatCommand(msg bus.InboundMessage, deps *ConsumerDeps) bool {
 			commandAgentContext(ctx, deps, agentID), locale, caller, cmd.Name, args, msg.PeerKind == "group"))
 	case chatcmd.CmdStatus:
 		replyToCommand(msg, deps, runStatusCommand(ctx, deps, locale, msg, agentID, sessionKey))
+	case chatcmd.CmdCheck, chatcmd.CmdActivate, chatcmd.CmdRevoke:
+		runStaffCommand(ctx, deps, locale, msg, caller, cmd.Name, args)
+	case chatcmd.CmdFun:
+		replyToCommand(msg, deps, runFunCommand(ctx, deps, locale, msg, caller, args))
 	default:
 		replyToCommand(msg, deps, i18n.T(locale, i18n.MsgCmdUnavailable))
 	}
@@ -186,23 +193,19 @@ func resolveCommandCaller(ctx context.Context, msg bus.InboundMessage, deps *Con
 	return person
 }
 
-// isCommandOwner reports whether the caller may run an owner-only command. It
+// isCommandOwner reports whether the caller may run chat commands at all. It
 // reuses the same level set that guards granting directory access, so "who
 // administers the bot" is one setting, not two.
 func isCommandOwner(p *store.VerifiedPerson) bool {
 	return p != nil && tools.IsDirectoryGrantLevel(p.Level)
 }
 
-// commandHelpText renders the registry. Commands the caller may not run are
-// left out rather than shown as forbidden: a list of things that do not work
-// is not help.
-func commandHelpText(locale string, owner bool) string {
+// commandHelpText renders the registry. Only the owner gets this far, so it
+// lists every command.
+func commandHelpText(locale string) string {
 	var b strings.Builder
 	b.WriteString(i18n.T(locale, i18n.MsgCmdHelpTitle))
 	for _, c := range chatcmd.All() {
-		if c.OwnerOnly && !owner {
-			continue
-		}
 		b.WriteString("\n• ")
 		b.WriteString(c.Usage)
 		b.WriteString(" — ")

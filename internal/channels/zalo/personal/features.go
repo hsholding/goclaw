@@ -2,6 +2,8 @@ package personal
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -31,6 +33,10 @@ const (
 	// the on/off switch are configurable per channel (rate_limit_*).
 	sendBurstLimit  = 20
 	sendBurstWindow = 30 * time.Second
+	// sendMinGap spaces any two sends from the account. Zalo refuses
+	// messages fired back to back even inside the burst limit: on 2026-11-25
+	// and 11-26, of nine direct messages sent within 0.1s only four arrived.
+	sendMinGap = 1500 * time.Millisecond
 
 	// Bounds for the configurable limiter, so a typo cannot stall the channel.
 	maxSendBurstLimit  = 1000
@@ -49,6 +55,7 @@ type cachedMessage struct {
 	msg        protocol.TMessage
 	threadType protocol.ThreadType
 	at         time.Time
+	quoted     bool // a reply has already been sent as a quote of this message
 }
 
 // inboundCache keeps the most recent received messages by message ID, plus the
@@ -104,7 +111,31 @@ func (c *inboundCache) takePending(threadID string) (cachedMessage, bool) {
 	}
 	delete(c.pending, threadID)
 	m, ok := c.byID[id]
-	return m, ok
+	if !ok || m.quoted {
+		return cachedMessage{}, false
+	}
+	m.quoted = true
+	c.byID[id] = m
+	return m, true
+}
+
+// takeForReply returns the message a reply names as its origin, once: a
+// second reply to the same message gets nothing, so only the first one is
+// sent as a quote. The thread's pending slot is cleared when it points at the
+// same message, and left alone when a newer message has taken it.
+func (c *inboundCache) takeForReply(threadID, msgID string) (cachedMessage, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.pending[threadID] == msgID {
+		delete(c.pending, threadID)
+	}
+	m, ok := c.byID[msgID]
+	if !ok || m.quoted {
+		return cachedMessage{}, false
+	}
+	m.quoted = true
+	c.byID[msgID] = m
+	return m, true
 }
 
 // forget drops a message (e.g. after it was recalled).
@@ -121,13 +152,14 @@ func (c *inboundCache) forget(msgID string) {
 
 // --- send pacing ---
 
-// sendLimiter is a sliding-window limiter: at most `limit` sends per `window`.
-// Wait blocks until a slot is free instead of failing, so a long reply is
-// slowed down rather than dropped.
+// sendLimiter is a sliding-window limiter: at most `limit` sends per `window`,
+// and no two sends closer than `minGap`. Wait blocks until a slot is free
+// instead of failing, so a long reply is slowed down rather than dropped.
 type sendLimiter struct {
 	mu     sync.Mutex
 	limit  int
 	window time.Duration
+	minGap time.Duration
 	sent   []time.Time
 }
 
@@ -155,13 +187,20 @@ func newSendLimiterFromConfig(cfg config.ZaloPersonalConfig) *sendLimiter {
 	if window > maxSendBurstWindow {
 		window = maxSendBurstWindow
 	}
-	return newSendLimiter(limit, window)
+	l := newSendLimiter(limit, window)
+	l.minGap = sendMinGap
+	return l
 }
 
 // reserve records a send if a slot is free, otherwise returns how long to wait.
 func (l *sendLimiter) reserve(now time.Time) time.Duration {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if n := len(l.sent); n > 0 && l.minGap > 0 {
+		if next := l.sent[n-1].Add(l.minGap); now.Before(next) {
+			return next.Sub(now)
+		}
+	}
 	cutoff := now.Add(-l.window)
 	i := 0
 	for i < len(l.sent) && !l.sent[i].After(cutoff) {
@@ -248,7 +287,14 @@ func (c *Channel) noteHandledMessage(threadID string, threadType protocol.Thread
 
 // takeQuoteTarget returns the message the next reply in chatID should quote,
 // or nil. The target is consumed so only the first reply quotes it.
-func (c *Channel) takeQuoteTarget(chatID string, threadType protocol.ThreadType) *protocol.TMessage {
+//
+// replyToID is the message the run was started by, as the gateway carries it
+// on the reply. It decides the target whenever it is present: several people
+// write to a group while a run is in progress, so "the latest message of the
+// thread" is by then somebody else's question, and quoting it pins the answer
+// to the wrong message. Without it (a direct chat, a scheduled message) the
+// latest handled message of the thread is used, as before.
+func (c *Channel) takeQuoteTarget(chatID, replyToID string, threadType protocol.ThreadType) *protocol.TMessage {
 	if c.msgCache == nil {
 		return nil
 	}
@@ -256,7 +302,13 @@ func (c *Channel) takeQuoteTarget(chatID string, threadType protocol.ThreadType)
 	if mode == "off" {
 		return nil
 	}
-	cached, ok := c.msgCache.takePending(chatID)
+	var cached cachedMessage
+	var ok bool
+	if replyToID != "" {
+		cached, ok = c.msgCache.takeForReply(chatID, replyToID)
+	} else {
+		cached, ok = c.msgCache.takePending(chatID)
+	}
 	if !ok {
 		return nil
 	}
@@ -516,3 +568,57 @@ var (
 	_ channels.GroupTitleProvider    = (*Channel)(nil)
 	_ channels.GroupListProvider     = (*Channel)(nil)
 )
+
+// FindAccountByPhone returns the Zalo account registered to a phone number.
+// An empty id with a nil error means Zalo has no account it will show for
+// that number — not on Zalo, or the owner switched phone search off.
+func (c *Channel) FindAccountByPhone(ctx context.Context, phone string) (string, string, error) {
+	api := c.API()
+	if api == nil {
+		return "", "", fmt.Errorf("zalo_personal: not connected")
+	}
+	// Zalo wants the country code. Normalised here rather than left to the
+	// session language, which decides it otherwise.
+	if strings.HasPrefix(phone, "0") {
+		phone = "84" + phone[1:]
+	}
+	raw, err := api.FindUser(ctx, protocol.FindUserParams{PhoneNumber: phone})
+	if err != nil {
+		// 216: the number has no account that may be found by phone.
+		var apiErr *protocol.APIError
+		if errors.As(err, &apiErr) && apiErr.Code == 216 {
+			return "", "", nil
+		}
+		return "", "", err
+	}
+	return parseFoundUser(raw)
+}
+
+// parseFoundUser reads the id and name out of a findUser answer. The id has
+// been seen both as a string and as a number.
+func parseFoundUser(raw []byte) (string, string, error) {
+	var u struct {
+		UID         json.RawMessage `json:"uid"`
+		UserID      json.RawMessage `json:"userId"`
+		DisplayName string          `json:"display_name"`
+		ZaloName    string          `json:"zalo_name"`
+	}
+	if len(raw) == 0 || string(raw) == "null" {
+		return "", "", nil
+	}
+	if err := json.Unmarshal(raw, &u); err != nil {
+		return "", "", fmt.Errorf("zalo_personal: findUser: unreadable answer: %w", err)
+	}
+	id := strings.Trim(string(u.UID), `"`)
+	if id == "" || id == "null" {
+		id = strings.Trim(string(u.UserID), `"`)
+	}
+	if id == "null" || id == "0" {
+		id = ""
+	}
+	name := u.DisplayName
+	if name == "" {
+		name = u.ZaloName
+	}
+	return id, name, nil
+}

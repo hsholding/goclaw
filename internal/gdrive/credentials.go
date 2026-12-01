@@ -30,6 +30,10 @@ const (
 	// happens on every deploy — does not strand a consent screen the person
 	// has already opened.
 	SecretPendingAuth = "gdrive.pending_auth"
+	// SecretScopes records the scopes the connected account granted, as
+	// Google returned them, so read access can be told apart from upload-only
+	// without calling Google.
+	SecretScopes = "gdrive.scopes"
 )
 
 // Settings is the stored Drive configuration.
@@ -41,6 +45,18 @@ type Settings struct {
 	FolderID     string
 	DriveID      string
 	ServiceAcct  string
+	Scopes       string
+}
+
+// CanReadAll reports whether the connected account granted read access to
+// its Drive (not only to files the bot created).
+func (s Settings) CanReadAll() bool {
+	for sc := range strings.FieldsSeq(s.Scopes) {
+		if sc == ScopeReadOnly || sc == "https://www.googleapis.com/auth/drive" {
+			return true
+		}
+	}
+	return false
 }
 
 // Connected reports whether a credential capable of uploading is stored.
@@ -59,6 +75,10 @@ func LoadSettings(ctx context.Context, secrets store.ConfigSecretsStore) (Settin
 	if err != nil {
 		return Settings{}, fmt.Errorf("gdrive: read settings: %w", err)
 	}
+	return settingsFrom(all), nil
+}
+
+func settingsFrom(all map[string]string) Settings {
 	return Settings{
 		ClientID:     strings.TrimSpace(all[SecretClientID]),
 		ClientSecret: strings.TrimSpace(all[SecretClientSecret]),
@@ -67,7 +87,8 @@ func LoadSettings(ctx context.Context, secrets store.ConfigSecretsStore) (Settin
 		FolderID:     strings.TrimSpace(all[SecretFolderID]),
 		DriveID:      strings.TrimSpace(all[SecretDriveID]),
 		ServiceAcct:  all[SecretServiceAccount],
-	}, nil
+		Scopes:       strings.TrimSpace(all[SecretScopes]),
+	}
 }
 
 // NewFromSettings builds a client from stored settings.
@@ -94,6 +115,16 @@ func NewFromStore(ctx context.Context, secrets store.ConfigSecretsStore) (*Clien
 		return nil, ErrNotConnected
 	}
 	return NewFromSettings(ctx, s)
+}
+
+// ReadersFromStore loads the settings and returns the clients that may read
+// Drive links (see Readers).
+func ReadersFromStore(ctx context.Context, secrets store.ConfigSecretsStore) ([]*Client, error) {
+	s, err := LoadSettings(ctx, secrets)
+	if err != nil {
+		return nil, err
+	}
+	return Readers(ctx, s)
 }
 
 // ErrNotConnected means no Google Drive account has been connected.

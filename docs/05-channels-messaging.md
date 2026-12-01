@@ -761,17 +761,54 @@ itself, never by the model. Before this, "/help" was handed to the LLM like any
 other message and answered from its own imagination, listing commands that did
 not exist.
 
-| Command | Aliases | Who | What it does |
-|---------|---------|-----|--------------|
-| `/help` | `/?`, `/lenh`, `/trogiup` | everyone | lists the commands the caller may run |
-| `/moi` | `/new`, `/reset` | everyone | starts a new conversation in this chat |
-| `/dung` | `/stop`, `/huy` | everyone | cancels what is running for this chat |
-| `/model [n]` | `/m` | owner | shows the model in use and the numbered alternatives; with a number, switches |
-| `/swmodel [n]` | `/sw`, `/doimodel` | owner | switches to the numbered model |
-| `/viec` | `/congviec`, `/task` | everyone | tasks given to the caller, nearest deadline first |
-| `/viecgiao` | `/giaoviec`, `/viecdagiao` | everyone | tasks the caller handed out, with each one's progress |
-| `/viectre` | `/viectrehan`, `/trehan` | everyone | tasks past their deadline, either side of them |
-| `/tinhtrang` | `/status` | owner | agent, model, channel, message and token counts for this conversation |
+**Every command is the owner's.** Anyone else who types one — `/help` included,
+or a mistyped command word — gets one fixed refusal ("slash commands are
+reserved for the account owner; just write normally"), which names no command.
+They ask the bot in words instead.
+
+| Command | Aliases | What it does |
+|---------|---------|--------------|
+| `/help` | `/?`, `/lenh`, `/trogiup` | lists the commands |
+| `/moi` | `/new`, `/reset` | starts a new conversation in this chat |
+| `/dung` | `/stop`, `/huy` | cancels what is running for this chat |
+| `/model [n]` | `/m` | shows the model in use and the numbered alternatives; with a number, switches |
+| `/swmodel [n]` | `/sw`, `/doimodel` | switches to the numbered model |
+| `/viec` | `/congviec`, `/task` | tasks given to the caller, nearest deadline first |
+| `/viecgiao` | `/giaoviec`, `/viecdagiao` | tasks the caller handed out, with each one's progress |
+| `/viectre` | `/viectrehan`, `/trehan` | tasks past their deadline, either side of them |
+| `/tinhtrang` | `/status` | agent, model, channel, message and token counts for this conversation |
+| `/check` | `/kiemtra`, `/nhansu` | owner, DM only: who in the company can chat with the bot, who cannot yet, and who only Ant CRM knows |
+| `/kichhoat <names>` | `/activate` | owner, DM only: lets people chat with the bot and has it write first; previews, then `/kichhoat ok` |
+| `/thuhoi <names>` | `/revoke` | owner, DM only: unlinks people's accounts so the bot stops answering them; previews, then `/thuhoi ok` |
+| `/vui bat\|tat [it\|vua\|nhieu]` | `/funmode`, `/camxuc` | owner: "chế độ vui" — the bot drops a reaction now and then on group messages that did not tag it. In a group (tag the bot) it switches that group; in a DM it takes the group's name; `/vui` alone shows the state or lists the groups it is on in |
+
+`/kichhoat` finds each person's Zalo account itself, because staff often do not
+know they must write to the bot first: by the phone number Ant CRM holds for
+them, else in a group where the bot and the owner both are and a member's
+name carries two words of the person's full name (given name included). The
+preview lists every match and every person it could not place; nothing is
+linked or sent until `/kichhoat ok`. Then, one person at a time: add them to
+the directory if only Ant CRM knew them (staff level), link the account, send a
+friend request and a first message. The texts come from `staff-welcome.txt` and
+`staff-friend-note.txt` in the data directory (`{ten}` = "anh Thảo",
+`{xung_ho}` = "anh"), else from the i18n catalog. At most 10 people per run,
+since Zalo rate-limits phone searches and friend requests. Code:
+`internal/tools/staff_access.go`, `cmd/gateway_staff_access.go`.
+
+`/vui` is off in every group until switched on, per group, in the system
+config key `fun_reactions.groups`. Only messages from the company's own people
+(internal in the directory) that do not tag the bot qualify, 07:00–23:00. The
+reaction follows the message: a greeting gets "Chào"/"Hi", a question
+"Hỏi?"/"?" (sometimes a tease), good news or a photo "𝗦𝗛𝗢𝗪"/"𝗩𝗶𝗽",
+somebody who sounds down only "Dạ 💗", and the owner never a teasing one.
+Levels: `it` (≈1 in 10 messages, 30 min apart, 5/day), `vua` (≈1 in 5, 15 min,
+10/day, the default), `nhieu` (≈1 in 3, 5 min, 20/day); one person at most
+once an hour (30 min at `nhieu`); a 5–30 s pause before reacting. The list is
+built in (`internal/funreact/pick.go`); `fun-reactions.json` in the data
+directory replaces it, in Ant CRM's format (`key`, `rIcon`), optionally with
+`loai` and `an_toan`. rType is derived from the icon (the same hash Ant CRM
+uses), never sent as -1. Code: `internal/funreact`,
+`internal/channels/zalo/personal/funreact.go`, `cmd/gateway_fun_reactions.go`.
 
 Pieces:
 
@@ -784,17 +821,25 @@ Pieces:
   inbound stream *before* the debouncer, so a command is never merged with the
   message typed just before it.
 
-Parsing is deliberately narrow: the command word must be ASCII letters, digits,
-`_`, `-` or `?`, at most 20 characters, and end at a space. A file path
-(`/Users/me/report.pdf`), a date (`/10/11`) or a Vietnamese word with diacritics
-is left alone and reaches the agent as an ordinary message. A well-formed word
-that is *not* in the registry gets a "no such command" reply rather than being
-passed to the model.
+Parsing is deliberately narrow: the command word must start with an ASCII
+letter (or be `?`), contain only ASCII letters, digits, `_`, `-` or `?`, be at
+most 20 characters, and end at a space. A file path (`/Users/me/report.pdf`), a
+date (`/10/11`, `/2024-01-01`), the tail of "24/7" or a Vietnamese word with
+diacritics is left alone and reaches the agent as an ordinary message. A
+well-formed word that is *not* in the registry gets a "no such command" reply
+(owner only) rather than being passed to the model.
 
-Authorisation: the owner-only commands gate on the same person levels that
-guard granting directory access (`GOCLAW_DIRECTORY_GRANT_LEVELS`, default
-`chu,owner`), resolved from the platform sender ID through the contact merge —
-never from a display name or from the message text.
+In a group the bot's @mention comes first ("@Khởi Tâm /viec"). The channel cuts
+off only the mention spans Zalo reports (UTF-16 `pos`/`len`) that open the
+message, then checks for a command. It never guesses where a display name ends:
+the earlier "drop everything from @ to the first /" rule turned "@Khởi Tâm bot
+để chạy 24/7 thì chạy bằng gì" into the command `/7`.
+
+Authorisation: commands gate on the same person levels that guard granting
+directory access (`GOCLAW_DIRECTORY_GRANT_LEVELS`, default `chu,owner`),
+resolved from the platform sender ID through the contact merge — never from a
+display name or from the message text. The check runs before the command name
+is looked up; a refusal logs `security.chat_command.denied`.
 
 **Model switching** stores the choice on the *session*, in session metadata
 (`model_override` / `provider_override`), so one person switching model in their

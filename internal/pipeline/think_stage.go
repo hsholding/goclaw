@@ -25,6 +25,52 @@ const maxEmptyReplyRetries = 2
 // response came back empty. English-only (LLM consumption, matches truncation hints).
 const emptyReplyHint = "[System] Your response was empty. Give the user your final answer now."
 
+// toolEchoHint is sent when the model's "answer" was tool output written as
+// text. The bad message itself is not put back in front of the model: it may
+// be a real result pasted back, or one the model made up without calling the
+// tool (2026-11-23: a lead hand-out "{_}{\"group_posted\":true,…}" that never
+// ran), and turning a made-up result into fluent prose would be worse than
+// the JSON. So the model is told that nothing in it happened.
+const toolEchoHint = "[System] Your last message was not sent: it was tool output written as text. Writing out a tool's result does not run the tool, so nothing in that message happened. If the request needs an action or data, call the tool now. Tell the person only what tools actually returned, in plain words."
+
+// toolEchoMarker opens such a reply, as some Gemini models routed through an
+// OpenAI-compatible proxy produce now and then ("{_}{\"count\":7,…}"). No
+// person writes it, so it is never a real answer.
+const toolEchoMarker = "{_}"
+
+// isToolOutputEcho reports whether a final reply is a tool's raw output
+// instead of an answer.
+func isToolOutputEcho(content string) bool {
+	return strings.HasPrefix(strings.TrimSpace(content), toolEchoMarker)
+}
+
+// malformedCallHint is sent when the model tried to call a tool and the call
+// could not be read, so it came back as text. As with toolEchoHint the bad
+// text is not put back in front of the model.
+const malformedCallHint = "[System] Your last message was not sent: it was a tool call written as text, which the system could not read, so the tool did NOT run and nothing in it happened. Call the tool again now as a proper function call, with JSON arguments (ids and customer numbers are strings). Never write a tool call as message text."
+
+// malformedCallPrefixes open the broken calls Gemini writes out as text
+// ("{:default_api:crm_customers{action:note,…}}", 2026-11-25). No person
+// writes them, so they are never a real answer.
+var malformedCallPrefixes = []string{"{:default_api:", "default_api.", "print(default_api."}
+
+// isMalformedToolCall reports a final reply that is a tool call the provider
+// could not parse. Gemini says so with the finish reason
+// MALFORMED_FUNCTION_CALL, which OpenAI-compatible proxies pass on together
+// with the broken call as the message text.
+func isMalformedToolCall(finishReason, content string) bool {
+	if strings.EqualFold(strings.TrimSpace(finishReason), "malformed_function_call") {
+		return true
+	}
+	c := strings.TrimSpace(content)
+	for _, p := range malformedCallPrefixes {
+		if strings.HasPrefix(c, p) {
+			return true
+		}
+	}
+	return false
+}
+
 // ThinkStage runs per iteration. Calls LLM, handles truncation retries,
 // accumulates usage, returns BreakLoop when response has no tool calls.
 type ThinkStage struct {
@@ -195,13 +241,33 @@ func (s *ThinkStage) Execute(ctx context.Context, state *RunState) error {
 		// nudge when another iteration remains; on the last iteration a nudge
 		// would never be answered and would pollute persisted history.
 		maxIter := s.deps.Config.MaxIterations
-		if strings.TrimSpace(resp.Content) == "" &&
+		malformed := isMalformedToolCall(resp.FinishReason, resp.Content)
+		if !malformed && strings.TrimSpace(resp.Content) == "" &&
 			!s.hasDeliverableOutput(state) &&
 			state.Think.EmptyReplyRetries < maxEmptyReplyRetries &&
 			state.Iteration+1 < maxIter {
 			state.Think.EmptyReplyRetries++
 			state.Messages.AppendPending(providers.Message{Role: "user", Content: emptyReplyHint, Transient: true})
 			return nil // Continue to next iteration for a real answer
+		}
+		// Tool output, or a tool call, written as text instead of an answer:
+		// not sent, and the model is asked again (same bound as an empty
+		// reply, shared, so one bad turn never gets more re-asks), told that
+		// nothing in it happened. When no retry is left the run ends as an
+		// empty reply would — raw data, possibly invented, is not sent.
+		if malformed || isToolOutputEcho(resp.Content) {
+			hint := toolEchoHint
+			if malformed {
+				hint = malformedCallHint
+			}
+			slog.Warn("think.tool_output_echo", "run_id", state.RunID, "iteration", state.Iteration,
+				"retries", state.Think.EmptyReplyRetries, "malformed_call", malformed, "finish_reason", resp.FinishReason)
+			if !s.hasDeliverableOutput(state) && state.Think.EmptyReplyRetries < maxEmptyReplyRetries && state.Iteration+1 < maxIter {
+				state.Think.EmptyReplyRetries++
+				state.Messages.AppendPending(providers.Message{Role: "user", Content: hint, Transient: true})
+				return nil
+			}
+			resp.Content = ""
 		}
 		s.result = BreakLoop
 		return nil

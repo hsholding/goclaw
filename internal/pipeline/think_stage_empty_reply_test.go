@@ -354,3 +354,135 @@ func TestFinalizeStage_EmptyContent_IsSilentSkipsFallback(t *testing.T) {
 		t.Errorf("FinalContent = %q, want empty (silent run suppressed)", state.Observe.FinalContent)
 	}
 }
+
+// TestThinkStage_ToolOutputEcho_AsksAgain covers a Gemini failure seen in
+// production (2026-11-23): the final "answer" is a tool's raw JSON behind a
+// "{_}" marker. It must not reach the person: the model is asked again, and
+// when no retry is left the JSON is dropped like an empty reply.
+func TestThinkStage_ToolOutputEcho_AsksAgain(t *testing.T) {
+	t.Parallel()
+	echo := `{_}{"count":7,"customers":[{"name":"Ngọc Vũ","phone":"0900000000"}]}`
+	deps := &PipelineDeps{
+		Config: PipelineConfig{MaxIterations: 10, MaxTokens: 1000},
+		CallLLM: func(_ context.Context, _ *RunState, _ providers.ChatRequest) (*providers.ChatResponse, error) {
+			return &providers.ChatResponse{Content: echo, FinishReason: "stop"}, nil
+		},
+	}
+	stage := NewThinkStage(deps)
+	state := emptyReplyState(0)
+	if err := stage.Execute(context.Background(), state); err != nil {
+		t.Fatalf("Execute() error: %v", err)
+	}
+	if stage.Result() != Continue {
+		t.Fatalf("Result() = %v, want Continue (ask for the answer in words)", stage.Result())
+	}
+	pending := state.Messages.Pending()
+	if len(pending) != 1 || pending[0].Content != toolEchoHint || !pending[0].Transient {
+		t.Fatalf("pending = %+v, want one transient echo hint", pending)
+	}
+
+	// Out of retries: the run ends, and the JSON is not the reply.
+	state.Think.EmptyReplyRetries = maxEmptyReplyRetries
+	stage = NewThinkStage(deps)
+	if err := stage.Execute(context.Background(), state); err != nil {
+		t.Fatalf("Execute() error: %v", err)
+	}
+	if stage.Result() != BreakLoop {
+		t.Fatalf("Result() = %v, want BreakLoop", stage.Result())
+	}
+	if state.Think.LastResponse == nil || state.Think.LastResponse.Content != "" {
+		t.Errorf("raw JSON kept as the reply: %+v", state.Think.LastResponse)
+	}
+}
+
+func TestIsToolOutputEcho(t *testing.T) {
+	for in, want := range map[string]bool{
+		`{_}{"a":1}`:                 true,
+		"  {_}[{\"scope\":1}]":       true,
+		`Dạ anh, em gửi danh sách ạ`: false,
+		`{"a":1}`:                    false, // plain JSON may be what an API caller asked for
+		"Dạ {_} không phải mở đầu":   false,
+	} {
+		if got := isToolOutputEcho(in); got != want {
+			t.Errorf("isToolOutputEcho(%q) = %v, want %v", in, got, want)
+		}
+	}
+}
+
+// A tool call Gemini wrote out as text (finish reason MALFORMED_FUNCTION_CALL)
+// is never sent: the model is asked to make the call properly, sharing the
+// echo/empty retry budget.
+func TestThinkStage_MalformedToolCall_AsksAgain(t *testing.T) {
+	t.Parallel()
+	broken := `{:default_api:crm_customers{action:note,customer:1111,text:Chị Mai Điệp trực tiếp phụ trách}}`
+	deps := &PipelineDeps{
+		Config: PipelineConfig{MaxIterations: 10, MaxTokens: 1000},
+		CallLLM: func(_ context.Context, _ *RunState, _ providers.ChatRequest) (*providers.ChatResponse, error) {
+			return &providers.ChatResponse{Content: broken, FinishReason: "malformed_function_call"}, nil
+		},
+	}
+	stage := NewThinkStage(deps)
+	state := emptyReplyState(0)
+	if err := stage.Execute(context.Background(), state); err != nil {
+		t.Fatalf("Execute() error: %v", err)
+	}
+	if stage.Result() != Continue {
+		t.Fatalf("Result() = %v, want Continue (ask for a proper call)", stage.Result())
+	}
+	pending := state.Messages.Pending()
+	if len(pending) != 1 || pending[0].Content != malformedCallHint || !pending[0].Transient {
+		t.Fatalf("pending = %+v, want one transient malformed-call hint", pending)
+	}
+
+	state.Think.EmptyReplyRetries = maxEmptyReplyRetries
+	stage = NewThinkStage(deps)
+	if err := stage.Execute(context.Background(), state); err != nil {
+		t.Fatalf("Execute() error: %v", err)
+	}
+	if stage.Result() != BreakLoop {
+		t.Fatalf("Result() = %v, want BreakLoop", stage.Result())
+	}
+	if state.Think.LastResponse == nil || state.Think.LastResponse.Content != "" {
+		t.Errorf("broken call kept as the reply: %+v", state.Think.LastResponse)
+	}
+}
+
+// An empty reply flagged as a malformed call gets the malformed-call hint,
+// not "your response was empty".
+func TestThinkStage_MalformedToolCall_EmptyText(t *testing.T) {
+	t.Parallel()
+	deps := &PipelineDeps{
+		Config: PipelineConfig{MaxIterations: 10, MaxTokens: 1000},
+		CallLLM: func(_ context.Context, _ *RunState, _ providers.ChatRequest) (*providers.ChatResponse, error) {
+			return &providers.ChatResponse{FinishReason: "MALFORMED_FUNCTION_CALL"}, nil
+		},
+	}
+	stage := NewThinkStage(deps)
+	state := emptyReplyState(0)
+	if err := stage.Execute(context.Background(), state); err != nil {
+		t.Fatalf("Execute() error: %v", err)
+	}
+	pending := state.Messages.Pending()
+	if len(pending) != 1 || pending[0].Content != malformedCallHint {
+		t.Fatalf("pending = %+v, want the malformed-call hint", pending)
+	}
+}
+
+func TestIsMalformedToolCall(t *testing.T) {
+	cases := []struct {
+		reason, content string
+		want            bool
+	}{
+		{"malformed_function_call", "anything", true},
+		{"stop", "{:default_api:crm_customers{action:set_stage,customer:1110,stage:Tiếp cận}", true},
+		{"stop", "  print(default_api.crm_customers(action='get'))", true},
+		{"stop", "Dạ em đã ghi chú cho khách #1111 rồi ạ", false},
+		{"tool_calls", "", false},
+		{"stop", "Dạ, lệnh {:default_api:...} không phải mở đầu", false},
+	}
+	for _, c := range cases {
+		if got := isMalformedToolCall(c.reason, c.content); got != c.want {
+			t.Errorf("isMalformedToolCall(%q, %q) = %v, want %v", c.reason, c.content, got, c.want)
+		}
+	}
+}
