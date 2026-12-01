@@ -21,6 +21,10 @@ const (
 	MsgFailedToSave     = "error.failed_to_save"    // "failed to save %s: %s"
 	MsgInvalidUpdates   = "error.invalid_updates"   // "invalid updates"
 
+	// Agent deletion blocked by the vault orphan collision of #1550. Fixed by migration
+	// 000099; kept for installations still on an earlier schema version.
+	MsgAgentDeleteVaultConflict = "error.agent_delete_vault_conflict"
+
 	// --- Agent ---
 	MsgAgentNotFound                       = "error.agent_not_found"       // "agent not found: %s"
 	MsgCannotDeleteDefault                 = "error.cannot_delete_default" // "cannot delete the default agent"
@@ -53,8 +57,9 @@ const (
 	MsgInstanceNotFound   = "error.instance_not_found"   // "instance not found"
 
 	// --- Cron ---
-	MsgJobNotFound     = "error.job_not_found"     // "job not found"
-	MsgInvalidCronExpr = "error.invalid_cron_expr" // "invalid cron expression: %s"
+	MsgJobNotFound         = "error.job_not_found"         // "job not found"
+	MsgInvalidCronExpr     = "error.invalid_cron_expr"     // "invalid cron expression: %s"
+	MsgCommandCronDisabled = "error.command_cron_disabled" // "command cron jobs are disabled on this gateway"
 
 	// --- Config ---
 	MsgConfigHashMismatch = "error.config_hash_mismatch" // "config has changed (hash mismatch)"
@@ -208,8 +213,10 @@ const (
 	MsgFailedToDeleteFile    = "error.failed_to_delete_file"    // "failed to delete"
 
 	// --- OAuth ---
-	MsgNoPendingOAuth    = "error.no_pending_oauth"     // "no pending OAuth flow"
-	MsgFailedToSaveToken = "error.failed_to_save_token" // "failed to save token"
+	MsgNoPendingOAuth       = "error.no_pending_oauth"     // "no pending OAuth flow"
+	MsgFailedToSaveToken    = "error.failed_to_save_token" // "failed to save token"
+	MsgOAuthCallbackSuccess = "oauth.callback_success"     // "Authorization successful. You may close this window."
+	MsgOAuthCallbackFailed  = "oauth.callback_failed"      // "Authorization failed. You may close this window."
 
 	// --- Intent Classify (channel-facing status replies) ---
 	MsgStatusWorking       = "status.working"         // "🔄 I'm working on your request... Please wait."
@@ -268,6 +275,13 @@ const (
 	MsgSkillNudge70Pct      = "skill.nudge_70_pct"
 	MsgSkillNudge90Pct      = "skill.nudge_90_pct"
 
+	// Empty reply fallback (user-facing) — shown when a run finishes with no text
+	// output and no deliverable media, replacing the old meaningless "...".
+	MsgEmptyReplyFallback = "chat.empty_reply_fallback"
+
+	// Shown when the request guard stops a run because the context budget is exhausted.
+	MsgContextBudgetExceeded = "chat.context_budget_exceeded"
+
 	// Tool progress announcements (user-facing)
 	MsgToolAnnouncementSingle = "progress.tool_announcement.single" // "I'll use %s to handle the next step."
 	MsgToolAnnouncementMulti  = "progress.tool_announcement.multi"  // "I'll use %s to handle the next step."
@@ -300,28 +314,29 @@ const (
 	MsgTenantScopeRequired = "error.tenant_scope_required" // "tenant scope is required for this operation"
 
 	// --- Webhooks ---
-	MsgWebhookAuthFailed              = "webhook.auth_failed"               // "webhook authentication failed"
-	MsgWebhookHMACInvalid             = "webhook.hmac_invalid"              // "HMAC signature is invalid"
-	MsgWebhookHMACTimestampSkew       = "webhook.hmac_timestamp_skew"       // "request timestamp outside acceptable window"
-	MsgWebhookBearerRequiredHMAC      = "webhook.bearer_required_hmac"      // "this webhook requires HMAC authentication"
-	MsgWebhookRevoked                 = "webhook.revoked"                   // "webhook has been revoked"
-	MsgWebhookKindMismatch            = "webhook.kind_mismatch"             // "request kind does not match webhook configuration"
-	MsgWebhookRateLimited             = "webhook.rate_limited"              // "webhook rate limit exceeded"
-	MsgWebhookBodyTooLarge            = "webhook.body_too_large"            // "request body exceeds size limit"
-	MsgWebhookIdempotencyConflict     = "webhook.idempotency_conflict"      // "idempotency key conflict: request body mismatch"
-	MsgWebhookTenantMismatch          = "webhook.tenant_mismatch"           // "webhook tenant mismatch"
-	MsgWebhookAgentNotFound           = "webhook.agent_not_found"           // "webhook agent not found"
-	MsgWebhookChannelNotFound         = "webhook.channel_not_found"         // "webhook channel not found"
-	MsgWebhookMediaSSRFBlocked        = "webhook.media_ssrf_blocked"        // "media URL blocked by SSRF policy"
-	MsgWebhookMediaTooLarge           = "webhook.media_too_large"           // "media file exceeds size limit"
-	MsgWebhookMediaMIMEDenied         = "webhook.media_mime_denied"         // "media MIME type is not allowed"
-	MsgWebhookCallbackURLInvalid      = "webhook.callback_url_invalid"      // "callback URL is invalid or blocked"
-	MsgWebhookLLMTimeout              = "webhook.llm_timeout"               // "LLM processing timed out"
-	MsgWebhookLaneSaturated           = "webhook.lane_saturated"            // "webhook processing lane is at capacity"
-	MsgWebhookLocalhostOnlyViolation  = "webhook.localhost_only_violation"  // "this webhook is restricted to localhost callers"
-	MsgWebhookMediaChannelUnsupported = "webhook.media_channel_unsupported" // "channel does not support media attachments"
-	MsgWebhookIPDenied                = "webhook.ip_denied"                 // "request origin is not in the IP allowlist"
-	MsgWebhookEncryptionUnavailable   = "webhook.encryption_unavailable"    // "webhook encryption key not configured; set GOCLAW_ENCRYPTION_KEY to enable webhooks"
+	MsgWebhookAuthFailed                  = "webhook.auth_failed"                    // "webhook authentication failed"
+	MsgWebhookHMACInvalid                 = "webhook.hmac_invalid"                   // "HMAC signature is invalid"
+	MsgWebhookHMACTimestampSkew           = "webhook.hmac_timestamp_skew"            // "request timestamp outside acceptable window"
+	MsgWebhookBearerRequiredHMAC          = "webhook.bearer_required_hmac"           // "this webhook requires HMAC authentication"
+	MsgWebhookRevoked                     = "webhook.revoked"                        // "webhook has been revoked"
+	MsgWebhookKindMismatch                = "webhook.kind_mismatch"                  // "request kind does not match webhook configuration"
+	MsgWebhookRateLimited                 = "webhook.rate_limited"                   // "webhook rate limit exceeded"
+	MsgWebhookBodyTooLarge                = "webhook.body_too_large"                 // "request body exceeds size limit"
+	MsgWebhookIdempotencyConflict         = "webhook.idempotency_conflict"           // "idempotency key conflict: request body mismatch"
+	MsgWebhookTenantMismatch              = "webhook.tenant_mismatch"                // "webhook tenant mismatch"
+	MsgWebhookAgentNotFound               = "webhook.agent_not_found"                // "webhook agent not found"
+	MsgWebhookChannelNotFound             = "webhook.channel_not_found"              // "webhook channel not found"
+	MsgWebhookMediaSSRFBlocked            = "webhook.media_ssrf_blocked"             // "media URL blocked by SSRF policy"
+	MsgWebhookMediaTooLarge               = "webhook.media_too_large"                // "media file exceeds size limit"
+	MsgWebhookMediaMIMEDenied             = "webhook.media_mime_denied"              // "media MIME type is not allowed"
+	MsgWebhookCallbackURLInvalid          = "webhook.callback_url_invalid"           // "callback URL is invalid or blocked"
+	MsgWebhookLLMTimeout                  = "webhook.llm_timeout"                    // "LLM processing timed out"
+	MsgWebhookLaneSaturated               = "webhook.lane_saturated"                 // "webhook processing lane is at capacity"
+	MsgWebhookLocalhostOnlyViolation      = "webhook.localhost_only_violation"       // "this webhook is restricted to localhost callers"
+	MsgWebhookMediaChannelUnsupported     = "webhook.media_channel_unsupported"      // "channel does not support media attachments"
+	MsgWebhookIPDenied                    = "webhook.ip_denied"                      // "request origin is not in the IP allowlist"
+	MsgWebhookEncryptionUnavailable       = "webhook.encryption_unavailable"         // "webhook encryption key not configured; set GOCLAW_ENCRYPTION_KEY to enable webhooks"
+	MsgWebhookMessageTestRequiresStandard = "webhook.message_test_requires_standard" // "testing message webhooks requires Standard edition"
 
 	// --- Workstation permissions ---
 	MsgWorkstationCmdDenied    = "error.workstation_cmd_denied"     // "command denied by workstation policy: %s"
@@ -373,4 +388,68 @@ const (
 	MsgGitCredHostScopeInvalid         = "error.git_cred_host_scope_invalid"         // "host_scope %q is not a valid hostname"
 	MsgGitCredBlobMissingField         = "error.git_cred_blob_missing_field"         // "blob missing required field %q"
 	MsgGitCredUnsupportedCredType      = "error.git_cred_unsupported_cred_type"      // "credential_type %q is not supported"
+
+	// --- Chat slash commands (internal/channels/chatcmd) ---
+	// Descriptions shown by /help, one per registered command.
+	MsgCmdDescHelp        = "cmd.desc.help"         // "list the commands"
+	MsgCmdDescModel       = "cmd.desc.model"        // "show the model in use"
+	MsgCmdDescSwModel     = "cmd.desc.swmodel"      // "switch model"
+	MsgCmdDescNew         = "cmd.desc.new"          // "start a new conversation"
+	MsgCmdDescStop        = "cmd.desc.stop"         // "stop what is running"
+	MsgCmdDescStatus      = "cmd.desc.status"       // "show the bot's status"
+	MsgCmdDescWork        = "cmd.desc.work"         // "see your tasks"
+	MsgCmdDescWorkGiven   = "cmd.desc.work_given"   // "tasks you handed out"
+	MsgCmdDescWorkOverdue = "cmd.desc.work_overdue" // "tasks past their deadline"
+
+	// --- /viec: the shared person-to-person task list ---
+	MsgCmdWorkMineTitle     = "cmd.work.mine_title"     // "Tasks given to you:"
+	MsgCmdWorkGivenTitle    = "cmd.work.given_title"    // "Tasks you handed out:"
+	MsgCmdWorkOverdueTitle  = "cmd.work.overdue_title"  // "Past their deadline:"
+	MsgCmdWorkNoneMine      = "cmd.work.none_mine"      // "Nothing is on your plate."
+	MsgCmdWorkNoneGiven     = "cmd.work.none_given"     // "You have not given anyone a task."
+	MsgCmdWorkNoneOverdue   = "cmd.work.none_overdue"   // "Nothing is overdue."
+	MsgCmdWorkDue           = "cmd.work.due"            // "due %s"
+	MsgCmdWorkOverdueMark   = "cmd.work.overdue_mark"   // "LATE"
+	MsgCmdWorkFor           = "cmd.work.for"            // "for %s"
+	MsgCmdWorkFrom          = "cmd.work.from"           // "from %s"
+	MsgCmdWorkHintMine      = "cmd.work.hint_mine"      // "/viec — what you were given"
+	MsgCmdWorkHintGiven     = "cmd.work.hint_given"     // "/viec giao — what you handed out"
+	MsgCmdWorkHintOverdue   = "cmd.work.hint_overdue"   // "/viec tre — what is late"
+	MsgCmdWorkOff           = "cmd.work.off"            // feature not switched on
+	MsgCmdWorkNoPerson      = "cmd.work.no_person"      // sender is not in the directory
+	MsgCmdWorkError         = "cmd.work.error"          // the list could not be read
+	MsgCmdWorkNotLinked     = "cmd.work.not_linked"     // sender is not linked to the CRM task list
+	MsgCmdWorkStatusBlocked = "cmd.work.status_blocked" // "stuck"
+	MsgCmdWorkStatusReview  = "cmd.work.status_review"  // "waiting for approval"
+	MsgCmdWorkStatusDoing   = "cmd.work.status_doing"   // "in progress"
+	MsgCmdWorkStatusPending = "cmd.work.status_pending" // "not started"
+
+	// Sent to a person when work is assigned to them.
+	MsgTaskAssignedToYou = "task.assigned_to_you" // "%s has given you a task: %s"
+	MsgTaskAssignedDue   = "task.assigned_due"    // "Due: %s"
+	MsgTaskAssignedHint  = "task.assigned_hint"   // "Type /viec to see everything on your plate."
+
+	// Replies.
+	MsgCmdHelpTitle      = "cmd.help_title"      // "Commands:"
+	MsgCmdHelpHint       = "cmd.help_hint"       // hint line under the list
+	MsgCmdUnknown        = "cmd.unknown"         // "No command /%s. Type /help."
+	MsgCmdOwnerOnly      = "cmd.owner_only"      // "Commands are the owner's; write normally."
+	MsgCmdModelCurrent   = "cmd.model_current"   // "Model in use: %s (%s)"
+	MsgCmdModelListTitle = "cmd.model_list"      // "Switch with /swmodel <number>:"
+	MsgCmdModelNoList    = "cmd.model_no_list"   // no alternatives configured
+	MsgCmdModelBadPick   = "cmd.model_bad_pick"  // "No model number %s."
+	MsgCmdModelSwitched  = "cmd.model_switched"  // "Switched to %s (%s)."
+	MsgCmdModelSame      = "cmd.model_same"      // "Already using %s."
+	MsgCmdModelReset     = "cmd.model_reset"     // "Back to the default model %s (%s)."
+	MsgCmdModelPickWhich = "cmd.model_pick"      // "Type /swmodel <number> to choose."
+	MsgCmdNewDone        = "cmd.new_done"        // "New conversation started..."
+	MsgCmdStopDone       = "cmd.stop_done"       // "Stopped."
+	MsgCmdStopNothing    = "cmd.stop_nothing"    // "Nothing was running."
+	MsgCmdStatusTitle    = "cmd.status_title"    // "Bot status"
+	MsgCmdStatusAgent    = "cmd.status_agent"    // "Agent: %s"
+	MsgCmdStatusModel    = "cmd.status_model"    // "Model: %s (%s)"
+	MsgCmdStatusMessages = "cmd.status_messages" // "Messages in this conversation: %d"
+	MsgCmdStatusTokens   = "cmd.status_tokens"   // "Tokens used: %s in / %s out"
+	MsgCmdStatusChannel  = "cmd.status_channel"  // "Channel: %s"
+	MsgCmdUnavailable    = "cmd.unavailable"     // "Command not available right now."
 )

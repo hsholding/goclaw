@@ -14,7 +14,9 @@
     "channelType": "Channel",
     "peerKind": "类型",
     "lastSeen": "最后活跃",
-    "merged": "已合并"
+    "merged": "已合并",
+    "person": "人员",
+    "tier": "归属"
   },
   "permissionsNote": {
     "title": "各Channel联系人名称权限说明",
@@ -55,5 +57,66 @@
     "allTypes": "所有类型",
     "direct": "私聊",
     "group": "群组"
+  },
+  "person": {
+    "edit": "编辑人员信息",
+    "dialogTitle": "人员信息",
+    "dialogDescription": "已合并联系人背后的人员。无论对方使用哪个账号发消息，智能体都将这些信息视为发送者的已验证身份。",
+    "code": "人员编号",
+    "codeHint": "固定标识，无法在此修改。",
+    "displayName": "姓名",
+    "title": "职位",
+    "titlePlaceholder": "例如：销售总监",
+    "department": "部门",
+    "departmentPlaceholder": "例如：销售部",
+    "level": "级别",
+    "levelHint": "访问规则基于级别，采用贵组织自己的等级体系。职位仅用于称呼。 这是公司职级，不是管理后台权限。",
+    "save": "保存",
+    "success": "人员信息已保存",
+    "error": "保存人员信息失败",
+    "levelPlaceholder": "例如：owner、ceo、manager",
+    "levelInvalid": "仅限小写字母、数字和连字符，例如 quan-ly。",
+    "kind": "归属",
+    "kindInternal": "内部：组织成员",
+    "kindExternal": "外部：{{group}}",
+    "kindHint": "内部人员可以通过机器人使用组织自己的系统，例如 CRM。外部人员只能把机器人当作通用助手。分组只是便于管理的标签，所有外部分组的规则相同。",
+    "externalBadge": "外部 · {{group}}",
+    "groups": {
+      "ban-be": "朋友",
+      "doi-tac": "合作伙伴",
+      "cong-dong": "社群",
+      "gia-dinh": "家人"
+    }
+  },
+  "identity": {
+    "globalId": "Global ID",
+    "globalIdHint": "Zalo 全局 ID：在所有机器人账号下都相同，用于在更换机器人账号后识别此人。"
+  },
+  "tabs": {
+    "people": "人员",
+    "accounts": "账号"
+  },
+  "people": {
+    "searchPlaceholder": "按姓名、编码、职位或部门搜索...",
+    "internal": "内部",
+    "notLinked": "未关联",
+    "noAccount": "未关联账号",
+    "emptyTitle": "暂无人员",
+    "emptyDescription": "账号关联到某个人后，会显示在这里。",
+    "tiers": {
+      "all": "全部",
+      "internal": "内部",
+      "external": "外部",
+      "unlinked": "无账号"
+    },
+    "columns": {
+      "person": "人员",
+      "tier": "归属",
+      "level": "级别",
+      "title": "职位",
+      "department": "部门",
+      "accounts": "已关联账号",
+      "lastSeen": "最近活动"
+    }
   }
 }

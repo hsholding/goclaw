@@ -93,8 +93,47 @@ func releaseAdvisoryLock(ctx context.Context, conn *sql.Conn) {
 	conn.Close()
 }
 
-// runSuggestionAnalysis lists agents with evolution enabled and runs analysis.
-// Note: List(ctx, "") uses bare context (no tenant) to list ALL agents cross-tenant.
+// evolutionAgents returns the active agents, in active tenants, that have both
+// evolution metrics and suggestions switched on.
+//
+// AgentStore.List is tenant-scoped and fails closed: on a bare context it logs
+// "tenant context missing" and returns nothing. Listing with context.Background()
+// therefore analysed no agent at all, so the store is asked once per tenant.
+func evolutionAgents(ctx context.Context, tenants store.TenantStore, agents store.AgentStore) ([]store.AgentData, error) {
+	tenantList := []store.TenantData{{ID: store.MasterTenantID, Status: store.TenantStatusActive}}
+	if tenants != nil {
+		list, err := tenants.ListTenants(ctx)
+		if err != nil {
+			return nil, err
+		}
+		tenantList = list
+	}
+
+	var out []store.AgentData
+	for _, t := range tenantList {
+		if t.Status != store.TenantStatusActive {
+			continue
+		}
+		list, err := agents.List(store.WithTenantID(ctx, t.ID), "")
+		if err != nil {
+			slog.Warn("evolution.cron.list_agents_failed", "tenant", t.ID, "error", err)
+			continue
+		}
+		for _, ag := range list {
+			if ag.Status != store.AgentStatusActive {
+				continue
+			}
+			flags := ag.ParseV3Flags()
+			if !flags.EvolutionMetrics || !flags.EvolutionSuggest {
+				continue // metrics or suggestions off — nothing to analyse or evaluate
+			}
+			out = append(out, ag)
+		}
+	}
+	return out, nil
+}
+
+// runSuggestionAnalysis runs the suggestion engine for every agent with evolution enabled.
 // Per-agent calls are scoped via WithTenantID.
 func runSuggestionAnalysis(stores *store.Stores, engine *agent.SuggestionEngine) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -108,34 +147,25 @@ func runSuggestionAnalysis(stores *store.Stores, engine *agent.SuggestionEngine)
 	}
 	defer releaseAdvisoryLock(ctx, conn)
 
-	agents, err := stores.Agents.List(ctx, "")
+	agents, err := evolutionAgents(ctx, stores.Tenants, stores.Agents)
 	if err != nil {
 		slog.Warn("evolution.cron.list_agents_failed", "error", err)
 		return
 	}
 
-	var count int
+	var created int
 	for _, ag := range agents {
-		if ag.Status != store.AgentStatusActive {
-			continue
-		}
-		flags := ag.ParseV3Flags()
-		if !flags.EvolutionMetrics {
-			continue
-		}
-		if !flags.EvolutionSuggest {
-			continue // metrics enabled but suggestions disabled — skip analysis
-		}
 		agentCtx := store.WithTenantID(ctx, ag.TenantID)
-		if _, err := engine.Analyze(agentCtx, ag.ID); err != nil {
-			slog.Debug("evolution.cron.analyze_failed", "agent", ag.ID, "error", err)
+		sgs, err := engine.Analyze(agentCtx, ag.ID)
+		if err != nil {
+			slog.Warn("evolution.cron.analyze_failed", "agent", ag.AgentKey, "error", err)
+			continue
 		}
-		count++
+		created += len(sgs)
 	}
 
-	if count > 0 {
-		slog.Info("evolution.cron.analysis_complete", "agents", count)
-	}
+	// Logged on every run, even with zero agents, so a silent no-op is visible.
+	slog.Info("evolution.cron.analysis_complete", "agents", len(agents), "suggestions_created", created)
 }
 
 // runEvolutionEvaluation checks applied suggestions and rolls back quality drops.
@@ -143,7 +173,7 @@ func runEvolutionEvaluation(stores *store.Stores) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
-	agents, err := stores.Agents.List(ctx, "")
+	agents, err := evolutionAgents(ctx, stores.Tenants, stores.Agents)
 	if err != nil {
 		slog.Warn("evolution.cron.eval_list_failed", "error", err)
 		return
@@ -151,16 +181,6 @@ func runEvolutionEvaluation(stores *store.Stores) {
 
 	guardrails := agent.DefaultGuardrails()
 	for _, ag := range agents {
-		if ag.Status != store.AgentStatusActive {
-			continue
-		}
-		flags := ag.ParseV3Flags()
-		if !flags.EvolutionMetrics {
-			continue
-		}
-		if !flags.EvolutionSuggest {
-			continue // skip evaluation for agents with suggestions disabled
-		}
 		agentCtx := store.WithTenantID(ctx, ag.TenantID)
 		if err := agent.EvaluateApplied(agentCtx, ag.ID, guardrails, stores.EvolutionMetrics, stores.EvolutionSuggestions, stores.Agents); err != nil {
 			slog.Debug("evolution.cron.eval_failed", "agent", ag.ID, "error", err)

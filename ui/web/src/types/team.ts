@@ -79,7 +79,7 @@ export interface TeamTaskData {
   team_id: string;
   subject: string;
   description?: string;
-  status: "pending" | "in_progress" | "completed" | "blocked" | "failed" | "in_review" | "cancelled";
+  status: "pending" | "in_progress" | "completed" | "blocked" | "failed" | "in_review" | "cancelled" | "stale";
   owner_agent_id?: string;
   owner_agent_key?: string;
   blocked_by?: string[];
@@ -95,7 +95,11 @@ export interface TeamTaskData {
   identifier?: string;
   created_by_agent_id?: string;
   created_by_agent_key?: string;
+  /** Person code of the colleague this task was given to, when it is a
+   *  person's task rather than an agent's. */
   assignee_user_id?: string;
+  /** Deadline, RFC3339. Absent when no deadline was set. */
+  due_at?: string;
   parent_id?: string;
   chat_id?: string;
   locked_at?: string;

@@ -10,7 +10,7 @@ import { usePagination } from "@/hooks/use-pagination";
 import type { TeamTaskData, TeamTaskComment, TeamTaskEvent, TeamTaskAttachment } from "@/types/team";
 import type { TeamMemberData } from "@/types/team";
 import { taskStatusBadgeVariant, isTerminalStatus } from "./task-utils";
-import { buildTaskLookup, buildMemberLookup } from "../board/board-utils";
+import { buildTaskLookup, buildMemberLookup, buildAssigneeOptions } from "../board/board-utils";
 
 const TaskDetailDialog = lazy(() =>
   import("./task-detail-dialog").then((m) => ({ default: m.TaskDetailDialog }))
@@ -23,6 +23,7 @@ interface TaskListProps {
   members: TeamMemberData[];
   isTeamV2?: boolean;
   emojiLookup?: Map<string, string>;
+  personLookup?: Map<string, string>;
   getTaskDetail: (teamId: string, taskId: string) => Promise<{
     task: TeamTaskData; comments: TeamTaskComment[];
     events: TeamTaskEvent[]; attachments: TeamTaskAttachment[];
@@ -30,11 +31,13 @@ interface TaskListProps {
   deleteTask?: (teamId: string, taskId: string) => Promise<void>;
   deleteTasksBulk?: (teamId: string, taskIds: string[]) => Promise<number>;
   addTaskComment?: (teamId: string, taskId: string, content: string) => Promise<void>;
+  cancelTask?: (teamId: string, taskId: string, reason?: string) => Promise<void>;
+  retryTask?: (teamId: string, taskId: string, comment: string, agentId?: string) => Promise<void>;
 }
 
 export function TaskList({
-  tasks, loading, teamId, members, isTeamV2, emojiLookup,
-  getTaskDetail, deleteTask, deleteTasksBulk, addTaskComment,
+  tasks, loading, teamId, members, isTeamV2, emojiLookup, personLookup,
+  getTaskDetail, deleteTask, deleteTasksBulk, addTaskComment, cancelTask, retryTask,
 }: TaskListProps) {
   const { t } = useTranslation("teams");
   const [selectedTask, setSelectedTask] = useState<TeamTaskData | null>(null);
@@ -45,6 +48,7 @@ export function TaskList({
   const [singleDeleting, setSingleDeleting] = useState(false);
   const taskLookup = useMemo(() => buildTaskLookup(tasks), [tasks]);
   const memberLookup = useMemo(() => buildMemberLookup(members), [members]);
+  const assigneeOptions = useMemo(() => buildAssigneeOptions(members), [members]);
   const { pageItems, pagination, setPage, setPageSize } = usePagination(tasks, { defaultPageSize: 20 });
 
   // "Select all" applies to terminal tasks on the current page only.
@@ -240,8 +244,12 @@ export function TaskList({
                 )}
               </div>
               <span className="flex items-center gap-1 truncate text-sm text-muted-foreground">
-                {ownerEmoji && <span className="text-sm leading-none">{ownerEmoji}</span>}
-                {task.owner_agent_key || "\u2014"}
+                {!task.assignee_user_id && ownerEmoji && (
+                  <span className="text-sm leading-none">{ownerEmoji}</span>
+                )}
+                {(task.assignee_user_id
+                  ? personLookup?.get(task.assignee_user_id) || task.assignee_user_id
+                  : task.owner_agent_key) || "\u2014"}
               </span>
               <span className="text-sm text-muted-foreground">{task.priority}</span>
               <div>
@@ -277,6 +285,9 @@ export function TaskList({
             onClose={() => setSelectedTask(null)}
             getTaskDetail={getTaskDetail}
             deleteTask={deleteTask}
+            cancelTask={cancelTask}
+            retryTask={retryTask}
+            assignees={assigneeOptions}
             onAddComment={addTaskComment}
             taskLookup={taskLookup}
             memberLookup={memberLookup}

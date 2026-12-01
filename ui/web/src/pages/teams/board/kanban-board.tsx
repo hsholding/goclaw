@@ -10,12 +10,13 @@ interface KanbanBoardProps {
   groupBy: GroupBy;
   emojiLookup?: Map<string, string>;
   memberLookup?: Map<string, string>;
+  personLookup?: Map<string, string>;
   taskLookup?: Map<string, string>;
   onTaskClick: (task: TeamTaskData) => void;
   onDeleteTask?: (taskId: string) => void;
 }
 
-export const KanbanBoard = memo(function KanbanBoard({ tasks, isTeamV2, groupBy, emojiLookup, memberLookup, taskLookup, onTaskClick, onDeleteTask }: KanbanBoardProps) {
+export const KanbanBoard = memo(function KanbanBoard({ tasks, isTeamV2, groupBy, emojiLookup, memberLookup, personLookup, taskLookup, onTaskClick, onDeleteTask }: KanbanBoardProps) {
   const grouped = useMemo(() => groupTasksBy(tasks, groupBy), [tasks, groupBy]);
 
   const columns = useMemo(() => {
@@ -42,6 +43,7 @@ export const KanbanBoard = memo(function KanbanBoard({ tasks, isTeamV2, groupBy,
             isTeamV2={isTeamV2}
             emojiLookup={emojiLookup}
             memberLookup={memberLookup}
+            personLookup={personLookup}
             taskLookup={taskLookup}
             onTaskClick={onTaskClick}
             onDeleteTask={onDeleteTask}

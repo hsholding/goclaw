@@ -26,7 +26,7 @@ const maxListTasksRows = 30
 // taskSelectCols is the shared SELECT column list for task queries.
 const taskSelectCols = `t.id, t.team_id, t.tenant_id, t.subject, t.description, t.status, t.owner_agent_id, t.blocked_by, t.priority, t.result, t.user_id, t.channel,
 		 t.task_type, t.task_number, COALESCE(t.identifier,''), t.created_by_agent_id, COALESCE(t.assignee_user_id,''), t.parent_id,
-		 COALESCE(t.chat_id,''), t.metadata, t.locked_at, t.lock_expires_at, COALESCE(t.progress_percent,0), COALESCE(t.progress_step,''),
+		 COALESCE(t.chat_id,''), t.metadata, t.locked_at, t.lock_expires_at, COALESCE(t.progress_percent,0), COALESCE(t.progress_step,''), t.due_at,
 		 t.followup_at, COALESCE(t.followup_count,0), COALESCE(t.followup_max,0), COALESCE(t.followup_message,''), COALESCE(t.followup_channel,''), COALESCE(t.followup_chat_id,''),
 		 COALESCE(t.comment_count,0), COALESCE(t.attachment_count,0),
 		 t.created_at, t.updated_at,
@@ -118,14 +118,17 @@ func (s *SQLiteTeamStore) CreateTask(ctx context.Context, task *store.TeamTaskDa
 
 	_, err = tx.ExecContext(ctx,
 		`INSERT INTO team_tasks (id, team_id, subject, description, status, owner_agent_id, blocked_by, priority, result, user_id, channel,
-		 task_type, task_number, identifier, created_by_agent_id, parent_id, chat_id, metadata, locked_at, lock_expires_at, created_at, updated_at, tenant_id)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 task_type, task_number, identifier, created_by_agent_id, assignee_user_id, due_at, parent_id, chat_id, metadata, locked_at, lock_expires_at, created_at, updated_at, tenant_id)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		task.ID, task.TeamID, task.Subject, task.Description,
 		task.Status, task.OwnerAgentID, blockedByJSON,
 		task.Priority, task.Result,
 		nilStr(task.UserID), nilStr(task.Channel),
 		task.TaskType, taskNumber, task.Identifier,
-		task.CreatedByAgentID, task.ParentID,
+		task.CreatedByAgentID,
+		nilStr(task.AssigneeUserID),
+		task.DueAt,
+		task.ParentID,
 		nilStr(task.ChatID),
 		metaJSON,
 		task.LockedAt, task.LockExpiresAt,
@@ -144,6 +147,7 @@ var allowedTaskUpdateCols = map[string]bool{
 	"description":      true,
 	"priority":         true,
 	"assignee_user_id": true,
+	"due_at":           true,
 	"metadata":         true,
 	"blocked_by":       true,
 	"updated_at":       true,
@@ -505,7 +509,7 @@ func scanTaskRowsJoined(rows *sql.Rows) ([]store.TeamTaskData, error) {
 		var blockedByJSON []byte
 		var assigneeUserID, chatID, progressStep, identifier string
 		var metadataJSON []byte
-		var lockedAt, lockExpiresAt, followupAt nullSqliteTime
+		var lockedAt, lockExpiresAt, dueAt, followupAt nullSqliteTime
 		var followupCount, followupMax int
 		var followupMessage, followupChannel, followupChatID string
 		createdAt, updatedAt := scanTimePair()
@@ -514,7 +518,7 @@ func scanTaskRowsJoined(rows *sql.Rows) ([]store.TeamTaskData, error) {
 			&ownerID, &blockedByJSON, &d.Priority, &result,
 			&userID, &channel,
 			&d.TaskType, &d.TaskNumber, &identifier, &createdByAgentID, &assigneeUserID, &parentID,
-			&chatID, &metadataJSON, &lockedAt, &lockExpiresAt, &d.ProgressPercent, &progressStep,
+			&chatID, &metadataJSON, &lockedAt, &lockExpiresAt, &d.ProgressPercent, &progressStep, &dueAt,
 			&followupAt, &followupCount, &followupMax, &followupMessage, &followupChannel, &followupChatID,
 			&d.CommentCount, &d.AttachmentCount,
 			createdAt, updatedAt,
@@ -557,6 +561,9 @@ func scanTaskRowsJoined(rows *sql.Rows) ([]store.TeamTaskData, error) {
 		}
 		if lockExpiresAt.Valid {
 			d.LockExpiresAt = &lockExpiresAt.Time
+		}
+		if dueAt.Valid {
+			d.DueAt = &dueAt.Time
 		}
 		d.ProgressStep = progressStep
 		if followupAt.Valid {

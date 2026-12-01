@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, Contact, Info, Merge, RefreshCw, Search, Unlink } from "lucide-react";
 import { useUiStore } from "@/stores/use-ui-store";
@@ -21,6 +21,11 @@ import { useContacts } from "./hooks/use-contacts";
 import { useContactMerge } from "./hooks/use-contact-merge";
 import { MergeContactsDialog } from "./merge-contacts-dialog";
 import { ContactsTable } from "./contacts-table";
+import { PeopleTable } from "./people-table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PersonProfileDialog } from "./person-profile-dialog";
+import { useTenantUsersList } from "./hooks/use-tenant-users-list";
+import { personAttr, type TenantUserData } from "@/types/tenant";
 
 const CHANNEL_TYPES = ["telegram", "discord", "slack", "whatsapp", "zalo_oa", "zalo_personal", "feishu", "bitrix24"];
 const PERM_CHANNELS = ["telegram", "discord", "zalo", "slack", "feishu", "bitrix24"] as const;
@@ -51,6 +56,18 @@ export function ContactsPage() {
     offset: (page - 1) * pageSize,
   });
   const { unmerge } = useContactMerge();
+  // Every account linked to a person, for the one-row-per-person view.
+  const { contacts: linkedContacts } = useContacts({ merged: true, contactType: "user", limit: 200 });
+  const [view, setView] = useState<"people" | "accounts">("people");
+
+  // People (tenant users) behind merged contacts, keyed by row ID.
+  const { users: tenantUsers } = useTenantUsersList();
+  const people = useMemo(() => new Map(tenantUsers.map((u) => [u.id, u])), [tenantUsers]);
+  const [editingPerson, setEditingPerson] = useState<TenantUserData | null>(null);
+  const knownLevels = useMemo(
+    () => [...new Set(tenantUsers.map((u) => personAttr(u, "level")).filter(Boolean))].sort(),
+    [tenantUsers],
+  );
 
   const spinning = useMinLoading(fetching);
   const showSkeleton = useDeferredLoading(loading && contacts.length === 0);
@@ -119,6 +136,17 @@ export function ContactsPage() {
         }
       />
 
+      <Tabs value={view} onValueChange={(v) => setView(v === "accounts" ? "accounts" : "people")} className="mt-4">
+        <TabsList>
+          <TabsTrigger value="people">{t("tabs.people")}</TabsTrigger>
+          <TabsTrigger value="accounts">{t("tabs.accounts")}</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="people" className="mt-4">
+          <PeopleTable people={tenantUsers} linkedContacts={linkedContacts} onEditPerson={setEditingPerson} />
+        </TabsContent>
+
+        <TabsContent value="accounts">
       {/* Permissions note */}
       <PermissionsNote />
 
@@ -201,6 +229,8 @@ export function ContactsPage() {
             page={page}
             pageSize={pageSize}
             totalPages={totalPages}
+            people={people}
+            onEditPerson={setEditingPerson}
             onToggleSelect={toggleSelect}
             onToggleSelectAll={toggleSelectAll}
             onPageChange={setPage}
@@ -208,6 +238,16 @@ export function ContactsPage() {
           />
         )}
       </div>
+
+        </TabsContent>
+      </Tabs>
+
+      {/* Person (tenant user) attributes dialog */}
+      <PersonProfileDialog
+        person={editingPerson}
+        knownLevels={knownLevels}
+        onOpenChange={(open) => { if (!open) setEditingPerson(null); }}
+      />
 
       {/* Merge dialog */}
       <MergeContactsDialog

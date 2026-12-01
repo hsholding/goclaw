@@ -13,7 +13,7 @@ flowchart LR
         DC["Discord"]
         SL["Slack"]
         FS["Feishu/Lark"]
-        ZL["Zalo OA"]
+        ZL["Zalo Bot"]
         ZLP["Zalo Personal"]
         WA["WhatsApp"]
     end
@@ -168,11 +168,34 @@ Every channel must implement the base interface:
 | `StreamingChannel` | Real-time streaming updates | Telegram, Slack |
 | `WebhookChannel` | Webhook HTTP handler mounting | Facebook, Feishu/Lark, Pancake |
 | `ReactionChannel` | Status reactions on messages | Telegram, Slack, Feishu |
-| `BlockReplyChannel` | Override gateway block_reply setting | Discord, Feishu/Lark, Pancake, Slack, Zalo OA, Zalo Personal |
-| `ChatBehaviorChannel` | Override gateway chat_behavior setting | Bitrix24, Discord, Feishu/Lark, Pancake, Slack, Telegram, WhatsApp, Zalo OA, Zalo Personal |
+| `ActivityIndicatorChannel` | Ephemeral "agent is working" indicator | Bitrix24 |
+| `BlockReplyChannel` | Override gateway block_reply setting | Discord, Feishu/Lark, Pancake, Slack, Zalo Bot, Zalo Personal |
+| `ChatBehaviorChannel` | Override gateway chat_behavior setting | Bitrix24, Discord, Feishu/Lark, Pancake, Slack, Telegram, WhatsApp, Zalo Bot, Zalo Personal |
 | `ReasoningDeliveryChannel` | Override channel-visible reasoning delivery | Telegram |
 
 `BaseChannel` provides a shared implementation that all channels embed: allowlist matching, `HandleMessage()`, `CheckPolicy()`, and user ID extraction.
+
+### Activity Indicator (`ActivityIndicatorChannel`)
+
+Shows a native, ephemeral "agent is working" indicator while the agent thinks or runs tools,
+so users on non-streaming channels aren't left staring at silence until the final reply. It is
+**not** a chat message — nothing is persisted, no extra LLM call is made.
+
+Driven by the existing agent event stream in `Manager.HandleAgentEvent`:
+
+- `run.started` → `THINKING`, and a conditional heartbeat ticker starts.
+- `tool.call` → status mapped from the tool name (`SEARCHING`, `READING_DOCS`, `GENERATING`,
+  `CONNECTING`, `PROCESSING`) via `resolveToolActivityStatus`.
+- `tool.result` → `ANALYZING`.
+- terminal events → ticker stops.
+
+Because non-streaming turns emit no events during LLM inference, a **conditional heartbeat
+ticker** re-sends the current status only when the run has been idle beyond a threshold — filling
+the gap without spamming. Calls are **best-effort and dropped on rate limit** (they never retry
+into the portal's leaky bucket, so real message sends are never starved).
+
+**Bitrix24** implements it via `imbot.v2.Chat.InputAction.notify` (status codes
+`IMBOT_AGENT_ACTION_*`). Toggle per channel with `activity_indicator` (default on).
 
 ### Webhook Mount
 
@@ -234,22 +257,22 @@ flowchart TD
 
 ## 4. Channel Comparison
 
-| Feature | Telegram | Feishu/Lark | Discord | Slack | WhatsApp | Zalo OA | Zalo Personal |
-|---------|----------|-------------|---------|-------|----------|---------|---------------|
-| Connection | Long polling | WS (default) / Webhook | Gateway events | Socket Mode | Direct protocol (in-process) | Long polling | Internal protocol |
-| DM support | Yes | Yes | Yes | Yes | Yes | Yes (DM only) | Yes |
-| Group support | Yes (mention gating) | Yes | Yes | Yes (mention gating + thread cache) | Yes | No | Yes |
-| Forum/Topics | Yes (per-topic config) | Yes (topic session mode) | -- | -- | -- | -- | -- |
-| Message limit | 4,096 chars | Configurable (default 4,000) | 2,000 chars | 4,000 chars | WhatsApp native limit | 2,000 chars | 2,000 chars |
-| Streaming | Typing indicator | Streaming message cards | Edit "Thinking..." | Edit "Thinking..." (throttled 1s) | No | No | No |
-| Media | Photos, voice, files | Images, files (30 MB) | Files, embeds | Files (download w/ SSRF protection) | Images, audio, video, documents | Images (5 MB) | -- |
-| Speech-to-text | Yes (STT proxy) | -- | -- | -- | -- | -- | -- |
-| Voice routing | Yes (VoiceAgentID) | -- | -- | -- | -- | -- | -- |
-| Rich formatting | Markdown → HTML | Card messages | Markdown | Markdown → mrkdwn | Plain text | Plain text | Plain text |
-| Bot commands | 10+ commands | -- | -- | -- | -- | -- | -- |
-| Tool allow list | Per-topic | -- | -- | -- | -- | -- | -- |
-| Pairing support | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| Status reactions | Yes | Yes | -- | Yes | -- | -- | -- |
+| Feature | Telegram | Feishu/Lark | Discord | Slack | WhatsApp | Zalo Bot | Zalo Personal | Bitrix24 |
+|---------|----------|-------------|---------|-------|----------|---------|---------------|----------|
+| Connection | Long polling | WS (default) / Webhook | Gateway events | Socket Mode | Direct protocol (in-process) | Long polling | Internal protocol | Long polling (REST) |
+| DM support | Yes | Yes | Yes | Yes | Yes | Yes (DM only) | Yes | Yes |
+| Group support | Yes (mention gating) | Yes | Yes | Yes (mention gating + thread cache) | Yes | No | Yes | Yes |
+| Forum/Topics | Yes (per-topic config) | Yes (topic session mode) | -- | -- | -- | -- | -- | -- |
+| Message limit | 4,096 chars | Configurable (default 4,000) | 2,000 chars | 4,000 chars | WhatsApp native limit | 2,000 chars | 2,000 chars | 4,096 chars |
+| Streaming | Typing indicator | Streaming message cards | Edit "Thinking..." | Edit "Thinking..." (throttled 1s) | No | No | No | No |
+| Media | Photos, voice, files | Images, files (30 MB) | Files, embeds | Files (download w/ SSRF protection) | Images, audio, video, documents | Images (5 MB) | -- | Files (20 MB default) |
+| Speech-to-text | Yes (STT proxy) | -- | -- | -- | -- | -- | -- | -- |
+| Voice routing | Yes (VoiceAgentID) | -- | -- | -- | -- | -- | -- | -- |
+| Rich formatting | Markdown → HTML | Card messages | Markdown | Markdown → mrkdwn | Plain text | Plain text | Plain text | Plain text |
+| Bot commands | 10+ commands | -- | -- | -- | -- | -- | -- | -- |
+| Tool allow list | Per-topic | -- | -- | -- | -- | -- | -- | -- |
+| Pairing support | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| Status reactions | Yes | Yes | -- | Yes | -- | -- | -- | -- |
 
 ---
 
@@ -574,6 +597,8 @@ The Discord channel uses the `discordgo` library to connect via the Discord Gate
 - **Typing indicator**: 9-second keepalive while agent processes
 - **Group history**: Pending message buffer for context when mentioned
 - **Thread backfill**: When the bot is mentioned inside a Discord thread, the channel fetches up to 25 prior thread messages before the triggering message through Discord REST, prepends their text as context, and downloads up to 15 prior attachments for the same inbound media pipeline. This is thread-only, bounded to 5 MB per backfilled file with a 30-second timeout, and gracefully falls back to the current message when Discord lacks `READ_MESSAGE_HISTORY` or the REST request fails.
+- **Thread presentation titles**: Where a Discord thread is presented as the current chat, a session, a contact, or a delivery target, its label may be qualified as `thread / parent channel`. This is display-only; routing and selection continue to use stable IDs.
+- **Metadata refresh**: Refreshing the contact cache unions the Discord group IDs stored in contacts with group and parent IDs retained by pending-message history. It directly looks up targets not already resolved from the live guild/channel state, so titles and parent metadata can be backfilled for inactive or archived threads when Discord returns them. The API response includes per-source coverage and individual failures; the gateway emits an INFO summary for every refresh and WARN entries for individual lookup failures. If any target cannot be fetched (for example, it was deleted or the bot lacks permission), the refresh reports failure rather than false success.
 
 ---
 
@@ -637,9 +662,9 @@ The WhatsApp channel connects directly to the WhatsApp network via the multi-dev
 
 ---
 
-## 10. Zalo OA
+## 10. Zalo Bot
 
-The Zalo OA (Official Account) channel connects to the Zalo OA Bot API.
+The Zalo Bot channel uses the official Zalo Bot API via long polling. It connects to a Zalo bot created with Zalo Bot Manager/Creator and does not require a Zalo Official Account.
 
 ### Key Behaviors
 
@@ -656,16 +681,16 @@ The Zalo OA (Official Account) channel connects to the Zalo OA Bot API.
 
 The Zalo Personal channel provides access to personal Zalo accounts using a reverse-engineered protocol. This is an unofficial integration.
 
-### Key Differences from Zalo OA
+### Key Differences from Zalo Bot
 
-| Aspect | Zalo OA | Zalo Personal |
+| Aspect | Zalo Bot | Zalo Personal |
 |--------|---------|---------------|
 | Protocol | Official Bot API | Reverse-engineered (zcago, MIT) |
 | DM support | Yes | Yes |
 | Group support | No | Yes |
 | Default DM policy | `pairing` | `allowlist` (restrictive) |
 | Default group policy | N/A | `allowlist` (restrictive) |
-| Authentication | API credentials | Pre-loaded credentials or QR scan |
+| Authentication | Bot credentials | Pre-loaded credentials or QR scan |
 | Risk | None | Account may be locked/banned |
 
 ### Security Warning
@@ -678,6 +703,159 @@ Zalo Personal uses an unofficial, reverse-engineered protocol. The account used 
 - Exponential backoff up to 60 seconds
 - Special handling for error code 3000: 60-second initial delay
 - Typing controller per thread
+
+### Media Retention
+
+Every attachment a person sends, and every file the bot sends back, is
+persisted to `{workspace}/<agent>/<user>/.uploads/` and nothing used to remove
+it: a public bot handling photos, PDFs and video fills a VPS disk within weeks.
+Long-term storage belongs in Google Drive; the local directory is a cache of
+what is still warm.
+
+`internal/mediaretention` sweeps on a schedule (default every 6 hours), started
+from `cmd/gateway_media_retention.go`.
+
+**What it may touch is a whitelist, not a blacklist.** The sweep is given the
+workspace root but collects files only from directories named `.uploads` (where
+the agent loop persists channel media, `internal/agent/media.go`) or `.media`
+(the older session-scoped store), at any depth. The rest of the workspace —
+`SOUL.md`, memory, skills, anything the agent has written — is never scanned,
+so it can never be a candidate. A new kind of file added to the workspace
+tomorrow is safe by default.
+
+**The rule it will not break:** a file never leaves local disk unless Drive
+already holds the same bytes. A file past its age, or the oldest file when the
+directory is over budget, is uploaded to Drive first — **privately, with no
+shareable link** — and removed only once Drive confirms it. If Drive is not
+connected, or the upload fails, the file stays exactly where it is. Running out
+of disk is a problem; losing somebody's document is a worse one.
+
+"Already on Drive" is answered by Drive itself, via the `goclawSHA256`
+`appProperties` hash each upload records (`Client.FindByHash`), not by a local
+ledger that could drift out of step. That is also why a file the bot already
+sent with a public Drive link is removed without being uploaded twice.
+
+| Setting | Config (`media`) | Env | Default |
+|---------|------------------|-----|---------|
+| Age limit | `retention_days` | `GOCLAW_MEDIA_RETENTION_DAYS` | 30 days |
+| Size cap | `max_gb` | `GOCLAW_MEDIA_MAX_GB` | 20 GB |
+| Sweep interval | `sweep_hours` | `GOCLAW_MEDIA_SWEEP_HOURS` | 6 hours |
+| Off switch | `disabled` | `GOCLAW_MEDIA_RETENTION_DISABLED` | off |
+
+A negative `retention_days` or `max_gb` turns that one rule off while leaving
+the other in force. Further guards:
+
+- Files are archived oldest first, and only until the directory fits — the
+  size cap does not empty the cache, it trims it.
+- A file modified within the last hour is never removed, even far over budget:
+  it may still be being written or sent.
+- At most 500 files are archived per sweep, so a first run over a large backlog
+  does not spend hours in Drive's API. The rest wait for the next sweep.
+- Emptied per-session subdirectories are pruned; the `.uploads` directories
+  themselves are kept, because the agent loop expects to find them.
+
+### Slash Commands
+
+A message that starts with a registered command word is answered by the gateway
+itself, never by the model. Before this, "/help" was handed to the LLM like any
+other message and answered from its own imagination, listing commands that did
+not exist.
+
+**Every command is the owner's.** Anyone else who types one — `/help` included,
+or a mistyped command word — gets one fixed refusal ("slash commands are
+reserved for the account owner; just write normally"), which names no command.
+They ask the bot in words instead.
+
+| Command | Aliases | What it does |
+|---------|---------|--------------|
+| `/help` | `/?`, `/lenh`, `/trogiup` | lists the commands |
+| `/moi` | `/new`, `/reset` | starts a new conversation in this chat |
+| `/dung` | `/stop`, `/huy` | cancels what is running for this chat |
+| `/model [n]` | `/m` | shows the model in use and the numbered alternatives; with a number, switches |
+| `/swmodel [n]` | `/sw`, `/doimodel` | switches to the numbered model |
+| `/viec` | `/congviec`, `/task` | tasks given to the caller, nearest deadline first |
+| `/viecgiao` | `/giaoviec`, `/viecdagiao` | tasks the caller handed out, with each one's progress |
+| `/viectre` | `/viectrehan`, `/trehan` | tasks past their deadline, either side of them |
+| `/tinhtrang` | `/status` | agent, model, channel, message and token counts for this conversation |
+| `/check` | `/kiemtra`, `/nhansu` | owner, DM only: who in the company can chat with the bot, who cannot yet, and who only Ant CRM knows |
+| `/kichhoat <names>` | `/activate` | owner, DM only: lets people chat with the bot and has it write first; previews, then `/kichhoat ok` |
+| `/thuhoi <names>` | `/revoke` | owner, DM only: unlinks people's accounts so the bot stops answering them; previews, then `/thuhoi ok` |
+| `/vui bat\|tat [it\|vua\|nhieu]` | `/funmode`, `/camxuc` | owner: "chế độ vui" — the bot drops a reaction now and then on group messages that did not tag it. In a group (tag the bot) it switches that group; in a DM it takes the group's name; `/vui` alone shows the state or lists the groups it is on in |
+
+`/kichhoat` finds each person's Zalo account itself, because staff often do not
+know they must write to the bot first: by the phone number Ant CRM holds for
+them, else in a group where the bot and the owner both are and a member's
+name carries two words of the person's full name (given name included). The
+preview lists every match and every person it could not place; nothing is
+linked or sent until `/kichhoat ok`. Then, one person at a time: add them to
+the directory if only Ant CRM knew them (staff level), link the account, send a
+friend request and a first message. The texts come from `staff-welcome.txt` and
+`staff-friend-note.txt` in the data directory (`{ten}` = "anh Thảo",
+`{xung_ho}` = "anh"), else from the i18n catalog. At most 10 people per run,
+since Zalo rate-limits phone searches and friend requests. Code:
+`internal/tools/staff_access.go`, `cmd/gateway_staff_access.go`.
+
+`/vui` is off in every group until switched on, per group, in the system
+config key `fun_reactions.groups`. Only messages from the company's own people
+(internal in the directory) that do not tag the bot qualify, 07:00–23:00. The
+reaction follows the message: a greeting gets "Chào"/"Hi", a question
+"Hỏi?"/"?" (sometimes a tease), good news or a photo "𝗦𝗛𝗢𝗪"/"𝗩𝗶𝗽",
+somebody who sounds down only "Dạ 💗", and the owner never a teasing one.
+Levels: `it` (≈1 in 10 messages, 30 min apart, 5/day), `vua` (≈1 in 5, 15 min,
+10/day, the default), `nhieu` (≈1 in 3, 5 min, 20/day); one person at most
+once an hour (30 min at `nhieu`); a 5–30 s pause before reacting. The list is
+built in (`internal/funreact/pick.go`); `fun-reactions.json` in the data
+directory replaces it, in Ant CRM's format (`key`, `rIcon`), optionally with
+`loai` and `an_toan`. rType is derived from the icon (the same hash Ant CRM
+uses), never sent as -1. Code: `internal/funreact`,
+`internal/channels/zalo/personal/funreact.go`, `cmd/gateway_fun_reactions.go`.
+
+Pieces:
+
+- `internal/channels/chatcmd` — the registry and the parser. Both the channel
+  (to recognise a command) and the gateway (to run it) read the same list, so
+  what `/help` advertises and what the gateway answers cannot drift apart.
+- `internal/channels/zalo/personal/commands.go` — recognises the command and
+  marks the inbound message with `chat_command` / `chat_command_args`.
+- `cmd/gateway_chat_commands.go` — runs it. Commands are taken out of the
+  inbound stream *before* the debouncer, so a command is never merged with the
+  message typed just before it.
+
+Parsing is deliberately narrow: the command word must start with an ASCII
+letter (or be `?`), contain only ASCII letters, digits, `_`, `-` or `?`, be at
+most 20 characters, and end at a space. A file path (`/Users/me/report.pdf`), a
+date (`/10/11`, `/2024-01-01`), the tail of "24/7" or a Vietnamese word with
+diacritics is left alone and reaches the agent as an ordinary message. A
+well-formed word that is *not* in the registry gets a "no such command" reply
+(owner only) rather than being passed to the model.
+
+In a group the bot's @mention comes first ("@Khởi Tâm /viec"). The channel cuts
+off only the mention spans Zalo reports (UTF-16 `pos`/`len`) that open the
+message, then checks for a command. It never guesses where a display name ends:
+the earlier "drop everything from @ to the first /" rule turned "@Khởi Tâm bot
+để chạy 24/7 thì chạy bằng gì" into the command `/7`.
+
+Authorisation: commands gate on the same person levels that guard granting
+directory access (`GOCLAW_DIRECTORY_GRANT_LEVELS`, default `chu,owner`),
+resolved from the platform sender ID through the contact merge — never from a
+display name or from the message text. The check runs before the command name
+is looked up; a refusal logs `security.chat_command.denied`.
+
+**Model switching** stores the choice on the *session*, in session metadata
+(`model_override` / `provider_override`), so one person switching model in their
+own chat does not change the model for everyone else talking to the same bot.
+The choice is read back in `processNormalMessage` and applied as
+`RunRequest.ModelOverride` / `ProviderOverride`. The menu is not free text: the
+only models offered are the agent's configured model (always number 1) and its
+configured fallback candidates, so a chat message cannot name an arbitrary
+model. Picking number 1 clears the override rather than pinning it, returning
+the conversation to the agent's own configuration.
+
+**Language.** Command replies are written by the gateway, so they use the
+operator's configured language rather than the sender's: `default_locale` under
+`system_messages` in the config file, or the `GOCLAW_DEFAULT_LOCALE` environment
+variable (`en`, `vi`, `zh`, `ko`, `ru`). Unset means English. The strings live
+in the `cmd.*` keys of `internal/i18n`.
 
 ---
 
@@ -716,12 +894,31 @@ Default behavior is privacy-first:
 - Runs by manual trigger, message cap, or interval.
 - New extraction tables store metadata, summaries, topics/entities, confidence,
   status, and redaction counts, but not raw message bodies.
+- Tenant admins may append non-secret extraction instructions globally from
+  `/config` with `system_configs["channel_memory.extraction.custom_prompt"]`,
+  per channel with `channel_instances.config.passive_memory.custom_prompt`, and
+  per Discord group/history key with
+  `channel_instances.config.passive_memory.group_custom_prompts`. These prompts
+  append after the built-in extraction instructions in global, channel, then
+  group order; they do not replace redaction or strict JSON requirements.
+- Discord extraction input includes best-effort channel context when available:
+  channel/thread ID, channel name, parent channel, category, and history key.
+  Lookup failures fall back to IDs and do not fail extraction.
+- Discord passive-memory metadata retains raw `group_title` and
+  `parent_group_title` as separate fields. A qualified thread label such as
+  `thread / parent channel` is presentation-only and is not written back into
+  either raw field.
+- New Discord pending history rows include display name, handle when available,
+  and stable Discord user ID in sender/reply labels to make extracted facts less
+  ambiguous when display names change.
 
 Approved items write an `episodic_summaries` row with `source_type='channel'`
 and a deterministic `source_id`; existing consolidation workers then handle KG
-promotion. Reject/delete prevents later writes. Delete also removes the linked
-episodic row when one exists; already-promoted KG nodes are not synchronously
-deleted in v1.
+promotion. Candidate `topics` and `entities` are forwarded to KG extraction as
+disambiguation hints only; they do not create graph nodes or relations unless
+the approved summary supports the fact. Reject/delete prevents later writes.
+Delete also removes the linked episodic row when one exists; already-promoted KG
+nodes are not synchronously deleted in v1.
 
 ---
 
@@ -781,12 +978,53 @@ flowchart TD
 
 ---
 
+## 16. Bitrix24
+
+The Bitrix24 channel connects to a Bitrix24 portal via the `imbot.v2.*` REST API. Authentication uses an app token with `imbot` scope.
+
+### Key Behaviors
+
+- **Text limit**: 4,096 characters per message with automatic splitting at newlines
+- **Media support**: Both inbound and outbound file transfers with MIME preservation
+- **Default DM policy**: `"pairing"` (requires pairing code)
+- **Pairing debounce**: 60-second debounce on pairing instructions
+- **Media max size**: Configurable `media_max_mb` (default 20 MB) applies symmetrically to inbound downloads and outbound uploads
+
+### Inbound Media
+
+When a user sends a file to the bot:
+1. Resolve file metadata via `imbot.v2.File.download` → obtain one-time authenticated download URL
+2. Stream file to temp directory, preserving MIME type
+3. Forward to agent via `bus.MediaFile` with original filename
+4. Agent pipeline routes to appropriate reader (`read_image`, `read_document`, `read_audio`, `read_video`)
+
+**Configuration**: Size cap via `media_max_mb` (per `channel_instance` or config default). Oversized files are silently skipped (best-effort).
+
+### Outbound Media
+
+Agent-produced media files are uploaded to the chat via `imbot.v2.File.upload`:
+1. Read file from workspace
+2. Encode as base64
+3. POST to `imbot.v2.File.upload` with bot ID and chat ID
+4. Upload succeeds atomically: file is stored in portal Drive, attached to chat, and posted in a single REST call
+
+**Configuration**: Size cap via same `media_max_mb` knob (symmetric with inbound).
+
+### OAuth Scope
+
+The bot app must have the `imbot` scope granted. The `disk` scope is **not** required — all file operations are scoped to the message thread context.
+
+**Implementation**: `internal/channels/bitrix24/download.go` (inbound), `send_media.go` (outbound). New `BaseChannel.HandleMessageMedia()` method (in `internal/channels/channel.go`) centralizes media-aware message handling across all channels.
+
+---
+
 ## File Reference
 
 | Module | Path | Purpose |
 |---|---|---|
-| Channel core | `internal/channels/` | `Channel` interface, `BaseChannel`, `Manager` (StartAll/StopAll), outbound dispatcher, DB instance loader |
-| Platform adapters | `internal/channels/{telegram,feishu,discord,slack,whatsapp,zalo}/` | Per-platform: message handling, formatting, streaming, reactions, media, pairing |
+| Channel core | `internal/channels/` | `Channel` interface, `BaseChannel` (incl. `HandleMessageMedia()` method), `Manager` (StartAll/StopAll), outbound dispatcher, DB instance loader |
+| Platform adapters | `internal/channels/{telegram,feishu,discord,slack,whatsapp,zalo,bitrix24}/` | Per-platform: message handling, formatting, streaming, reactions, media, pairing |
+| Bitrix24 media | `internal/channels/bitrix24/download.go`, `send_media.go` | Inbound file download via `imbot.v2.File.download`, outbound upload via `imbot.v2.File.upload` |
 | Audio / STT | `internal/audio/` | Audio manager, STT chain resolution, legacy STT bridge |
 | Pairing & routing | `internal/store/pg/pairing.go`, `cmd/gateway_consumer.go` | Pairing code persistence, inbound message routing and cancel interception |
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/nextlevelbuilder/goclaw/internal/audio"
@@ -16,6 +17,7 @@ import (
 	"github.com/nextlevelbuilder/goclaw/internal/store"
 	"github.com/nextlevelbuilder/goclaw/internal/store/pg"
 	"github.com/nextlevelbuilder/goclaw/internal/tools"
+	"github.com/nextlevelbuilder/goclaw/internal/webhooks"
 )
 
 // httpHandlers bundles the results of wireHTTP() for passing to wireHTTPHandlersOnServer.
@@ -32,6 +34,7 @@ type httpHandlers struct {
 	secureCLI        *httpapi.SecureCLIHandler
 	secureCLIGrant   *httpapi.SecureCLIGrantHandler
 	mcpUserCreds     *httpapi.MCPUserCredentialsHandler
+	mcpOAuth         *httpapi.MCPOAuthHandler
 }
 
 // wireHTTPHandlersOnServer registers all HTTP handler objects onto the gateway server.
@@ -64,10 +67,13 @@ func (d *gatewayDeps) wireHTTPHandlersOnServer(
 		d.server.SetMCPHandler(h.mcp)
 	}
 	if h.mcpUserCreds != nil {
-		if mcpPool != nil {
-			h.mcpUserCreds.SetPoolEvictor(mcpPool)
-		}
 		d.server.SetMCPUserCredentialsHandler(h.mcpUserCreds)
+	}
+	if h.mcpOAuth != nil {
+		if mcpPool != nil {
+			h.mcpOAuth.SetEvictor(mcpPool)
+		}
+		d.server.SetMCPOAuthHandler(h.mcpOAuth)
 	}
 	if h.channelInstances != nil {
 		d.server.SetChannelInstancesHandler(h.channelInstances)
@@ -136,6 +142,8 @@ func (d *gatewayDeps) wireHTTPHandlersOnServer(
 		})
 	}
 
+	d.server.SetBrandingAssetsHandler(httpapi.NewBrandingAssetsHandler(d.dataDir))
+
 	// Usage analytics API
 	if d.pgStores.Snapshots != nil {
 		d.server.SetUsageHandler(httpapi.NewUsageHandler(d.pgStores.Snapshots, d.pgStores.UsageEvents, d.pgStores.DB))
@@ -179,9 +187,13 @@ func (d *gatewayDeps) wireHTTPHandlersOnServer(
 
 		// Webhook admin CRUD — available in all editions (Standard + Lite).
 		// Runtime routes (/v1/webhooks/message, /v1/webhooks/llm) are mounted by phases 05/06.
+		// adminH is captured so the test endpoint (POST /v1/webhooks/{id}/test) can be wired
+		// with the runtime invokers (llm/message handlers) once they are constructed below.
+		var adminH *httpapi.WebhooksAdminHandler
 		if d.pgStores != nil && d.pgStores.Webhooks != nil {
-			adminH := httpapi.NewWebhooksAdminHandler(
+			adminH = httpapi.NewWebhooksAdminHandler(
 				d.pgStores.Webhooks,
+				d.pgStores.WebhookCalls,
 				d.pgStores.Tenants,
 				d.msgBus,
 			)
@@ -191,13 +203,14 @@ func (d *gatewayDeps) wireHTTPHandlersOnServer(
 
 		// Webhook message endpoint — Standard edition only (channels required).
 		// Phase 05b: POST /v1/webhooks/message → sync channel send (text + optional media).
+		var msgH *httpapi.WebhookMessageHandler
 		if edition.Current().AllowsChannels() &&
 			d.pgStores != nil &&
 			d.pgStores.Webhooks != nil &&
 			d.pgStores.WebhookCalls != nil &&
 			d.pgStores.ChannelInstances != nil &&
 			d.channelMgr != nil {
-			msgH := httpapi.NewWebhookMessageHandler(
+			msgH = httpapi.NewWebhookMessageHandler(
 				d.channelMgr,
 				d.pgStores.ChannelInstances,
 				d.pgStores.WebhookCalls,
@@ -212,19 +225,28 @@ func (d *gatewayDeps) wireHTTPHandlersOnServer(
 		// Phase 06: POST /v1/webhooks/llm → sync agent run (≤30s) or async enqueue.
 		// LocalhostOnly enforcement is handled by WebhookAuthMiddleware at request time.
 		// lane=nil → handler self-creates internal default lane (4-slot).
+		var llmH *httpapi.WebhookLLMHandler
 		if d.pgStores != nil &&
 			d.pgStores.Webhooks != nil &&
 			d.pgStores.WebhookCalls != nil &&
 			d.agentRouter != nil {
-			llmH := httpapi.NewWebhookLLMHandler(
+			llmH = httpapi.NewWebhookLLMHandler(
 				d.agentRouter,
 				d.pgStores.WebhookCalls,
 				d.pgStores.Webhooks,
 				sharedWebhookLimiter, // K10: shared limiter
 				nil,                  // lane: nil → internal default (4-slot); configurable in future via cfg
+				webhooks.ResolveTimeoutSec(d.cfg.Gateway.WebhookSyncTimeoutSec),
+				webhooks.ResolveStream(d.cfg.Gateway.WebhookStream),
 			)
 			llmH.SetEncKey(webhookEncKey) // K6: decrypt secret at HMAC verify time
 			d.server.SetWebhookLLMHandler(llmH)
+		}
+
+		// Wire the admin test endpoint with runtime invokers. msgH is nil on Lite — the
+		// admin handler guards on nil and rejects message tests there.
+		if adminH != nil {
+			adminH.SetTesters(llmH, msgH)
 		}
 	}
 
@@ -236,6 +258,40 @@ func (d *gatewayDeps) wireHTTPHandlersOnServer(
 	// Memory management API
 	if d.pgStores != nil && d.pgStores.Memory != nil {
 		d.server.SetMemoryHandler(httpapi.NewMemoryHandler(d.pgStores.Memory, d.pgStores.Agents))
+	}
+
+	// Ant CRM webhook receiver. Mounted even before the shared secret is
+	// handed over: with no secret it refuses every delivery with 503, which
+	// tells the other side "the route is here, this gateway is not ready" —
+	// where a 404 would be indistinguishable from the request never having
+	// reached GoClaw at all.
+	if d.pgStores != nil && d.pgStores.DB != nil {
+		secret := strings.TrimSpace(os.Getenv(AntCRMWebhookSecretEnv))
+		deliveries := pg.NewAntCRMDeliveryStore(d.pgStores.DB)
+		h := httpapi.NewAntCRMWebhookHandler(secret, deliveries)
+		// What happens after a delivery is accepted: work out who needs to
+		// hear about it, group a bulk change into one message per person,
+		// and send. Left unwired when there is no Zalo channel or no CRM
+		// client — the endpoint then still accepts and records deliveries,
+		// which is what keeps Ant CRM from retrying them for ever.
+		d.antCRMWebhook = h
+		d.server.SetAntCRMWebhookHandler(h)
+		slog.Info("ant crm webhook receiver mounted",
+			"path", "/v1/integrations/ant-crm/webhook", "secret_configured", secret != "")
+
+		// HS Studio's video notices share the delivery ledger under their
+		// own key prefix. Mounted without a key too, for the same reason.
+		hsKey := strings.TrimSpace(os.Getenv(HSStudioWebhookKeyEnv))
+		hs := httpapi.NewHSStudioWebhookHandler(hsKey, deliveries)
+		d.hsStudioWebhook = hs
+		d.server.SetHSStudioWebhookHandler(hs)
+		slog.Info("hs studio webhook receiver mounted",
+			"path", "/v1/integrations/hs-studio/webhook", "key_configured", hsKey != "")
+		// Where HS Studio pulls the approved A&K document, with the same key.
+		if dh := newHSStudioDocHandler(d.pgStores.SystemConfigs); dh != nil {
+			d.server.SetHSStudioDocHandler(dh)
+			slog.Info("hs studio document mounted", "path", "/v1/integrations/hs-studio/kien-thuc/{slug}", "key_configured", hsKey != "")
+		}
 	}
 
 	// Knowledge graph API
@@ -325,6 +381,9 @@ func (d *gatewayDeps) wireHTTPHandlersOnServer(
 		// Wire WS method — provider nil means each request resolves key via secretStore at HTTP layer.
 		// For WS, use same cache. Provider is resolved via secretStore at WS level in a future phase.
 		methods.NewVoicesMethods(voiceCache, nil).Register(d.server.Router())
+		// Wire the same cache + secret store into the CRUD MCP server (see
+		// internal/mcp/crud_server.go, mounted at /api/mcp/ in BuildMux()).
+		d.server.SetVoiceCache(voiceCache, secretStore)
 	}
 
 	// TTS synthesize endpoint — shares audio.Manager with setupTTS.

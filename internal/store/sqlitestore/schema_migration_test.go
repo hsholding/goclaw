@@ -265,6 +265,10 @@ func openTestDBAtVersion(t *testing.T, targetVersion int) *sql.DB {
 	// Undo columns added by migrations after targetVersion.
 	// SQLite DROP COLUMN support varies, so recreate affected tables.
 
+	if targetVersion < 61 {
+		stripDueAt(t, db)
+	}
+
 	// Phase 03 (v15 → v16) adds:
 	//   - team_task_attachments.base_name
 	//   - vault_documents.path_basename
@@ -376,4 +380,20 @@ func openTestDBAtVersion(t *testing.T, targetVersion int) *sql.DB {
 	// Set version back to target.
 	db.Exec("UPDATE schema_version SET version = ?", targetVersion)
 	return db
+}
+
+// stripDueAt removes team_tasks.due_at and the indexes over it.
+//
+// These tests build a database from the FULL schema and then rewind the
+// version number. Migration 60 adds that column, and SQLite has no
+// "ADD COLUMN IF NOT EXISTS", so the column has to be taken back out or the
+// migration fails with "duplicate column name". Any test that rewinds below
+// v61 needs this.
+func stripDueAt(t *testing.T, db *sql.DB) {
+	t.Helper()
+	db.Exec(`DROP INDEX IF EXISTS idx_tt_due`)
+	db.Exec(`DROP INDEX IF EXISTS idx_tt_assignee_scope`)
+	if _, err := db.Exec(`ALTER TABLE team_tasks DROP COLUMN due_at`); err != nil {
+		t.Fatalf("strip team_tasks.due_at: %v", err)
+	}
 }

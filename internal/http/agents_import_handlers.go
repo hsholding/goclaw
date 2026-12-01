@@ -55,6 +55,9 @@ func (h *AgentsHandler) handleImportPreview(w http.ResponseWriter, r *http.Reque
 	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxImportBodySize)
+	// Uploads above the in-memory limit spill to temp files that net/http does
+	// not remove for a handler-parsed form; clean them up when the handler returns.
+	defer removeMultipartTempFiles(r)
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		writeError(w, http.StatusBadRequest, protocol.ErrInvalidRequest, i18n.T(locale, i18n.MsgInvalidRequest, "multipart parse: "+err.Error()))
 		return
@@ -104,6 +107,9 @@ func (h *AgentsHandler) handleImport(w http.ResponseWriter, r *http.Request) {
 	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxImportBodySize)
+	// Uploads above the in-memory limit spill to temp files that net/http does
+	// not remove for a handler-parsed form; clean them up when the handler returns.
+	defer removeMultipartTempFiles(r)
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		writeError(w, http.StatusBadRequest, protocol.ErrInvalidRequest, i18n.T(locale, i18n.MsgInvalidRequest, "multipart parse: "+err.Error()))
 		return
@@ -165,6 +171,9 @@ func (h *AgentsHandler) handleMergeImport(w http.ResponseWriter, r *http.Request
 	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxImportBodySize)
+	// Uploads above the in-memory limit spill to temp files that net/http does
+	// not remove for a handler-parsed form; clean them up when the handler returns.
+	defer removeMultipartTempFiles(r)
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		writeError(w, http.StatusBadRequest, protocol.ErrInvalidRequest, i18n.T(locale, i18n.MsgInvalidRequest, "multipart parse: "+err.Error()))
 		return
@@ -210,4 +219,12 @@ func (h *AgentsHandler) handleMergeImport(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, http.StatusOK, summary)
+}
+
+// removeMultipartTempFiles deletes the temp files backing a parsed multipart
+// form. Safe to call when the form was never parsed.
+func removeMultipartTempFiles(r *http.Request) {
+	if r.MultipartForm != nil {
+		_ = r.MultipartForm.RemoveAll()
+	}
 }

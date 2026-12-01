@@ -27,6 +27,8 @@ const (
 	ExecDefaultTimeoutSeconds = 60
 	ExecMinTimeoutSeconds     = 1
 	ExecMaxTimeoutSeconds     = 3600
+
+	delegatedExecSandboxRequiredError = "delegated artifact exec requires an active sandbox manager and sandbox key; host execution is not allowed"
 )
 
 // Dangerous command patterns organized into configurable deny groups.
@@ -60,6 +62,13 @@ type ExecTool struct {
 	// Per-agent overrides from context (store.WithShellDenyGroups) win per-key.
 	// Updated at startup and via TopicConfigChanged pub/sub for runtime reload.
 	globalDenyGroups map[string]bool
+	// permStore gates who may make the agent run commands (store.CheckExecPermission).
+	permStore store.ConfigPermissionStore
+}
+
+// SetConfigPermStore wires the per-person exec gate. Implements ConfigPermAware.
+func (t *ExecTool) SetConfigPermStore(s store.ConfigPermissionStore) {
+	t.permStore = s
 }
 
 // SetCommandKeywordAllowlist replaces the scoped credentialed CLI keyword
@@ -244,6 +253,20 @@ func (t *ExecTool) Execute(ctx context.Context, args map[string]any) *Result {
 	// Reject NUL bytes — they cause silent shell truncation enabling injection.
 	if strings.ContainsRune(command, '\x00') {
 		return ErrorResult("command contains invalid NUL byte")
+	}
+
+	// Who asked: an explicit exec deny for this person stops here, before any
+	// credential, sandbox or approval handling.
+	if err := store.CheckExecPermission(ctx, t.permStore); err != nil {
+		return ErrorResult(err.Error())
+	}
+
+	// Delegation artifact runs are a physical isolation boundary. Reject before
+	// credential lookup, adapter preparation, approval prompts, or ordinary
+	// command handling unless execution can be routed into an identified sandbox.
+	if IsDelegationArtifactRun(ctx) &&
+		(t.sandboxMgr == nil || ToolSandboxKeyFromCtx(ctx) == "") {
+		return ErrorResult(delegatedExecSandboxRequiredError)
 	}
 
 	// Normalize command before all deny checks: NFKC + zero-width strip prevents
@@ -655,14 +678,17 @@ func (t *ExecTool) executeInSandbox(ctx context.Context, command, cwd, sandboxKe
 	if err != nil {
 		return ErrorResult(err.Error())
 	}
-	containerCwd, cwdErr := sandboxCwdForHostPath(cwd, mountWorkspace, sandbox.DefaultContainerWorkdir)
+	containerCwd, cwdErr := sandboxCwdForHostPath(cwd, mountWorkspace, sandboxContainerWorkdir(ctx))
 	if cwdErr != nil {
 		return ErrorResult(fmt.Sprintf("sandbox path mapping: %v", cwdErr))
 	}
 
-	sb, err := t.sandboxMgr.Get(ctx, sandboxKey, mountWorkspace, SandboxConfigFromCtx(ctx))
+	sb, err := acquireToolSandbox(ctx, t.sandboxMgr, sandboxKey, mountWorkspace)
 	if err != nil {
 		if errors.Is(err, sandbox.ErrSandboxDisabled) {
+			if IsDelegationArtifactRun(ctx) {
+				return ErrorResult(delegatedExecSandboxRequiredError)
+			}
 			return t.executeOnHost(ctx, command, cwd)
 		}
 		// Docker unavailable (binary missing, daemon down) → fail closed.

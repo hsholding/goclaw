@@ -232,6 +232,49 @@ func TestRetryDo_SuccessAfterRetries(t *testing.T) {
 	}
 }
 
+func TestRetryDo_LongRetryAfterGivesUpAtOnce(t *testing.T) {
+	cfg := RetryConfig{Attempts: 3, MinDelay: time.Millisecond, MaxDelay: 10 * time.Millisecond}
+	var calls int
+	start := time.Now()
+	_, err := RetryDo(context.Background(), cfg, func() (string, error) {
+		calls++
+		return "", &HTTPError{Status: 503, Body: "all accounts locked", RetryAfter: 2 * time.Minute}
+	})
+	if err == nil || calls != 1 {
+		t.Fatalf("calls=%d err=%v; want one call and the error back", calls, err)
+	}
+	if took := time.Since(start); took > time.Second {
+		t.Fatalf("waited %v on a two-minute Retry-After", took)
+	}
+}
+
+func TestRetryDo_ShortRetryAfterIsStillHonored(t *testing.T) {
+	cfg := RetryConfig{Attempts: 3, MinDelay: time.Millisecond, MaxDelay: 10 * time.Millisecond}
+	var calls int
+	_, err := RetryDo(context.Background(), cfg, func() (string, error) {
+		calls++
+		if calls < 3 {
+			return "", &HTTPError{Status: 429, Body: "slow down", RetryAfter: 5 * time.Millisecond}
+		}
+		return "ok", nil
+	})
+	if err != nil || calls != 3 {
+		t.Fatalf("calls=%d err=%v; want success on the third call", calls, err)
+	}
+}
+
+func TestRetryDo_WithoutRetryTriesOnce(t *testing.T) {
+	cfg := RetryConfig{Attempts: 3, MinDelay: time.Millisecond, MaxDelay: 10 * time.Millisecond}
+	var calls int
+	_, err := RetryDo(WithoutRetry(context.Background()), cfg, func() (string, error) {
+		calls++
+		return "", &HTTPError{Status: 503, Body: "unavailable"}
+	})
+	if err == nil || calls != 1 {
+		t.Fatalf("calls=%d err=%v; want one call", calls, err)
+	}
+}
+
 func TestRetryDo_NonRetryableError_NoRetry(t *testing.T) {
 	cfg := RetryConfig{Attempts: 5, MinDelay: time.Millisecond}
 	var calls int

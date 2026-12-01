@@ -103,9 +103,37 @@ func IsRetryableError(err error) bool {
 	return false
 }
 
+// maxHonoredRetryAfter is the longest Retry-After RetryDo will sit out. A
+// server that asks for more (9router sends ~2 min once every account behind a
+// model is locked) is not coming back within one chat turn: holding the user
+// for it only delays the fallback model or the error.
+const maxHonoredRetryAfter = 30 * time.Second
+
+type noRetryKey struct{}
+
+// WithoutRetry makes RetryDo try once and return the first error. A model
+// fallback chain sets it on each candidate that has another one behind it,
+// so a failing model hands over to the next at once instead of being retried.
+func WithoutRetry(ctx context.Context) context.Context {
+	return context.WithValue(ctx, noRetryKey{}, true)
+}
+
+func retryDisabled(ctx context.Context) bool {
+	off, _ := ctx.Value(noRetryKey{}).(bool)
+	return off
+}
+
+func retryAfterOf(err error) time.Duration {
+	var httpErr *HTTPError
+	if errors.As(err, &httpErr) {
+		return httpErr.RetryAfter
+	}
+	return 0
+}
+
 // RetryDo executes fn with retry logic using exponential backoff and jitter.
 func RetryDo[T any](ctx context.Context, cfg RetryConfig, fn func() (T, error)) (T, error) {
-	if cfg.Attempts <= 0 {
+	if cfg.Attempts <= 0 || retryDisabled(ctx) {
 		cfg.Attempts = 1
 	}
 
@@ -122,6 +150,11 @@ func RetryDo[T any](ctx context.Context, cfg RetryConfig, fn func() (T, error)) 
 
 		// Don't retry if not retryable or last attempt
 		if !IsRetryableError(err) || attempt == cfg.Attempts {
+			return zero, err
+		}
+		if wait := retryAfterOf(err); wait > maxHonoredRetryAfter {
+			slog.Info("provider retry skipped: server asked for a long wait",
+				"retry_after", wait, "attempt", attempt, "error", err.Error())
 			return zero, err
 		}
 

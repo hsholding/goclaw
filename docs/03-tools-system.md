@@ -98,11 +98,11 @@ The agent loop also uses this metadata for parallel tool-call scheduling. Only r
 
 | Tool | Description |
 |---|---|
-| `memory_search` | Search memory documents (BM25 + vector hybrid) — returns L1 abstracts |
+| `memory_search` | Search memory documents and episodic memory — supports episodic `created_at` filters via `timeRange`, `createdAfter`, and `createdBefore` |
 | `memory_get` | Retrieve a specific memory document by ID |
 | `memory_expand` | Load full episodic memory content (L2 deep retrieval) |
 
-Memory layers: L1 (`memory_search`) returns ranked abstracts; L2 (`memory_expand`) loads the full summary for a given episodic ID.
+Memory layers: L1 (`memory_search`) returns ranked abstracts; L2 (`memory_expand`) loads the full summary for a given episodic ID. Use `query: "*"` with an episodic time filter to list recent episodic memories without running document search.
 
 ### Sessions (`group:sessions`)
 
@@ -137,6 +137,12 @@ Memory layers: L1 (`memory_search`) returns ranked abstracts; L2 (`memory_expand
 |---|---|
 | `message` | Send a message to a channel |
 | `send_file` | Send an existing workspace file as a chat attachment (with optional caption); marks `DeliveredMedia` to prevent duplicate delivery |
+| `export_excel` | Build an `.xlsx` from JSON sheets (`filename`, `sheets[{name, headers, rows}]`, optional `caption`) with `excelize`, save it under `exports/` (never overwrites, sanitised name) and deliver it in the chat. Text stays text (no formulas). Limits: 10 sheets, 20,000 rows, 100 columns, 200,000 cells. Lets agents produce spreadsheets without `exec` |
+| `ak_cart` | Live A&K Tower sales cart (units, status, list prices, fast-payment prices) from `GET {base}/api/v1/cart`. Registered only when `GOCLAW_AK_CART_BASE_URL` (https) and `GOCLAW_AK_CART_API_KEY` are set; the key is sent as a Bearer header and never reaches the model. Verified **internal** people only (`VerifiedPerson.Internal()`); filters by code, status, tower, type, price, direction, floor and returns a compact list. |
+| `care_score` | Customer-care scores of the salespeople in the marketing-number rotations (`internal/carescore`, trial since 2026-11-26). Score = 75% discipline (acting on a new number within 10/40 working minutes 30 · every customer looked after at its stage's rhythm 40 · notes ≥30 chars and not a copy 15 · nobody left in "Mới" over a day 15) + 25% progress of numbers given by turn against the team. Worked out in code from Ant CRM timelines (read as `GOCLAW_CARESCORE_AS`) and the leads hand-out store; kept 35 days in system config (`carescore:history`, `carescore:latest`). Passes at 19:45 (feeds the 20:00 leads report) and 23:50, a 7-day backfill on first start, a Monday 08:30 table to `GOCLAW_CARESCORE_REPORT_TO`. `action=mine` for anybody in a rotation; `team`/`person` for grant levels and `GOCLAW_LEADS_LEADERS`; gated by `store.CheckInternalStaff`. Needs `GOCLAW_LEADS` and `GOCLAW_CARESCORE=on`. |
+| `care_ask` | "Hỏi thăm khách", a group game (`internal/careask`, since 2026-11-27). In groups the owner switches on (`careask.groups`), every 15 minutes 08:00–22:00 the code tags one salesperson in turn (shuffled cycle; nobody twice within an hour; `GOCLAW_CAREASK_SKIP`, default the owner, never asked; people paused in a rotation skipped) and asks about one of their own customers in Ant CRM: two times in three the one with the oldest note/appointment/stage change, else random; closed/lost, asked in the past 7 days or updated in the past 24 h skipped. The question is built from CRM fields (customer number + short name, stage, last update, appointment), never by the model. The Zalo channel routes the person's next group message (≥3 words, from any of their accounts, no tag needed) to the agent with a system note carrying the customer number; skill `hoi-tham-khach` drafts a note and files it on "ghi". +3 within 15 min; then one private reminder and −2; +1 for a late answer (group or DM). 22:05: top 3 in the group, full table and unanswered customers privately to `GOCLAW_CAREASK_REPORT_TO`. Refuses to run in a group with somebody the directory files as external. State in system config `careask.state`. `on/off/status/list/try/today` owner only; `help` (pass a request to `GOCLAW_LEADS_LEADERS`) for the person asked. Needs `GOCLAW_CAREASK=on`; reads the CRM as `GOCLAW_CAREASK_AS` (default `GOCLAW_CARESCORE_AS`). |
+| `hs_studio_doc` | The A&K Tower document HS Studio pulls for video topics and scripts (`internal/hsstudio/kienthuc`, since 2026-11-27). Built by code from fixed sections (seeded once from `GOCLAW_HS_STUDIO_DOC_SEED`, then changed only by the owner), today's cart (`ak_cart` open units: tower, type, price range only) and market news. 06:00–09:00 the draft goes to the owner by DM; only a version he approves is served at `GET /v1/integrations/hs-studio/kien-thuc/{slug}` (webhook key as bearer, body signed in `X-HS-Ky`, ETag/304). `status/add_news/build` also for background runs (the 05:00 cron with skill `tin-thi-truong-ak`); `show/remove_news/set_section/approve` owner only. News links are opened and checked against the title before filing. State in system config `hsstudio.kienthuc.ak-tower`. Needs `GOCLAW_HS_STUDIO_DOC=on`; approver `GOCLAW_HS_STUDIO_DOC_OWNER` (default `GOCLAW_HS_STUDIO_ADMIN`); slugs `GOCLAW_HS_STUDIO_DOC_SLUGS`. |
+| `drive_read` | List a Google Drive folder or download a Drive / Docs link into `<workspace>/dulieu/drive/` (Docs → .docx, Sheets → .xlsx, Slides → .pptx). Recursive up to 6 levels, per-call limits on files (default 100), file size (default 100 MB) and total (2 GB); video/audio listed but not fetched unless `include_media`. A `.drive-manifest.json` per download root makes re-runs fetch only changed files and resume after a limit. Gated by `store.CheckInternalStaff`: verified internal people (not `external`, level not `nghi-viec`), admin-role callers and background runs; strangers, external people and former staff are refused (`security.drive_read.denied`). Read-only — the tool never changes or deletes a Drive file. Reads with the connected Google account when it granted `drive.readonly` (stored in secret `gdrive.scopes` at connect time), else with a service account (`gdrive.service_account_json`). `GET /v1/integrations/gdrive` reports `can_read`. |
 | `create_forum_topic` | Create a Telegram forum topic |
 | `list_group_members` | List members in a group chat (Feishu/Lark) |
 
@@ -144,7 +150,7 @@ Memory layers: L1 (`memory_search`) returns ranked abstracts; L2 (`memory_expand
 
 | Tool | Description |
 |---|---|
-| `delegate` | Inter-agent task delegation via agent_links (async/sync modes with timeout) |
+| `delegate` | Inter-agent task delegation via `agent_links` (async/sync, optional structured input files, isolated output publication) |
 
 ### Teams (`group:team`)
 
@@ -167,8 +173,21 @@ Memory layers: L1 (`memory_search`) returns ranked abstracts; L2 (`memory_expand
 |---|---|
 | `read_image` | Analyze/describe images using vision AI (Gemini, Anthropic, OpenRouter, DashScope) |
 | `read_audio` | Transcribe audio to text using Gemini File API, native OpenAI audio input, or OpenAI-compatible transcription models; unsupported provider/model routes fail closed instead of sending audio as image data |
-| `read_document` | Extract and analyze documents (PDF, DOCX, images). Supports local-first extraction via pdftotext/pandoc before falling back to cloud vision (opt-in via config) |
+| `read_document` | Read documents. Excel (.xlsx/.xlsm), PowerPoint (.pptx) and Word (.docx) are extracted in-process (`office_extract.go`, always on, no binary, no LLM): workbooks as an overview of every sheet plus `row | cell | …` lines (300 rows per sheet by default; `sheet` + `rows` params page through big sheets), slides in presentation order with titles, tables and speaker notes, Word with headings and tables. Detection is by content, so files sent as octet-stream work; old binary .xls/.ppt/.doc and password-protected files get a "save as the new format" answer. Output is capped at 80 KB per call; zip parts are size-limited. PDF uses local-first extraction via pdftotext/pandoc (opt-in via config) before falling back to cloud vision. Gated by `store.CheckInternalStaff` (`security.read_document.not_staff`). |
 | `read_video` | Analyze/transcribe video content |
+
+Image attachments keep absolute paths only in internal `MediaRef` storage.
+Model-visible `<media:image>` tags expose an exact media ID plus a logical path
+such as `.uploads/photo.jpg` or delegated `inputs/photo.jpg`. Image tools resolve
+those values against the active workspace; they never infer another agent's
+absolute workspace path. Unknown image IDs fail instead of falling back to an
+unrelated image. Exact `media_id` lookup is an in-process convenience; Claude
+CLI/MCP uses the workspace-confined logical `path` under signed bridge context.
+
+For Agent Link artifact runs, Claude CLI MCP requests carry a signed delegation
+ID and staged-input root. Bridge tools therefore apply the same read-only
+`inputs/` policy as in-process tools, and generated media remains inside
+`outputs/` until the delegation manifest is validated and atomically published.
 
 ### Skills & Content
 
@@ -362,7 +381,7 @@ flowchart TD
 | `fs` | `read_file`, `write_file`, `list_files`, `edit`, `send_file` |
 | `runtime` | `exec` |
 | `web` | `web_search`, `web_fetch` |
-| `memory` | `memory_search`, `memory_get` |
+| `memory` | `memory_search`, `memory_get`, `memory_expand`, `knowledge_graph_search` |
 | `sessions` | `sessions_list`, `sessions_history`, `sessions_send`, `spawn`, `session_status` |
 | `automation` | `cron` |
 | `messaging` | `message`, `create_forum_topic`, `list_group_members` |
@@ -613,13 +632,51 @@ stateDiagram-v2
 
 | Constraint | Default |
 |---|---|
-| Max concurrent | 8 (across all parents) |
+| Max concurrent | 20 executing descendants per root agent |
 | Max spawn depth | 1 |
 | Max children per agent | 5 |
 | Archive after | 60 min |
 | Max iterations | 20 per subagent |
 
-**Actions:** `spawn` (async, returns immediately), `run` (sync, blocks until done), `list`, `cancel` (by ID / `"all"` / `"last"`), `steer` (cancel + respawn with new message).
+`maxSpawnDepth` applies only to an agent's own subagent tree. Agent Link
+delegation starts a new tree whose spawn depth, concurrency, fanout, retry, and
+model settings are resolved from the target agent.
+
+**Actions:** `spawn(action="spawn", mode="async"|"sync")`, `get`, `list`,
+`cancel` (by ID / `"all"` / `"last"`), `steer` (cancel + respawn with new
+message), and `wait`.
+
+An accepted async spawn returns its short runtime `task_id` plus a durable
+`completion_id`. Terminal status, the full text result, and workspace-safe
+logical media descriptors are written to `subagent_tasks` before the parent
+announcement is attempted. Announcement delivery retries a bounded number of
+times; if the inbound queue is still full or the gateway restarts after
+terminal persistence, the owning root agent can recover the result and logical
+file paths with:
+
+```text
+spawn(action="get", completion_id="<uuid>")
+```
+
+The lookup is scoped by tenant and immutable root-agent UUID. A same-key agent
+created later, another agent in the tenant, and delegation completion rows
+cannot satisfy the lookup.
+
+Terminal persistence uses per-attempt database deadlines and a longer bounded
+retry window than announcement delivery. If the database remains unavailable
+for the entire window, GoClaw does not falsely mark the announcement as
+delivered; a live announcement is still attempted. On the next startup that
+can reach the database, every non-terminal completion row left by the previous
+process is marked `failed` with an interruption reason, so it cannot remain
+`queued` or `running` forever. The single-process gateway retries this
+reconciliation before accepting traffic when the database is temporarily
+unavailable. Graceful gateway shutdown drains this completion lifecycle before
+provider and database teardown.
+
+Self-spawn and Agent Link callbacks also share a process safety cap (Standard:
+32; Lite: 2) and a bounded pending queue of 128. Inside an Agent Link artifact
+run, async `spawn` and async nested `delegate` are rejected; configured
+synchronous descendants complete before the outer artifact is published.
 
 Subagents share the same `SecureCLIStore` as their parent — the credentialed binary gate cannot be bypassed by delegating exec to a child.
 

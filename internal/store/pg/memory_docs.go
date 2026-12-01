@@ -197,6 +197,9 @@ func (s *PGMemoryStore) ListDocuments(ctx context.Context, agentID, userID strin
 
 // IndexDocument chunks a document and stores chunks with embeddings.
 func (s *PGMemoryStore) IndexDocument(ctx context.Context, agentID, userID, path string) error {
+	if store.IsUnindexedMemoryPath(path) {
+		return nil // the review queue stays out of search until entries are approved
+	}
 	aid, err := parseUUID(agentID)
 	if err != nil {
 		return fmt.Errorf("memory index document: %w", err)

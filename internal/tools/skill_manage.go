@@ -22,10 +22,16 @@ import (
 // Complements publish_skill (directory-based) with a content-string interface
 // so agents can create/patch/delete skills without pre-writing files to disk.
 type SkillManageTool struct {
-	skills  store.SkillManageStore
-	base    string         // skills-store/ base directory (master tenant)
-	dataDir string         // parent data dir for tenant-scoped skill paths
-	loader  *skills.Loader // cache invalidation
+	skills    store.SkillManageStore
+	base      string         // skills-store/ base directory (master tenant)
+	dataDir   string         // parent data dir for tenant-scoped skill paths
+	loader    *skills.Loader // cache invalidation
+	permStore store.ConfigPermissionStore
+}
+
+// SetConfigPermStore wires the per-person skills gate. Implements ConfigPermAware.
+func (t *SkillManageTool) SetConfigPermStore(s store.ConfigPermissionStore) {
+	t.permStore = s
 }
 
 func NewSkillManageTool(skills store.SkillManageStore, baseDir, dataDir string, loader *skills.Loader) *SkillManageTool {
@@ -49,6 +55,40 @@ func isOwnerOfSkill(ctx context.Context, skills store.SkillManageStore, slug str
 	userID := store.UserIDFromContext(ctx)
 	senderID := store.SenderIDFromContext(ctx)
 	return ownerID == actorID || ownerID == userID || ownerID == senderID
+}
+
+func (t *SkillManageTool) canManage(ctx context.Context, info *store.SkillInfo) bool {
+	if canManageSkill(ctx, t.skills, info) {
+		return true
+	}
+	// A person granted skills explicitly, in a direct chat, also manages the
+	// skills granted to THIS agent that someone else installed (from the
+	// dashboard they are owned by "system") — that is what lets the owner
+	// improve the agent's existing skills from chat. Not other agents' or
+	// other users' skills: the grant is per agent.
+	if !store.CallerHoldsDirectGrant(ctx, t.permStore, store.ConfigTypeSkills) {
+		return false
+	}
+	return t.skillGrantedToThisAgent(ctx, info)
+}
+
+func (t *SkillManageTool) skillGrantedToThisAgent(ctx context.Context, info *store.SkillInfo) bool {
+	agentID := store.AgentIDFromContext(ctx)
+	skillID, err := uuid.Parse(info.ID)
+	if err != nil || agentID == uuid.Nil || t.skills == nil {
+		return false
+	}
+	grants, err := t.skills.ListAgentGrantsForSkill(ctx, skillID)
+	if err != nil {
+		slog.Warn("skill_manage: grant lookup failed", "skill", info.Slug, "agent_id", agentID, "error", err)
+		return false
+	}
+	for _, g := range grants {
+		if g.AgentID == agentID {
+			return true
+		}
+	}
+	return false
 }
 
 func canManageSkill(ctx context.Context, skills store.SkillManageStore, info *store.SkillInfo) bool {
@@ -133,6 +173,9 @@ func (t *SkillManageTool) Parameters() map[string]any {
 
 func (t *SkillManageTool) Execute(ctx context.Context, args map[string]any) *Result {
 	action, _ := args["action"].(string)
+	if err := store.CheckSkillsPermission(ctx, t.permStore); err != nil {
+		return ErrorResult(skillsDeniedMessage(err))
+	}
 	switch action {
 	case "create":
 		return t.executeCreate(ctx, args)
@@ -340,7 +383,7 @@ func (t *SkillManageTool) executePatch(ctx context.Context, args map[string]any)
 	//     where DM owners got the raw channel sender)
 	// A DM user merged to "viettx" with Telegram ID "386246614" matches all
 	// three of their skills regardless of when they were created.
-	if !canManageSkill(ctx, t.skills, info) {
+	if !t.canManage(ctx, info) {
 		return ErrorResult(fmt.Sprintf("cannot manage skill %q: you are not the owner", slug))
 	}
 
@@ -377,7 +420,7 @@ func (t *SkillManageTool) executePatch(ctx context.Context, args map[string]any)
 	if t.skills.IsSystemSkill(slug) {
 		return ErrorResult(fmt.Sprintf("cannot manage system skill %q", slug))
 	}
-	if !canManageSkill(ctx, t.skills, latestInfo) {
+	if !t.canManage(ctx, latestInfo) {
 		return ErrorResult(fmt.Sprintf("cannot manage skill %q: you are not the owner", slug))
 	}
 
@@ -491,7 +534,7 @@ func (t *SkillManageTool) executeDelete(ctx context.Context, args map[string]any
 
 	// Ownership check: only the skill owner can delete.
 	// Same three-identity match as the patch flow above (#915).
-	if !canManageSkill(ctx, t.skills, info) {
+	if !t.canManage(ctx, info) {
 		return ErrorResult(fmt.Sprintf("cannot manage skill %q: you are not the owner", slug))
 	}
 
@@ -658,4 +701,11 @@ func writeManagedSkillFiles(destDir string, files []managedSkillFile) error {
 		}
 	}
 	return nil
+}
+
+// skillsDeniedMessage tells the model what to do instead of retrying when the
+// person in the chat may not change skills.
+func skillsDeniedMessage(err error) string {
+	return err.Error() + ". Do not retry. Tell the person that only the owner can change the agent's skills; " +
+		"if they described a better way of working, propose it in the review queue (memory/cho-duyet.md) for the owner to approve."
 }

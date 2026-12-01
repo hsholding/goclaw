@@ -14,7 +14,9 @@
     "channelType": "Channel",
     "peerKind": "Type",
     "lastSeen": "Last Seen",
-    "merged": "Merged"
+    "merged": "Merged",
+    "person": "Person",
+    "tier": "Belongs to"
   },
   "permissionsNote": {
     "title": "Channel permissions for contact names",
@@ -55,5 +57,66 @@
     "allTypes": "All Types",
     "direct": "Direct",
     "group": "Group"
+  },
+  "person": {
+    "edit": "Edit person",
+    "dialogTitle": "Person Details",
+    "dialogDescription": "The person behind the merged contacts. Agents see these details as the verified identity of the sender, whichever account they message from.",
+    "code": "Person code",
+    "codeHint": "Permanent identifier. It cannot be changed here.",
+    "displayName": "Full name",
+    "title": "Job title",
+    "titlePlaceholder": "e.g. Sales Director",
+    "department": "Department",
+    "departmentPlaceholder": "e.g. Sales",
+    "level": "Level",
+    "levelHint": "Access rules are based on the level, on your organisation's own scale. The job title is only used to address the person. This is a company rank, not a dashboard permission.",
+    "save": "Save",
+    "success": "Person details saved",
+    "error": "Failed to save person details",
+    "levelPlaceholder": "e.g. owner, ceo, manager",
+    "levelInvalid": "Lowercase letters, digits and hyphens only, e.g. quan-ly.",
+    "kind": "Belongs to",
+    "kindInternal": "Internal: member of the organisation",
+    "kindExternal": "External: {{group}}",
+    "kindHint": "Internal people can use the organisation's own systems through the bot, such as the CRM. External people can talk to the bot as a general assistant only; the group is just a label, the rules are the same for all of them.",
+    "externalBadge": "External · {{group}}",
+    "groups": {
+      "ban-be": "Friends",
+      "doi-tac": "Partners",
+      "cong-dong": "Community",
+      "gia-dinh": "Family"
+    }
+  },
+  "identity": {
+    "globalId": "Global ID",
+    "globalIdHint": "Zalo global ID: the same from every bot account, used to recognise this person when the bot account changes."
+  },
+  "tabs": {
+    "people": "People",
+    "accounts": "Accounts"
+  },
+  "people": {
+    "searchPlaceholder": "Search by name, code, title or department...",
+    "internal": "Internal",
+    "notLinked": "Not linked",
+    "noAccount": "No account linked",
+    "emptyTitle": "No people yet",
+    "emptyDescription": "People appear here once an account is linked to a person.",
+    "tiers": {
+      "all": "All",
+      "internal": "Internal",
+      "external": "External",
+      "unlinked": "No account"
+    },
+    "columns": {
+      "person": "Person",
+      "tier": "Belongs to",
+      "level": "Level",
+      "title": "Job title",
+      "department": "Department",
+      "accounts": "Linked accounts",
+      "lastSeen": "Last active"
+    }
   }
 }

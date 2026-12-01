@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 
 	"github.com/google/uuid"
@@ -61,6 +62,8 @@ func wireExtras(
 	redisClient any, // nil when built without -tags redis or when Redis is unconfigured
 	domainBus eventbus.DomainEventBus,
 	usageCapSvc *usagecaps.Service,
+	mcpOAuthProvider mcpbridge.OAuthTokenProvider, // nil = OAuth injection disabled
+	childRunAdmission *orchestration.ChildRunAdmission,
 ) (*tools.ContextFileInterceptor, *mcpbridge.Pool, *media.Store, tools.PostTurnProcessor) {
 	// 1. Build cache instances (in-memory or Redis depending on build tags)
 	agentCtxCache, userCtxCache := makeCaches(redisClient)
@@ -69,6 +72,7 @@ func wireExtras(
 	var contextFileInterceptor *tools.ContextFileInterceptor
 	if stores.Agents != nil {
 		contextFileInterceptor = tools.NewContextFileInterceptor(stores.Agents, workspace, agentCtxCache, userCtxCache)
+		contextFileInterceptor.SetBackupDir(filepath.Join(appCfg.ResolvedDataDir(), tools.ContextBackupDir))
 	}
 
 	// 1c. Persistent media storage for cross-turn image/document access
@@ -205,6 +209,17 @@ func wireExtras(
 		slog.Info("agent hooks dispatcher wired", "handlers", "command,http,prompt")
 	}
 	timelineRecorder := agent.NewRunTimelineRecorder(stores.RunTimeline)
+	// Reconcile runs left mid-execution by a previous gateway stop. A run whose
+	// process was killed never emits its terminal run.status, so it would show as
+	// perpetually "running" and never be recorded as failed. Mark such runs failed
+	// on startup, mirroring the cron scheduler's stale-'running' reset.
+	if stores.RunTimeline != nil {
+		if n, err := stores.RunTimeline.RecoverInterruptedRuns(context.Background()); err != nil {
+			slog.Warn("run timeline: failed to recover interrupted runs on startup", "error", err)
+		} else if n > 0 {
+			slog.Info("run timeline: marked interrupted runs as failed on startup", "count", n)
+		}
+	}
 
 	resolver := agent.NewManagedResolver(agent.ResolverDeps{
 		AgentStore:             stores.Agents,
@@ -243,6 +258,7 @@ func wireExtras(
 		MCPStore:               stores.MCP,
 		MCPPool:                mcpPool,
 		MCPGrantChecker:        mcpGrantChecker,
+		MCPOAuthTokenProvider:  mcpOAuthProvider,
 		ConfigPermStore:        stores.ConfigPermissions,
 		MediaStore:             mediaStore,
 		ModelPricing:           appCfg.Telemetry.ModelPricing,
@@ -360,7 +376,7 @@ func wireExtras(
 
 	// Wire config perm store for file writer permission checks
 	if stores.ConfigPermissions != nil {
-		for _, toolName := range []string{"read_file", "write_file", "edit", "cron"} {
+		for _, toolName := range []string{"read_file", "write_file", "edit", "cron", "exec", "skill_manage", "publish_skill", "drive_read"} {
 			if t, ok := toolsReg.Get(toolName); ok {
 				if cpa, ok := t.(tools.ConfigPermAware); ok {
 					cpa.SetConfigPermStore(stores.ConfigPermissions)
@@ -369,6 +385,12 @@ func wireExtras(
 		}
 		if contextFileInterceptor != nil {
 			contextFileInterceptor.SetConfigPermStore(stores.ConfigPermissions)
+		}
+		if writeMemIntc != nil {
+			writeMemIntc.SetConfigPermStore(stores.ConfigPermissions)
+			// Memory logs the agent appends to while talking to anyone
+			// (unanswered questions, data conflicts…): comma-separated globs.
+			writeMemIntc.SetAppendOnlyPaths(strings.Split(os.Getenv("GOCLAW_MEMORY_APPEND_ONLY"), ","))
 		}
 	}
 
@@ -437,25 +459,32 @@ func wireExtras(
 			// Link delegate trace to parent trace
 			delegateCtx := tracing.WithDelegateParentTraceID(ctx, tracing.TraceIDFromContext(ctx))
 
-			runReq := agent.RunRequest{
-				RunID:         uuid.New().String(),
-				SessionKey:    sessionKey,
-				Message:       req.Task,
-				UserID:        req.UserID,
-				Channel:       "delegate",
-				RunKind:       "delegate",
-				DelegationID:  req.DelegationID,
-				ParentAgentID: req.FromAgentKey,
+			runReq := buildAgentLinkRunRequest(req, sessionKey)
+			var delegateTraceID uuid.UUID
+			runReq.OnTraceCreated = func(traceID uuid.UUID) {
+				delegateTraceID = traceID
+				if req.OnTraceCreated != nil {
+					req.OnTraceCreated(traceID)
+				}
 			}
-			result, err := loop.Run(delegateCtx, runReq)
-			if err != nil {
-				return tools.DelegateResult{}, err
+			result, runErr := loop.Run(delegateCtx, runReq)
+			if releaseErr := releaseDelegationSandbox(ctx, sandboxMgr, sessionKey); releaseErr != nil {
+				return tools.DelegateResult{TraceID: delegateTraceID}, releaseErr
 			}
-			cr := orchestration.CaptureFromRunResult(result, 0)
-			return tools.DelegateResult{Content: cr.Content, Media: cr.Media}, nil
+			if runErr != nil {
+				return tools.DelegateResult{TraceID: delegateTraceID}, runErr
+			}
+			return tools.DelegateResult{
+				Content: result.Content,
+				Media:   agentMediaToBusFiles(result.Media),
+				TraceID: delegateTraceID,
+			}, nil
 		}
-		delegateTool := tools.NewDelegateTool(stores.AgentLinks, stores.Agents, domainBus, delegateRunFn)
+		delegateTool := tools.NewDelegateToolWithAdmission(stores.AgentLinks, stores.Agents, domainBus, delegateRunFn, childRunAdmission)
+		delegateTool.SetDataDir(appCfg.DataDir)
+		delegateTool.SetWorkspace(workspace)
 		delegateTool.SetMsgBus(msgBus)
+		delegateTool.SetTaskStore(stores.SubagentTasks)
 		delegateTool.SetHookDispatcher(hookDispatcher)
 		toolsReg.Register(delegateTool)
 		slog.Info("delegate tool wired")
@@ -535,7 +564,9 @@ func wireExtras(
 		agentRouter.InvalidateAll()
 	})
 
-	// MCP cache: invalidate all agent caches when MCP servers/grants change
+	// MCP cache: invalidate all agent caches + per-user pool connections when MCP servers/grants change.
+	// Per-user pool connections hold stale credentials/headers; evicting them forces a fresh
+	// AcquireUser on next request so new OAuth tokens and grant changes take effect immediately.
 	msgBus.Subscribe(bus.TopicCacheMCP, func(event bus.Event) {
 		if event.Name != protocol.EventCacheInvalidate {
 			return
@@ -545,6 +576,9 @@ func wireExtras(
 			return
 		}
 		agentRouter.InvalidateAll()
+		if mcpPool != nil {
+			mcpPool.EvictAllUsers()
+		}
 	})
 
 	// Cron cache: invalidate job cache on cron changes
@@ -616,16 +650,105 @@ func wireExtras(
 		go runEvolutionCron(stores, sugEngine)
 	}
 
+	// A&K Tower sales cart. Identity comes from the verified sender inside the
+	// tool; the key stays here and never reaches the model.
+	if t := newAKCartTool(); t != nil {
+		toolsReg.Register(t)
+		slog.Info("ak cart tool registered")
+	}
+	// The A&K document HS Studio pulls; the owner approves it each morning.
+	if t := newHSStudioDocTool(stores.SystemConfigs); t != nil {
+		toolsReg.Register(t)
+		slog.Info("hs studio doc tool registered")
+	}
+
 	// Register team tools (team_tasks + workspace interceptor) if team store is available.
 	var postTurn tools.PostTurnProcessor
 	if stores.Teams != nil && stores.Agents != nil {
 		teamMgr := tools.NewTeamToolManager(stores.Teams, stores.Agents, msgBus, workspace)
 		postTurn = teamMgr
+		// Async delegations run detached from the caller's turn, so they need their
+		// own post-turn dispatch. The delegate tool is registered above, before the
+		// team manager exists — wire it now that postTurn is available.
+		if delegateTool, ok := toolsReg.Get("delegate"); ok {
+			if dt, ok := delegateTool.(*tools.DelegateTool); ok {
+				dt.SetPostTurnProcessor(postTurn)
+			}
+		}
 		var teamPolicy tools.TeamActionPolicy = tools.FullTeamPolicy{}
 		if !edition.Current().TeamFullMode {
 			teamPolicy = tools.LiteTeamPolicy{}
 		}
 		toolsReg.Register(tools.NewTeamTasksTool(teamMgr, teamPolicy))
+		// "Tạo động lực": the owner's switch for groups where the bot may
+		// speak up unprompted. Off in every group until switched on.
+		if mt := newMotivationTool(stores.SystemConfigs); mt != nil {
+			toolsReg.Register(mt)
+			slog.Info("group motivation tool registered")
+		}
+		// "Chế độ vui": reactions on unaddressed group messages, switched
+		// per group with /vui. Off in every group until switched on.
+		setupFunReactions(stores.SystemConfigs, appCfg.ResolvedDataDir())
+		// Work people give each other, as opposed to work handed to agents.
+		// Off unless switched on, so gateways that do not want a shared task
+		// list neither grow a team row nor carry the tool in every prompt.
+		if staffTasksEnabled() && stores.Tenants != nil {
+			// Ant CRM. Identity comes from the verified sender inside each
+			// tool; the API key alone grants nothing.
+			tasksInCRM := false
+			if crm := newAntCRMClient(); crm != nil {
+				if id, err := crm.Probe(context.Background()); err != nil {
+					slog.Warn("ant crm: key check failed, CRM tool not registered", "error", err)
+				} else {
+					toolsReg.Register(tools.NewCRMTool(tools.CRMDeps{Client: crm}))
+					slog.Info("ant crm tool registered",
+						"key", id.APIKey.Name, "scopes", strings.Join(id.Scopes, ","))
+					// Sharing out marketing numbers in group chats.
+					if lt := newLeadsTool(stores.SystemConfigs, crm, id); lt != nil {
+						toolsReg.Register(lt)
+						slog.Info("crm leads tool registered")
+						// Customer-care scores of the salespeople in the
+						// rotations (trial since 26/11).
+						if ct := newCareScoreTool(stores.SystemConfigs, crm); ct != nil {
+							toolsReg.Register(ct)
+						}
+					}
+					// "Hỏi thăm khách": a group game asking salespeople about
+					// their customers. Off in every group until switched on.
+					if at := newCareAskTool(stores.SystemConfigs, crm); at != nil {
+						toolsReg.Register(at)
+						slog.Info("care ask tool registered")
+					}
+					tasksInCRM = antCRMTasksReady(id)
+					if tasksInCRM {
+						toolsReg.Register(tools.NewCRMTasksTool(tools.CRMDeps{Client: crm}))
+						setAntCRMTaskClient(crm)
+						slog.Info("ant crm task list registered; the local staff task list is off")
+					}
+				}
+			}
+			// One task list, not two. Once tasks live in Ant CRM the local
+			// list is not offered: a model holding both files work in
+			// whichever it reaches for first, and nobody finds it again.
+			if !tasksInCRM {
+				notify := staffTaskNotifier(msgBus)
+				resolveTeam := sharedStaffTeamResolver(stores.Teams).resolve
+				toolsReg.Register(tools.NewStaffTasksTool(tools.StaffTasksDeps{
+					Teams:       stores.Teams,
+					ListPeople:  stores.Tenants.ListUsers,
+					ResolveTeam: resolveTeam,
+					Notify:      notify,
+				}))
+				// The /viec command reads the same list without a model turn.
+				setStaffTaskAccess(&StaffTaskAccess{
+					Teams:       stores.Teams,
+					ListPeople:  stores.Tenants.ListUsers,
+					ResolveTeam: resolveTeam,
+				})
+				slog.Info("staff tasks registered",
+					"team", staffTaskTeamName(), "notify_assignee", notify != nil)
+			}
+		}
 		// Wire workspace interceptor into write_file so team workspace validation
 		// and event broadcasting happen transparently via existing file tools.
 		wsInterceptor := tools.NewWorkspaceInterceptor(teamMgr)

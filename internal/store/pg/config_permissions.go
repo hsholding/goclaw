@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -66,25 +67,25 @@ func (s *PGConfigPermissionStore) InvalidateCache() {
 }
 
 // CheckPermission evaluates deny-first, allow-second permission with Go-level wildcard matching.
-func (s *PGConfigPermissionStore) CheckPermission(ctx context.Context, agentID uuid.UUID, scope, configType, userID string) (bool, error) {
+// rowsFor returns the permission rows that can apply to userID (its own rows
+// plus wildcard rows), cached for permCacheTTL.
+func (s *PGConfigPermissionStore) rowsFor(ctx context.Context, agentID uuid.UUID, userID string) ([]permRow, error) {
 	tid := store.TenantIDFromContext(ctx)
 	if tid == uuid.Nil {
 		tid = store.MasterTenantID
 	}
 	cacheKey := tid.String() + ":" + agentID.String() + ":" + userID
 
-	// Check cache.
 	s.mu.RLock()
 	if entry, ok := s.cache[cacheKey]; ok && time.Since(entry.fetched) < permCacheTTL {
 		s.mu.RUnlock()
-		return evalPermRows(entry.rows, scope, configType, userID), nil
+		return entry.rows, nil
 	}
 	s.mu.RUnlock()
 
-	// Fetch from DB.
 	tClause, tArgs, _, err := scopeClause(ctx, 3)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	var permRows []permRow
 	err = pkgSqlxDB.SelectContext(ctx, &permRows,
@@ -93,15 +94,55 @@ func (s *PGConfigPermissionStore) CheckPermission(ctx context.Context, agentID u
 		append([]any{agentID, userID}, tArgs...)...,
 	)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 
-	// Update cache.
 	s.mu.Lock()
 	s.cache[cacheKey] = permCacheEntry{rows: permRows, fetched: time.Now()}
 	s.mu.Unlock()
+	return permRows, nil
+}
 
-	return evalPermRows(permRows, scope, configType, userID), nil
+func (s *PGConfigPermissionStore) CheckPermission(ctx context.Context, agentID uuid.UUID, scope, configType, userID string) (bool, error) {
+	rows, err := s.rowsFor(ctx, agentID, userID)
+	if err != nil {
+		return false, err
+	}
+	return evalPermRows(rows, scope, configType, userID), nil
+}
+
+// CheckPermissionAny evaluates one caller known by several IDs (a platform
+// sender ID and the person code it is linked to). See store.ConfigPermissionMultiChecker.
+func (s *PGConfigPermissionStore) CheckPermissionAny(ctx context.Context, agentID uuid.UUID, scope, configType string, userIDs []string) (bool, error) {
+	var all []permRow
+	for _, id := range userIDs {
+		if id == "" {
+			continue
+		}
+		rows, err := s.rowsFor(ctx, agentID, id)
+		if err != nil {
+			return false, err
+		}
+		all = append(all, rows...)
+	}
+	return evalPermRowsAny(all, scope, configType, userIDs), nil
+}
+
+// PermissionVerdictAny is CheckPermissionAny that tells an explicit deny
+// apart from no matching rule. See store.ConfigPermissionVerdictChecker.
+func (s *PGConfigPermissionStore) PermissionVerdictAny(ctx context.Context, agentID uuid.UUID, scope, configType string, userIDs []string) (store.PermissionVerdict, error) {
+	var all []permRow
+	for _, id := range userIDs {
+		if id == "" {
+			continue
+		}
+		rows, err := s.rowsFor(ctx, agentID, id)
+		if err != nil {
+			return store.PermissionNoRule, err
+		}
+		all = append(all, rows...)
+	}
+	return evalPermVerdict(all, scope, configType, userIDs), nil
 }
 
 // evalPermRows evaluates cached permission rows against scope and configType.
@@ -113,6 +154,19 @@ func (s *PGConfigPermissionStore) CheckPermission(ctx context.Context, agentID u
 //  4. Group (*) ALLOW  → ACCEPT
 //  5. No match         → REJECT (default)
 func evalPermRows(rows []permRow, scope, configType, targetUserID string) bool {
+	return evalPermRowsAny(rows, scope, configType, []string{targetUserID})
+}
+
+// evalPermRowsAny is evalPermRows for a caller known by several IDs: a row
+// keyed by any of them counts as an individual rule. Priority is unchanged —
+// individual deny, individual allow, wildcard deny, wildcard allow.
+func evalPermRowsAny(rows []permRow, scope, configType string, targetUserIDs []string) bool {
+	return evalPermVerdict(rows, scope, configType, targetUserIDs) == store.PermissionAllow
+}
+
+// evalPermVerdict applies the precedence of evalPermRowsAny and also reports
+// when no rule matched at all.
+func evalPermVerdict(rows []permRow, scope, configType string, targetUserIDs []string) store.PermissionVerdict {
 	var individualDeny, individualAllow bool
 	var groupDeny, groupAllow bool
 
@@ -120,7 +174,7 @@ func evalPermRows(rows []permRow, scope, configType, targetUserID string) bool {
 		if !matchWildcard(r.Scope, scope) || !matchWildcard(r.ConfigType, configType) {
 			continue
 		}
-		if r.UserID == targetUserID {
+		if r.UserID != "*" && slices.Contains(targetUserIDs, r.UserID) {
 			switch r.Permission {
 			case "deny":
 				individualDeny = true
@@ -138,16 +192,17 @@ func evalPermRows(rows []permRow, scope, configType, targetUserID string) bool {
 	}
 
 	// Individual takes priority over group
-	if individualDeny {
-		return false
+	switch {
+	case individualDeny:
+		return store.PermissionDeny
+	case individualAllow:
+		return store.PermissionAllow
+	case groupDeny:
+		return store.PermissionDeny
+	case groupAllow:
+		return store.PermissionAllow
 	}
-	if individualAllow {
-		return true
-	}
-	if groupDeny {
-		return false
-	}
-	return groupAllow
+	return store.PermissionNoRule
 }
 
 // matchWildcard performs simple wildcard matching for scope/config_type.

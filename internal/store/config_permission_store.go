@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -16,6 +18,9 @@ const (
 	ConfigTypeHeartbeat    = "heartbeat"     // Heartbeat config access
 	ConfigTypeCron         = "cron"          // Cron job management access
 	ConfigTypeContextFiles = "context_files" // Context file write access
+	ConfigTypeExec         = "exec"          // Making the agent run shell commands from chat
+	ConfigTypeSkills       = "skills"        // Creating, changing or deleting skills from chat
+	ConfigTypeMemory       = "memory"        // Changing the agent's curated memory (knowledge, lessons)
 	ConfigTypeWildcard     = "*"             // Any config type
 )
 
@@ -53,7 +58,8 @@ func ValidConfigPermission(permission string) bool {
 // agent_config_permissions evaluator.
 func ValidConfigType(configType string) bool {
 	switch configType {
-	case ConfigTypeFileWriter, ConfigTypeHeartbeat, ConfigTypeCron, ConfigTypeContextFiles, ConfigTypeWildcard:
+	case ConfigTypeFileWriter, ConfigTypeHeartbeat, ConfigTypeCron, ConfigTypeContextFiles, ConfigTypeExec,
+		ConfigTypeSkills, ConfigTypeMemory, ConfigTypeWildcard:
 		return true
 	default:
 		return false
@@ -111,6 +117,142 @@ type ConfigPermissionStore interface {
 	ListFileWriters(ctx context.Context, agentID uuid.UUID, scope string) ([]ConfigPermission, error)
 }
 
+// ConfigPermissionMultiChecker is an optional ConfigPermissionStore extension
+// that evaluates one caller known by several IDs at once — typically the
+// platform sender ID plus the person code (tenant user) that sender is linked
+// to. A rule keyed by any of the IDs counts as an individual rule, so a grant
+// made to the person covers every account they use, and a deny on either ID
+// still wins over any allow.
+type ConfigPermissionMultiChecker interface {
+	CheckPermissionAny(ctx context.Context, agentID uuid.UUID, scope, configType string, userIDs []string) (bool, error)
+}
+
+// CheckCallerPermission checks configType for the calling sender in scope. When
+// the sender is linked to a person (VerifiedPerson in ctx) and the store
+// supports it, grants and denials keyed by the person code apply too, so
+// access follows the person rather than one platform account.
+func CheckCallerPermission(ctx context.Context, permStore ConfigPermissionStore, agentID uuid.UUID, scope, configType, senderNumericID string) (bool, error) {
+	if p := VerifiedPersonFromContext(ctx); p != nil && p.UserID != "" && p.UserID != senderNumericID {
+		if multi, ok := permStore.(ConfigPermissionMultiChecker); ok {
+			return multi.CheckPermissionAny(ctx, agentID, scope, configType, []string{senderNumericID, p.UserID})
+		}
+	}
+	return permStore.CheckPermission(ctx, agentID, scope, configType, senderNumericID)
+}
+
+// DirectChatScope is the permission scope of a direct (1:1) chat, as opposed
+// to "group:{channel}:{chatID}". Rules scoped "*" also cover it.
+const DirectChatScope = "agent"
+
+// PermissionVerdict is the outcome of evaluating the rules of one config type.
+type PermissionVerdict int
+
+const (
+	PermissionNoRule PermissionVerdict = iota // no rule matched the caller
+	PermissionAllow
+	PermissionDeny
+)
+
+// ConfigPermissionVerdictChecker is an optional ConfigPermissionStore
+// extension that tells an explicit deny apart from "no rule matched"
+// (CheckPermission reports both as false). Same precedence as
+// CheckPermissionAny.
+type ConfigPermissionVerdictChecker interface {
+	PermissionVerdictAny(ctx context.Context, agentID uuid.UUID, scope, configType string, userIDs []string) (PermissionVerdict, error)
+}
+
+// CallerPermissionVerdict is CheckCallerPermission that also reports whether
+// any rule matched. Stores without ConfigPermissionVerdictChecker report a
+// refusal as PermissionNoRule.
+func CallerPermissionVerdict(ctx context.Context, permStore ConfigPermissionStore, agentID uuid.UUID, scope, configType, senderNumericID string) (PermissionVerdict, error) {
+	if vc, ok := permStore.(ConfigPermissionVerdictChecker); ok {
+		ids := []string{senderNumericID}
+		if p := VerifiedPersonFromContext(ctx); p != nil && p.UserID != "" && p.UserID != senderNumericID {
+			ids = append(ids, p.UserID)
+		}
+		return vc.PermissionVerdictAny(ctx, agentID, scope, configType, ids)
+	}
+	allowed, err := CheckCallerPermission(ctx, permStore, agentID, scope, configType, senderNumericID)
+	if err != nil || !allowed {
+		return PermissionNoRule, err
+	}
+	return PermissionAllow, nil
+}
+
+// CallerMayChangeConfig decides whether a sender may change agent config of
+// configType (context_files, cron) in scope. A rule for configType itself
+// decides first, and an explicit deny is NOT overridden by file_writer — that
+// is how an operator lets people write files without letting them edit the
+// agent's rules or schedules. With no rule for configType: in a group the
+// sender needs file_writer (file writers historically had full mutation
+// access); in a direct chat the change is allowed, as it always was.
+func CallerMayChangeConfig(ctx context.Context, permStore ConfigPermissionStore, agentID uuid.UUID, scope, configType, senderNumericID string, inGroup bool) (bool, error) {
+	verdict, err := CallerPermissionVerdict(ctx, permStore, agentID, scope, configType, senderNumericID)
+	if err != nil {
+		return false, err
+	}
+	switch verdict {
+	case PermissionAllow:
+		return true, nil
+	case PermissionDeny:
+		return false, nil
+	}
+	if !inGroup {
+		return true, nil
+	}
+	return CheckCallerPermission(ctx, permStore, agentID, scope, ConfigTypeFileWriter, senderNumericID)
+}
+
+// checkConfigChange is the shared gate behind CheckContextFilePermission and
+// CheckCronPermission. Group/guild context keeps the #915 sender policy
+// (tenant required, synthetic or missing sender denied). Direct context only
+// enforces an explicit deny rule for configType, so deployments without such
+// a rule behave exactly as before.
+type configChangeGate struct {
+	configType string
+	what       string // "modify …" — completes "not allowed to …"
+	noTenant   string // group context without a tenant
+	noSender   string // group context without a real sender
+}
+
+func checkConfigChange(ctx context.Context, permStore ConfigPermissionStore, g configChangeGate) error {
+	if permStore == nil {
+		return nil
+	}
+	agentID := AgentIDFromContext(ctx)
+	if agentID == uuid.Nil {
+		return nil // no agent context
+	}
+	userID := UserIDFromContext(ctx)
+	inGroup := strings.HasPrefix(userID, "group:") || strings.HasPrefix(userID, "guild:")
+	if inGroup && TenantIDFromContext(ctx) == uuid.Nil {
+		return errors.New(g.noTenant)
+	}
+	if isAdminRole(ctx) {
+		return nil // RBAC bypass (admin/operator/owner)
+	}
+	senderID := SenderIDFromContext(ctx)
+	if senderID == "" || isSyntheticSender(senderID) {
+		if !inGroup {
+			return nil // cron-direct / HTTP / system turn outside a group
+		}
+		return errors.New(g.noSender)
+	}
+	numericID := strings.SplitN(senderID, "|", 2)[0]
+	scope := userID
+	if !inGroup {
+		scope = DirectChatScope
+	}
+	allowed, err := CallerMayChangeConfig(ctx, permStore, agentID, scope, g.configType, numericID, inGroup)
+	if err != nil {
+		return fmt.Errorf("permission denied: %s permission check failed: %w", g.configType, err)
+	}
+	if !allowed {
+		return fmt.Errorf("permission denied: this person is not allowed to %s; only the workspace owner can grant it", g.what)
+	}
+	return nil
+}
+
 // CheckFileWriterPermission returns an error if the caller is in a group context
 // and is not a file writer. Returns nil if write is allowed.
 //
@@ -153,56 +295,65 @@ func CheckFileWriterPermission(ctx context.Context, permStore ConfigPermissionSt
 		return fmt.Errorf("permission denied: system context cannot write files in group chats. If this is a legitimate user action, ensure the acting sender is preserved through the tool chain")
 	}
 	numericID := strings.SplitN(senderID, "|", 2)[0]
-	allowed, err := permStore.CheckPermission(ctx, agentID, userID, ConfigTypeFileWriter, numericID)
+	allowed, err := CheckCallerPermission(ctx, permStore, agentID, userID, ConfigTypeFileWriter, numericID)
 	if err != nil {
 		return fmt.Errorf("permission denied: file writer permission check failed: %w", err)
 	}
 	if !allowed {
-		return fmt.Errorf("permission denied: only file writers can modify files in this group. Use /addwriter to get write access")
+		return fmt.Errorf("permission denied: only file writers can modify files in this group; ask the workspace owner to grant file-writer access for this group")
 	}
 	return nil
 }
 
-// CheckContextFilePermission returns an error if a protected context file write
-// in group/guild context does not have context_files or file_writer access.
+// CheckContextFilePermission returns an error if the caller may not write a
+// protected context file (the agent's rules, persona, heartbeat checklist).
+// In a group it needs context_files, or file_writer when no context_files
+// rule matches; an explicit context_files deny wins over file_writer and
+// also applies in direct chats. See checkConfigChange.
 func CheckContextFilePermission(ctx context.Context, permStore ConfigPermissionStore) error {
+	return checkConfigChange(ctx, permStore, configChangeGate{
+		configType: ConfigTypeContextFiles,
+		what:       "modify the agent's context files (rules, persona, heartbeat checklist)",
+		noTenant:   "permission denied: tenant context is required for group context file writes",
+		noSender:   "permission denied: system context cannot write files in group chats. If this is a legitimate user action, ensure the acting sender is preserved through the tool chain",
+	})
+}
+
+// CheckExecPermission returns an error if the person talking to the agent may
+// not make it run shell commands (the exec tool). Only an explicit exec deny
+// rule blocks — without exec rules nothing changes. Runs with no human sender
+// (cron, heartbeat, system notifications) are not blocked, so background jobs
+// keep their shell. A subagent inherits the requester's sender, so it is
+// checked as that person.
+func CheckExecPermission(ctx context.Context, permStore ConfigPermissionStore) error {
 	if permStore == nil {
-		return nil
-	}
-	userID := UserIDFromContext(ctx)
-	if !strings.HasPrefix(userID, "group:") && !strings.HasPrefix(userID, "guild:") {
 		return nil
 	}
 	agentID := AgentIDFromContext(ctx)
 	if agentID == uuid.Nil {
 		return nil
 	}
-	if TenantIDFromContext(ctx) == uuid.Nil {
-		return fmt.Errorf("permission denied: tenant context is required for group context file writes")
-	}
 	if isAdminRole(ctx) {
-		return nil
+		return nil // RBAC bypass (admin/operator/owner)
 	}
 	senderID := SenderIDFromContext(ctx)
 	if senderID == "" || isSyntheticSender(senderID) {
-		return fmt.Errorf("permission denied: system context cannot write files in group chats. If this is a legitimate user action, ensure the acting sender is preserved through the tool chain")
+		return nil // background run, no person asked for this
+	}
+	userID := UserIDFromContext(ctx)
+	scope := DirectChatScope
+	if strings.HasPrefix(userID, "group:") || strings.HasPrefix(userID, "guild:") {
+		scope = userID
 	}
 	numericID := strings.SplitN(senderID, "|", 2)[0]
-
-	allowed, err := permStore.CheckPermission(ctx, agentID, userID, ConfigTypeContextFiles, numericID)
+	verdict, err := CallerPermissionVerdict(ctx, permStore, agentID, scope, ConfigTypeExec, numericID)
 	if err != nil {
-		return fmt.Errorf("permission denied: context file permission check failed: %w", err)
+		return fmt.Errorf("permission denied: exec permission check failed: %w", err)
 	}
-	if allowed {
-		return nil
-	}
-
-	allowed, err = permStore.CheckPermission(ctx, agentID, userID, ConfigTypeFileWriter, numericID)
-	if err != nil {
-		return fmt.Errorf("permission denied: file writer permission check failed: %w", err)
-	}
-	if !allowed {
-		return fmt.Errorf("permission denied: only users with context_files or file_writer permission can modify context files in this group")
+	if verdict == PermissionDeny {
+		return errors.New("permission denied: this person may not make the agent run shell commands; only the workspace owner can. " +
+			"Do not retry with exec. Answer with the other tools instead (read_file, list_files; export_excel for spreadsheets), " +
+			"or say that this needs the owner")
 	}
 	return nil
 }
@@ -220,6 +371,11 @@ func isAdminRole(ctx context.Context) bool {
 	return false
 }
 
+// IsElevatedRole is isAdminRole for callers outside this package that must
+// make the same bypass decision as the permission gates (e.g. the prompt
+// section that tells the model whether the sender may write).
+func IsElevatedRole(ctx context.Context) bool { return isAdminRole(ctx) }
+
 // isSyntheticSender reports whether senderID is an internal system component
 // (not a real user). Mirrors bus.IsInternalSender — kept here to avoid the
 // store→bus import dependency. If prefixes change, update both.
@@ -232,48 +388,105 @@ func isSyntheticSender(senderID string) bool {
 		senderID == "session_send_tool"
 }
 
-// CheckCronPermission returns an error if the caller is in a group context
-// and does not have cron or file_writer permission. Returns nil if allowed.
-// Same sender-policy as CheckFileWriterPermission (see that fn's docstring).
+// CheckCronPermission returns an error if the caller may not create, change
+// or remove cron jobs. In a group it needs cron, or file_writer when no cron
+// rule matches; an explicit cron deny wins over file_writer and also applies
+// in direct chats. Same sender policy as CheckFileWriterPermission in groups.
 func CheckCronPermission(ctx context.Context, permStore ConfigPermissionStore) error {
-	if permStore == nil {
-		return nil
-	}
-	userID := UserIDFromContext(ctx)
-	if !strings.HasPrefix(userID, "group:") && !strings.HasPrefix(userID, "guild:") {
-		return nil // not a group context
+	return checkConfigChange(ctx, permStore, configChangeGate{
+		configType: ConfigTypeCron,
+		what:       "create, change or remove cron jobs",
+		noTenant:   "permission denied: tenant context is required for group cron permissions",
+		noSender:   "permission denied: system context cannot manage cron jobs in group chats",
+	})
+}
+
+// CheckSkillsPermission returns an error if the caller may not create, change
+// or delete skills (skill_manage, publish_skill). Same gate as
+// CheckCronPermission: in a group it needs skills, or file_writer when no
+// skills rule matches; an explicit skills deny wins and also applies in
+// direct chats; runs with no person sender are not blocked.
+func CheckSkillsPermission(ctx context.Context, permStore ConfigPermissionStore) error {
+	return checkConfigChange(ctx, permStore, configChangeGate{
+		configType: ConfigTypeSkills,
+		what:       "create, change or delete skills",
+		noTenant:   "permission denied: tenant context is required for group skill changes",
+		noSender:   "permission denied: system context cannot change skills in group chats",
+	})
+}
+
+// CheckMemoryPermission returns an error if the caller may not change the
+// agent's curated memory (knowledge notes, lessons, MEMORY.md). Same gate as
+// CheckCronPermission. Callers decide which memory paths are curated; daily
+// notes written by the pre-compaction flush are not.
+func CheckMemoryPermission(ctx context.Context, permStore ConfigPermissionStore) error {
+	return checkConfigChange(ctx, permStore, configChangeGate{
+		configType: ConfigTypeMemory,
+		what:       "change the agent's shared knowledge and lessons",
+		noTenant:   "permission denied: tenant context is required for group memory changes",
+		noSender:   "permission denied: system context cannot change shared knowledge in group chats",
+	})
+}
+
+// CallerHoldsDirectGrant reports whether the person talking to the agent holds
+// an allow rule that NAMES them (their sender ID or their person code) for
+// exactly configType, in a direct chat — or is a dashboard caller with an
+// elevated RBAC role. It is stricter than the change gates above on purpose:
+// it widens what the caller can reach (every cron job of the agent, every
+// skill granted to it, the agent's own rules), so
+//   - a wildcard user rule ("user_id=*") or a wildcard type rule
+//     ("config_type=*") never counts — those are meant to relax group gates,
+//     not to make everyone the owner;
+//   - an individual deny on either ID (for the type or for "*") wins;
+//   - it never applies in a group, where other members read the replies, nor
+//     to synthetic senders (subagents, announces, tickers), even when an
+//     elevated role was carried along with them.
+func CallerHoldsDirectGrant(ctx context.Context, permStore ConfigPermissionStore, configType string) bool {
+	if permStore == nil || configType == "" || configType == ConfigTypeWildcard {
+		return false
 	}
 	agentID := AgentIDFromContext(ctx)
 	if agentID == uuid.Nil {
-		return nil // no agent context
+		return false
 	}
-	if TenantIDFromContext(ctx) == uuid.Nil {
-		return fmt.Errorf("permission denied: tenant context is required for group cron permissions")
-	}
-	if isAdminRole(ctx) {
-		return nil // RBAC bypass (admin/operator/owner)
+	userID := UserIDFromContext(ctx)
+	if strings.HasPrefix(userID, "group:") || strings.HasPrefix(userID, "guild:") {
+		return false
 	}
 	senderID := SenderIDFromContext(ctx)
-	if senderID == "" || isSyntheticSender(senderID) {
-		return fmt.Errorf("permission denied: system context cannot manage cron jobs in group chats")
+	if isSyntheticSender(senderID) {
+		return false
 	}
-	numericID := strings.SplitN(senderID, "|", 2)[0]
-
-	// Check cron-specific permission first.
-	allowed, err := permStore.CheckPermission(ctx, agentID, userID, ConfigTypeCron, numericID)
-	if err != nil {
-		return fmt.Errorf("permission denied: cron permission check failed: %w", err)
+	if isAdminRole(ctx) {
+		return true
 	}
-	if allowed {
-		return nil
+	if senderID == "" {
+		return false
 	}
-	// Fall back to file_writer (implies full mutation access).
-	allowed, err = permStore.CheckPermission(ctx, agentID, userID, ConfigTypeFileWriter, numericID)
-	if err != nil {
-		return fmt.Errorf("permission denied: file writer permission check failed: %w", err)
+	ids := map[string]bool{strings.SplitN(senderID, "|", 2)[0]: true}
+	if p := VerifiedPersonFromContext(ctx); p != nil && p.UserID != "" {
+		ids[p.UserID] = true
 	}
-	if !allowed {
-		return fmt.Errorf("permission denied: only users with cron or file_writer permission can manage cron jobs in group chats")
+	allowed := false
+	for _, ct := range []string{configType, ConfigTypeWildcard} {
+		rules, err := permStore.List(ctx, agentID, ct, "")
+		if err != nil {
+			slog.Warn("security.config_grant_check_failed", "config_type", ct, "error", err)
+			return false
+		}
+		for _, r := range rules {
+			if !ids[r.UserID] || (r.Scope != "*" && r.Scope != DirectChatScope) {
+				continue
+			}
+			switch r.Permission {
+			case "deny":
+				return false
+			case "allow":
+				if ct == configType {
+					allowed = true
+				}
+			}
+		}
 	}
-	return nil
+	return allowed
 }

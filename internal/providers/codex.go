@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 )
@@ -16,7 +17,7 @@ type CodexRoutingDefaults struct {
 }
 
 // DefaultCodexModel is the default model for ChatGPT Subscription (OAuth).
-const DefaultCodexModel = "gpt-5.5"
+const DefaultCodexModel = "gpt-6.1-sol"
 
 // CodexProvider implements Provider for the OpenAI Responses API,
 // used with ChatGPT subscription via OAuth (Codex flow).
@@ -79,7 +80,7 @@ func (p *CodexProvider) Capabilities() ProviderCapabilities {
 		StreamWithTools:  true,
 		Thinking:         true,
 		Vision:           true,
-		CacheControl:     false,
+		CacheControl:     true,
 		ImageGeneration:  true, // Codex (OpenAI Responses API) supports native image_generation tool
 		MaxContextWindow: 1_050_000,
 		TokenizerID:      "o200k_base",
@@ -219,7 +220,13 @@ func (p *CodexProvider) chatStreamOnce(ctx context.Context, req ChatRequest, onC
 	imageState.appendToResponse(result)
 
 	// Build tool calls from accumulators
+	// Emit in the order the model produced them, not map iteration order.
+	ordered := make([]*codexToolCallAcc, 0, len(toolCalls))
 	for _, acc := range toolCalls {
+		ordered = append(ordered, acc)
+	}
+	sort.Slice(ordered, func(i, j int) bool { return ordered[i].seq < ordered[j].seq })
+	for _, acc := range ordered {
 		if acc.name == "" {
 			continue
 		}
@@ -294,7 +301,7 @@ func (p *CodexProvider) processSSEEvent(event *codexSSEEvent, result *ChatRespon
 		if event.ItemID != "" {
 			acc := toolCalls[event.ItemID]
 			if acc == nil {
-				acc = &codexToolCallAcc{}
+				acc = &codexToolCallAcc{seq: len(toolCalls)}
 				toolCalls[event.ItemID] = acc
 			}
 			acc.rawArgs += event.Delta
@@ -310,7 +317,7 @@ func (p *CodexProvider) processSSEEvent(event *codexSSEEvent, result *ChatRespon
 			case "function_call":
 				acc := toolCalls[event.Item.ID]
 				if acc == nil {
-					acc = &codexToolCallAcc{}
+					acc = &codexToolCallAcc{seq: len(toolCalls)}
 				}
 				acc.callID = event.Item.CallID
 				acc.name = event.Item.Name
@@ -364,15 +371,7 @@ func (p *CodexProvider) processSSEEvent(event *codexSSEEvent, result *ChatRespon
 				}
 			}
 			if event.Response.Usage != nil {
-				u := event.Response.Usage
-				result.Usage = &Usage{
-					PromptTokens:     u.InputTokens,
-					CompletionTokens: u.OutputTokens,
-					TotalTokens:      u.TotalTokens,
-				}
-				if u.OutputTokensDetails != nil {
-					result.Usage.ThinkingTokens = u.OutputTokensDetails.ReasoningTokens
-				}
+				result.Usage = usageFromCodexUsage(event.Response.Usage)
 			}
 			if event.Response.Status == "incomplete" {
 				result.FinishReason = "length"

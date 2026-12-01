@@ -45,6 +45,10 @@ func (ln *Listener) handleUserMessages(ctx context.Context, data string, encType
 		if err := json.Unmarshal(raw, &msg); err != nil {
 			continue
 		}
+		if msgID, cliMsgID, ok := parseUndo(msg.Content); ok {
+			ln.emitUndo(ctx, msg, msgID, cliMsgID, false)
+			continue
+		}
 		um := NewUserMessage(ln.sess.UID, msg)
 		if um.IsSelf() {
 			continue // skip self-sent messages
@@ -79,6 +83,10 @@ func (ln *Listener) handleGroupMessages(ctx context.Context, data string, encTyp
 		if err := json.Unmarshal(raw, &msg); err != nil {
 			continue
 		}
+		if msgID, cliMsgID, ok := parseUndo(msg.Content); ok {
+			ln.emitUndo(ctx, msg.TMessage, msgID, cliMsgID, true)
+			continue
+		}
 		gm := NewGroupMessage(ln.sess.UID, msg)
 		if gm.IsSelf() {
 			continue
@@ -105,6 +113,7 @@ func (ln *Listener) handleControlEvents(ctx context.Context, data string, encTyp
 			Controls []struct {
 				Content struct {
 					ActType string          `json:"act_type"`
+					Act     string          `json:"act"`
 					FileID  any             `json:"fileId"` // can be string or number
 					Data    json.RawMessage `json:"data"`   // can be object {"url":"..."} or string
 				} `json:"content"`
@@ -117,7 +126,16 @@ func (ln *Listener) handleControlEvents(ctx context.Context, data string, encTyp
 	}
 
 	for _, ctrl := range envelope.Data.Controls {
-		if ctrl.Content.ActType != "file_done" {
+		switch ctrl.Content.ActType {
+		case "file_done":
+			// handled below
+		case "group":
+			ln.emitGroupEvent(ctx, ctrl.Content.Act, ctrl.Content.Data)
+			continue
+		case "fr":
+			ln.emitFriendEvent(ctx, ctrl.Content.Act, ctrl.Content.Data)
+			continue
+		default:
 			continue
 		}
 		if ctrl.Content.FileID == nil {
@@ -152,6 +170,270 @@ func (ln *Listener) handleControlEvents(ctx context.Context, data string, encTyp
 			}
 		}
 	}
+}
+
+// --- Non-message events ---
+
+// emitUndo publishes a recall notice. The frame is a regular message frame
+// whose content object carries "deleteMsg"; it must never reach the message
+// channel, where it would look like an empty attachment.
+func (ln *Listener) emitUndo(ctx context.Context, msg TMessage, msgID, cliMsgID string, isGroup bool) {
+	ev := Event{Kind: EventUndo, MsgID: msgID, CliMsgID: cliMsgID, ActorID: msg.UIDFrom}
+	ev.IsSelf = msg.UIDFrom == DefaultUIDSelf
+	if ev.IsSelf {
+		ev.ActorID = ln.sess.UID
+	}
+	switch {
+	case isGroup:
+		ev.ThreadType = ThreadTypeGroup
+		ev.ThreadID = msg.IDTo
+	case ev.IsSelf:
+		ev.ThreadID = msg.IDTo
+	default:
+		ev.ThreadID = msg.UIDFrom
+	}
+	emit(ctx, ln.eventCh, ev)
+}
+
+// emitGroupEvent publishes a group control event (join, leave, remove_member,
+// update_setting, ...). Like zca-js, "join_reject" is ignored: Zalo sends it
+// alongside "join" when an admin approves a request.
+func (ln *Listener) emitGroupEvent(ctx context.Context, act string, data json.RawMessage) {
+	if act == "join_reject" {
+		return
+	}
+	data = unwrapJSONString(data)
+	threadID, isSelf, actor := groupEventIsSelf(ln.sess.UID, data)
+	emit(ctx, ln.eventCh, Event{
+		Kind: EventGroup, ThreadType: ThreadTypeGroup, ThreadID: threadID,
+		ActorID: actor, IsSelf: isSelf, Act: act, Data: data,
+	})
+}
+
+// emitFriendEvent publishes a friend control event. Like zca-js, the legacy
+// "req" act is ignored because Zalo also sends "req_v2" for the same request.
+func (ln *Listener) emitFriendEvent(ctx context.Context, act string, data json.RawMessage) {
+	if act == "req" {
+		return
+	}
+	emit(ctx, ln.eventCh, Event{Kind: EventFriend, Act: act, Data: unwrapJSONString(data)})
+}
+
+// handleReactions processes cmd 612 frames.
+func (ln *Listener) handleReactions(ctx context.Context, data string, encType uint) {
+	ln.mu.RLock()
+	ck := ln.cipherKey
+	ln.mu.RUnlock()
+
+	payload, err := ln.decryptEventData(data, encType, ck)
+	if err != nil {
+		emit(ctx, ln.errorCh, fmt.Errorf("zalo_personal: decrypt reaction: %w", err))
+		return
+	}
+	var envelope struct {
+		Data struct {
+			Reacts      []reactionFrame `json:"reacts"`
+			ReactGroups []reactionFrame `json:"reactGroups"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(payload, &envelope); err != nil {
+		emit(ctx, ln.errorCh, fmt.Errorf("zalo_personal: parse reaction: %w", err))
+		return
+	}
+	for _, r := range envelope.Data.Reacts {
+		if ev, ok := r.toEvent(ln.sess.UID, false); ok {
+			emit(ctx, ln.eventCh, ev)
+		}
+	}
+	for _, r := range envelope.Data.ReactGroups {
+		if ev, ok := r.toEvent(ln.sess.UID, true); ok {
+			emit(ctx, ln.eventCh, ev)
+		}
+	}
+}
+
+// handleTypingEvents processes cmd 602 frames (act_type "typing").
+func (ln *Listener) handleTypingEvents(ctx context.Context, data string, encType uint) {
+	ln.mu.RLock()
+	ck := ln.cipherKey
+	ln.mu.RUnlock()
+
+	payload, err := ln.decryptEventData(data, encType, ck)
+	if err != nil {
+		emit(ctx, ln.errorCh, fmt.Errorf("zalo_personal: decrypt typing: %w", err))
+		return
+	}
+	var envelope struct {
+		Data struct {
+			Actions []struct {
+				ActType string `json:"act_type"`
+				Act     string `json:"act"`
+				Data    string `json:"data"` // object body without the surrounding braces
+			} `json:"actions"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(payload, &envelope); err != nil {
+		emit(ctx, ln.errorCh, fmt.Errorf("zalo_personal: parse typing: %w", err))
+		return
+	}
+	for _, a := range envelope.Data.Actions {
+		if a.ActType != "typing" {
+			continue
+		}
+		var d struct {
+			UID json.RawMessage `json:"uid"`
+			GID json.RawMessage `json:"gid"`
+		}
+		if json.Unmarshal([]byte("{"+a.Data+"}"), &d) != nil {
+			continue
+		}
+		ev := Event{Kind: EventTyping, ActorID: rawJSONToDecimalString(d.UID)}
+		switch a.Act {
+		case "typing":
+			ev.ThreadID = ev.ActorID
+		case "gtyping":
+			ev.ThreadType = ThreadTypeGroup
+			ev.ThreadID = rawJSONToDecimalString(d.GID)
+		default:
+			continue
+		}
+		emit(ctx, ln.eventCh, ev)
+	}
+}
+
+// decryptFrame decrypts a frame payload with the current cipher key.
+func (ln *Listener) decryptFrame(data string, encType uint) ([]byte, error) {
+	ln.mu.RLock()
+	ck := ln.cipherKey
+	ln.mu.RUnlock()
+	return ln.decryptEventData(data, encType, ck)
+}
+
+// frameData extracts the inner `data` object of a decrypted frame.
+func frameData(payload []byte) map[string]json.RawMessage {
+	var envelope struct {
+		Data map[string]json.RawMessage `json:"data"`
+	}
+	if json.Unmarshal(payload, &envelope) != nil {
+		return nil
+	}
+	return envelope.Data
+}
+
+// nonEmptyList reports whether raw is a JSON array with at least one element.
+func nonEmptyList(raw json.RawMessage) bool {
+	var list []json.RawMessage
+	return json.Unmarshal(raw, &list) == nil && len(list) > 0
+}
+
+// handleReceipts processes cmd 502 (DM) and 522 (group) frames: delivery and
+// read receipts. The receipt lists are passed through as raw JSON.
+func (ln *Listener) handleReceipts(ctx context.Context, cmd uint16, subCmd byte, data string, encType uint) {
+	payload, err := ln.decryptFrame(data, encType)
+	if err != nil {
+		emit(ctx, ln.errorCh, fmt.Errorf("zalo_personal: decrypt receipts: %w", err))
+		return
+	}
+	d := frameData(payload)
+	threadType := ThreadTypeUser
+	seenKey := "seens"
+	if cmd == 522 {
+		threadType = ThreadTypeGroup
+		seenKey = "groupSeens"
+	}
+	if raw := d["delivereds"]; nonEmptyList(raw) {
+		emit(ctx, ln.eventCh, Event{Kind: EventDelivered, ThreadType: threadType, Data: raw, Cmd: cmd, SubCmd: subCmd})
+	}
+	if raw := d[seenKey]; nonEmptyList(raw) {
+		emit(ctx, ln.eventCh, Event{Kind: EventSeen, ThreadType: threadType, Data: raw, Cmd: cmd, SubCmd: subCmd})
+	}
+}
+
+// handleHistory processes replies to RequestOldMessages (510 / 511) and
+// RequestOldReactions (610 / 611). Odd cmd numbers are group threads.
+func (ln *Listener) handleHistory(ctx context.Context, kind EventKind, cmd uint16, subCmd byte, data string, encType uint) {
+	payload, err := ln.decryptFrame(data, encType)
+	if err != nil {
+		emit(ctx, ln.errorCh, fmt.Errorf("zalo_personal: decrypt %s: %w", kind, err))
+		return
+	}
+	d := frameData(payload)
+	isGroup := cmd%2 == 1
+	key := "msgs"
+	if kind == EventOldReactions {
+		key = "reacts"
+	}
+	if isGroup {
+		key = "groupMsgs"
+		if kind == EventOldReactions {
+			key = "reactGroups"
+		}
+	}
+	ev := Event{Kind: kind, Data: d[key], Cmd: cmd, SubCmd: subCmd}
+	if isGroup {
+		ev.ThreadType = ThreadTypeGroup
+	}
+	emit(ctx, ln.eventCh, ev)
+}
+
+// handleRawFrame surfaces a frame this package does not model.
+func (ln *Listener) handleRawFrame(ctx context.Context, cmd uint16, subCmd byte, data string, encType uint) {
+	payload, err := ln.decryptFrame(data, encType)
+	if err != nil {
+		return // unknown frames are best-effort; do not flood the error channel
+	}
+	emit(ctx, ln.eventCh, Event{Kind: EventRaw, Data: payload, Cmd: cmd, SubCmd: subCmd})
+}
+
+// RequestOldMessages asks Zalo for messages older than lastMsgID (empty =
+// most recent). The reply arrives as an EventOldMessages event.
+func (ln *Listener) RequestOldMessages(ctx context.Context, threadType ThreadType, lastMsgID string) error {
+	cmd := uint16(510)
+	if threadType == ThreadTypeGroup {
+		cmd = 511
+	}
+	return ln.SendFrame(ctx, cmd, 1, historyRequest(lastMsgID))
+}
+
+// RequestOldReactions asks Zalo for reactions older than lastMsgID. The reply
+// arrives as an EventOldReactions event.
+func (ln *Listener) RequestOldReactions(ctx context.Context, threadType ThreadType, lastMsgID string) error {
+	cmd := uint16(610)
+	if threadType == ThreadTypeGroup {
+		cmd = 611
+	}
+	return ln.SendFrame(ctx, cmd, 1, historyRequest(lastMsgID))
+}
+
+// historyRequest builds the frame body zca-js sends for both history requests.
+func historyRequest(lastMsgID string) map[string]any {
+	var lastID any
+	if lastMsgID != "" {
+		lastID = lastMsgID
+	}
+	return map[string]any{"first": true, "lastId": lastID, "preIds": []any{}}
+}
+
+// SendFrame writes a raw frame to the socket (zca-js listener.sendWs):
+// [version=1][cmd LE uint16][subCmd][JSON payload].
+func (ln *Listener) SendFrame(ctx context.Context, cmd uint16, subCmd byte, payload any) error {
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	buf := make([]byte, 4+len(body))
+	buf[0] = 1
+	binary.LittleEndian.PutUint16(buf[1:3], cmd)
+	buf[3] = subCmd
+	copy(buf[4:], body)
+
+	ln.mu.RLock()
+	client := ln.client
+	ln.mu.RUnlock()
+	if client == nil {
+		return fmt.Errorf("zalo_personal: listener not connected")
+	}
+	return client.WriteMessage(ctx, buf)
 }
 
 // --- Decryption ---
@@ -250,9 +532,9 @@ func (ln *Listener) sendPing(ctx context.Context) {
 	body, _ := json.Marshal(data)
 
 	buf := make([]byte, 4+len(body))
-	buf[0] = 1 // version
+	buf[0] = 1                                 // version
 	binary.LittleEndian.PutUint16(buf[1:3], 2) // cmd=2
-	buf[3] = 1 // subCmd=1
+	buf[3] = 1                                 // subCmd=1
 	copy(buf[4:], body)
 
 	ln.mu.RLock()
@@ -260,7 +542,9 @@ func (ln *Listener) sendPing(ctx context.Context) {
 	ln.mu.RUnlock()
 
 	if client != nil {
-		_ = client.WriteMessage(ctx, buf)
+		if err := client.WriteMessage(ctx, buf); err == nil {
+			ln.lastPingAt.Store(time.Now().UnixNano())
+		}
 	}
 }
 
@@ -326,6 +610,8 @@ func (ln *Listener) reset() {
 	}
 	ln.client = nil
 	ln.cipherKey = ""
+	ln.lastPingAt.Store(0)
+	ln.pingAnswered.Store(false)
 	ln.connectedAt = time.Time{}
 
 	// Drain pending upload callbacks — old connection callbacks won't arrive.

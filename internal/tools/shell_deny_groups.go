@@ -4,6 +4,24 @@ import (
 	"regexp"
 )
 
+// unicodeCmdWord matches a command name (or alternation) as a standalone
+// word using a Unicode-aware boundary. Go's RE2 \b is ASCII-only, so a
+// pattern like \bsu\b matches the "su" inside non-ASCII words such as the
+// Vietnamese "suất" (the accented 'ấ' is not an ASCII word char, so \b
+// sees a spurious boundary right after "su"). Treating Unicode letters and
+// digits (\pL, \pN) as word chars avoids those false positives while still
+// matching the real `su` command.
+//
+// Path punctuation also counts as part of a word, so a file or directory name
+// that merely ends in the command name is not mistaken for the command: the
+// Vietnamese folder "nhan-su/" (personnel) and "bao-cao.su" must not match
+// `su`. A leading "-" or "." and a trailing "/" or "." are therefore treated
+// as word characters. A leading "/" is NOT, so an absolute invocation such as
+// "/usr/bin/su root" is still caught, and "su -" / "su root" are unchanged.
+func unicodeCmdWord(alt string) *regexp.Regexp {
+	return regexp.MustCompile(`(?:^|[^\pL\pN_.\-])(?:` + alt + `)(?:[^\pL\pN_./]|$)`)
+}
+
 // DenyGroup is a named set of shell command deny patterns.
 type DenyGroup struct {
 	Name        string           // machine name: "package_install"
@@ -29,7 +47,7 @@ var DenyGroupRegistry = map[string]*DenyGroup{
 			regexp.MustCompile(`\bdd\s+if=`),
 			regexp.MustCompile(`>\s*/dev/sd[a-z]\b`),
 			regexp.MustCompile(`\b(shutdown|reboot|poweroff|halt)\b`),
-			regexp.MustCompile(`\b(init|telinit)\s+[06]\b`),          // SysV shutdown/reboot
+			regexp.MustCompile(`\b(init|telinit)\s+[06]\b`),           // SysV shutdown/reboot
 			regexp.MustCompile(`\bsystemctl\s+(suspend|hibernate)\b`), // power management
 			regexp.MustCompile(`:\(\)\s*\{.*\};\s*:`),                 // fork bomb
 		},
@@ -39,15 +57,15 @@ var DenyGroupRegistry = map[string]*DenyGroup{
 		Description: "Data Exfiltration",
 		Default:     true,
 		Patterns: []*regexp.Regexp{
-			regexp.MustCompile(`\bcurl\b.*\|\s*(ba)?sh\b`),                                              // curl | sh
+			regexp.MustCompile(`\bcurl\b.*\|\s*(ba)?sh\b`),                                                          // curl | sh
 			regexp.MustCompile(`\bcurl\b.*(-d\b|-F\b|--data|--upload|--form|-T\b|(-X|--request)\s*P(UT|OST|ATCH))`), // curl POST/PUT
-			regexp.MustCompile(`\bwget\b.*-O\s*-\s*\|\s*(ba)?sh\b`),                                              // wget | sh
-			regexp.MustCompile(`\bwget\b.*(--post-(data|file)|--method=P(UT|OST|ATCH)|--body-data)`),             // wget POST
-			regexp.MustCompile(`\b(nslookup|dig|host)\b`),                                                        // DNS exfiltration
-			regexp.MustCompile(`/dev/tcp/`),                                                                       // bash tcp redirect
-			regexp.MustCompile(`\b(curl|wget)\b.*\blocalhost\b`),                                                  // curl/wget to localhost
-			regexp.MustCompile(`\b(curl|wget)\b.*\b127\.0\.0\.1\b`),                                              // curl/wget to 127.0.0.1
-			regexp.MustCompile(`\b(curl|wget)\b.*\b0\.0\.0\.0\b`),                                                // curl/wget to 0.0.0.0
+			regexp.MustCompile(`\bwget\b.*-O\s*-\s*\|\s*(ba)?sh\b`),                                                 // wget | sh
+			regexp.MustCompile(`\bwget\b.*(--post-(data|file)|--method=P(UT|OST|ATCH)|--body-data)`),                // wget POST
+			regexp.MustCompile(`\b(nslookup|dig|host)\b`),                                                           // DNS exfiltration
+			regexp.MustCompile(`/dev/tcp/`),                                                                         // bash tcp redirect
+			regexp.MustCompile(`\b(curl|wget)\b.*\blocalhost\b`),                                                    // curl/wget to localhost
+			regexp.MustCompile(`\b(curl|wget)\b.*\b127\.0\.0\.1\b`),                                                 // curl/wget to 127.0.0.1
+			regexp.MustCompile(`\b(curl|wget)\b.*\b0\.0\.0\.0\b`),                                                   // curl/wget to 0.0.0.0
 		},
 	},
 	"reverse_shell": {
@@ -83,7 +101,7 @@ var DenyGroupRegistry = map[string]*DenyGroup{
 		Default:     true,
 		Patterns: []*regexp.Regexp{
 			regexp.MustCompile(`\bsudo\b`),
-			regexp.MustCompile(`\bsu\b`),
+			unicodeCmdWord("su"),
 			regexp.MustCompile(`\bdoas\b`),
 			regexp.MustCompile(`\bpkexec\b`),
 			regexp.MustCompile(`\brunuser\b`),

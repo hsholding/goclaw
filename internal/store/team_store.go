@@ -50,12 +50,40 @@ const (
 
 // Team task list filter constants (for ListTasks statusFilter parameter).
 const (
-	TeamTaskFilterActive    = "active" // pending + in_progress + blocked
+	TeamTaskFilterActive    = "active"    // pending + in_progress + blocked
 	TeamTaskFilterInReview  = "in_review" // only in_review tasks
 	TeamTaskFilterCompleted = "completed" // only completed tasks
 	TeamTaskFilterAll       = "all"       // all statuses (default when "" passed)
 )
 
+// TeamTaskPersonQuery selects tasks that one person gave to another, as
+// opposed to the tasks a team lead hands to its agents. A task belongs to a
+// person when assignee_user_id names someone in the tenant directory; this
+// query never returns agent work.
+//
+// Assignee and Requester name a side of the task explicitly. Involving is the
+// visibility fence: it keeps a person to the tasks they are a party to, and is
+// left empty only for someone allowed to see everyone's work. The three
+// combine with AND, so a manager can ask "what did I give Thao" by setting
+// Requester to themselves and Assignee to Thao.
+type TeamTaskPersonQuery struct {
+	TeamID uuid.UUID
+	// Status takes the same vocabulary as ListTasks: "", "all", "active",
+	// "in_review", "completed".
+	Status string
+	// Assignee is the person code the task was given to. Empty means anyone.
+	Assignee string
+	// Requester is the person code that asked for it. Empty means anyone.
+	Requester string
+	// Involving restricts results to tasks this person either gave or
+	// received. Empty removes the fence — callers must have checked that the
+	// viewer is allowed to see other people's tasks before leaving it empty.
+	Involving string
+	// Overdue keeps only tasks whose deadline has passed and that are still open.
+	Overdue bool
+	Limit   int
+	Offset  int
+}
 
 // TeamData represents an agent team.
 type TeamData struct {
@@ -118,6 +146,10 @@ type TeamTaskData struct {
 	LockExpiresAt    *time.Time `json:"lock_expires_at,omitempty" db:"lock_expires_at"`
 	ProgressPercent  int        `json:"progress_percent,omitempty" db:"progress_percent"`
 	ProgressStep     string     `json:"progress_step,omitempty" db:"progress_step"`
+
+	// DueAt is the deadline a person was given. Nil means no deadline was set.
+	// Agent tasks run immediately and normally leave it nil.
+	DueAt *time.Time `json:"due_at,omitempty" db:"due_at"`
 
 	// Follow-up reminder fields
 	FollowupAt      *time.Time `json:"followup_at,omitempty" db:"followup_at"`
@@ -226,6 +258,8 @@ type TaskStore interface {
 	CreateTask(ctx context.Context, task *TeamTaskData) error
 	UpdateTask(ctx context.Context, taskID uuid.UUID, updates map[string]any) error
 	ListTasks(ctx context.Context, teamID uuid.UUID, orderBy string, statusFilter string, userID string, channel string, chatID string, limit int, offset int) ([]TeamTaskData, error)
+	ListPersonTasks(ctx context.Context, q TeamTaskPersonQuery) ([]TeamTaskData, error)
+	CountPersonTasks(ctx context.Context, q TeamTaskPersonQuery) (int, error)
 	GetTask(ctx context.Context, taskID uuid.UUID) (*TeamTaskData, error)
 	GetTasksByIDs(ctx context.Context, ids []uuid.UUID) ([]TeamTaskData, error)
 	SearchTasks(ctx context.Context, teamID uuid.UUID, query string, limit int, userID string) ([]TeamTaskData, error)

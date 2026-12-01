@@ -13,6 +13,11 @@ var (
 	// enqueued before an abort (/stopall) and is no longer relevant.
 	ErrMessageStale = errors.New("message stale: enqueued before abort")
 
+	// ErrMessageMerged is returned for a queued message that was folded into
+	// the run of an earlier message from the same person: that run answers
+	// both, so this one has nothing of its own to deliver.
+	ErrMessageMerged = errors.New("message merged into an earlier queued message")
+
 	// ErrGatewayDraining is returned when the gateway is shutting down and
 	// new requests cannot be accepted.
 	ErrGatewayDraining = errors.New("gateway is shutting down, please retry shortly")

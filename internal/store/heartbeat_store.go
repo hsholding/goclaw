@@ -101,7 +101,24 @@ type DeliveryTarget struct {
 	Channel string `json:"channel" db:"-"`
 	ChatID  string `json:"chatId" db:"-"`
 	Title   string `json:"title,omitempty" db:"-"` // chat/group title from session metadata
-	Kind    string `json:"kind" db:"-"`            // "dm" or "group"
+	Kind    string `json:"kind" db:"-"`            // "dm", "group" or "topic"
+
+	// The fields below let a UI label a contact as "<person> · <code> —
+	// <which account> | <which bot>" instead of a bare name and ID.
+
+	// Person / PersonName identify the tenant user the contact is merged into.
+	Person     string `json:"person,omitempty" db:"-"`
+	PersonName string `json:"personName,omitempty" db:"-"`
+	// NickRole tells a person's accounts apart: "primary" for the account
+	// linked first, "secondary" for the others. Empty when unknown.
+	NickRole string `json:"nickRole,omitempty" db:"-"`
+	// BotAccount / BotName identify the bot account the chat ID is relative to,
+	// on platforms that scope IDs per bot account (Zalo personal).
+	BotAccount string `json:"botAccount,omitempty" db:"-"`
+	BotName    string `json:"botName,omitempty" db:"-"`
+	// BotCurrent is false when the chat ID belongs to a bot account the
+	// channel is no longer logged in as, so it cannot be delivered to.
+	BotCurrent bool `json:"botCurrent" db:"-"`
 }
 
 // HeartbeatStore manages agent heartbeat configurations and run logs.

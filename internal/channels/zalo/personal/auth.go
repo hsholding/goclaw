@@ -16,6 +16,7 @@ import (
 // Priority: preloaded (DB) > saved file > QR login.
 func (c *Channel) authenticate(ctx context.Context) (*protocol.Session, error) {
 	sess := protocol.NewSession()
+	sess.APIVersion = c.config.APIVersion
 
 	// 1. Preloaded credentials (from DB via factory).
 	if c.preloadedCreds != nil {

@@ -77,6 +77,8 @@ flowchart TD
     S3 --> ALLOW["Allow request"]
 ```
 
+**MCP stdio validation** -- Admin-created, imported, tested, and on-demand-discovered MCP server configs pass `internal/mcp.ValidateServerConfig()` before any temporary or persistent client process is created. `stdio` configs are restricted to bare allowlisted runtime names resolved from `PATH`; path-bearing commands such as `./node`, `tools/node`, `/tmp/node`, or `.\\node.exe` are rejected to prevent wrapper substitution. Arguments reject shell metacharacters and eval/import flags, and block remote loader/script/package execution modes such as `node --loader`, `python -m`, `deno`/`bun` remote refs, `npx`/`uvx`/`pipx` package targets, `uv --with`, `npm exec`, `go run`, `cargo install`, and `dotnet tool install`. SSE and streamable-HTTP transports use the SSRF validator above.
+
 **Path traversal**: `resolvePath()` applies `filepath.Clean()` then `HasPrefix()` to ensure all paths stay within the workspace. With `restrict = true`, any path outside the workspace is blocked.
 
 **PathDenyable** -- An interface that lets filesystem tools reject specific path prefixes:
@@ -439,6 +441,20 @@ flowchart TD
 
 Writers are managed via `/addwriter` (reply to a user's message) and `/removewriter` commands. The writer list is stored per-agent per-group in the agent store.
 
+### Rules and cron vs. file writes
+
+Changing the agent's context files (SOUL.md, AGENTS.md, HEARTBEAT.md, …) and its cron jobs are separate rights (`context_files`, `cron` in `agent_config_permissions`), checked by `store.CheckContextFilePermission` / `store.CheckCronPermission`:
+
+| Rule for the type | Group chat | Direct chat |
+|-------------------|-----------|-------------|
+| Allow matches | Allowed | Allowed |
+| Deny matches | **Denied, even for a file writer** | **Denied** |
+| No rule | Allowed only for file writers (legacy fallback) | Allowed (legacy) |
+
+Shell commands follow the same idea with config type `exec` (`store.CheckExecPermission`, in `exec` before anything else): an `exec` deny rule matching the person stops the command in groups and direct chats; runs with no person sender (cron, heartbeat, system notifications) are never blocked, and a subagent is checked as the person who asked for it. Subagents inherit the permission store for `exec`, `read_file` and `write_file`, so spawning one is not a way around these gates. Pair an owner-only `exec` with the `export_excel` tool so spreadsheets do not need the shell.
+
+Without `context_files` / `cron` rules nothing changes. To let people write files but keep rules and schedules with the owner, add a wildcard deny plus an owner allow, e.g. `scope="*", config_type="cron", user_id="*", permission="deny"` and the same with `user_id="<owner person code>"`, `permission="allow"` (an individual allow beats a wildcard deny). Rules keyed by a person code apply to every account linked to that person. In a direct chat the sender's own USER.md is never gated. Dashboard admin/operator/owner roles bypass these checks. The group prompt section tells a writer which of these they may not do; the chat command hint (`/addwriter`, `!addwriter`) is only offered on Telegram, Feishu and Discord.
+
 ---
 
 ## 11. Browser Pairing Security
@@ -449,7 +465,7 @@ Browser pairing allows web UI clients to authenticate without full admin credent
 |-----------|--------|
 | Pairing code | 8-character alphanumeric code (A-Z, 2-9, excludes I/O/L for clarity), generated via `generatePairingCode()` in `internal/store/pg/pairing.go` |
 | Code TTL | 60 minutes; expired codes are auto-pruned from database |
-| Paired device TTL | 30 days; provides defense-in-depth expiry (paired devices auto-cleaned if unused) |
+| Paired device TTL | 30 days by default; provides defense-in-depth expiry (expired pairings are auto-cleaned). An admin can opt a single pairing out of expiry (`device.pair.approve` with `permanent`, or `device.pair.update`); such a pairing lasts until revoked |
 | Pending limit | Max 3 pending pairing requests per account; prevents spam/enumeration |
 | HTTP access | Paired browsers access HTTP APIs via `X-GoClaw-Sender-Id` header (requires `channel=browser`). Fail-closed: `IsPaired()` check blocks unpaired sessions. Logs failed HTTP pairing auth attempts for security monitoring. |
 | Approval flow | Requires WebSocket `device.pair.approve` method from authenticated admin session, triggered by `pairing.approve` command. Admin approval adds sender to `paired_devices` table with `paired_by` audit field. |
@@ -459,13 +475,19 @@ Browser pairing allows web UI clients to authenticate without full admin credent
 
 ## 12. Delegation Security
 
-Agent delegation is protected through delegation history tracking and concurrency controls.
+Agent delegation is protected through isolated artifact exchange, directional
+link permission checks, and bounded child-run admission.
 
 | Control | Scope | Description |
 |---------|-------|-------------|
-| Per-agent load cap | B (all sources) | `other_config.max_delegation_load` limits total concurrent delegations targeting B |
+| Artifact boundary | One Agent Link run | Staged inputs are read-only; the delegatee writes only to ephemeral outputs that are validated before atomic publish |
+| Per-root limit | One root agent's self-spawn tree | Agent `subagents.maxConcurrent`, default 20 |
+| Process safety cap | All self-spawn and Agent Link callbacks | Standard 32 / Lite 2, with at most 128 independent pending chains |
+| Nested lifetime | Agent Link artifact run | Async descendants are rejected; sync descendants complete before publication |
+| Durable async result | Source/root agent UUID within one tenant | Terminal text and logical media paths use deadline-bounded persistence retries before announcement; single-process startup retries pre-traffic recovery that marks previous-process non-terminal rows failed, and successful terminal writes remain explicitly retrievable by completion UUID |
 
-When concurrency limits are hit, the error message is written for LLM reasoning: *"Agent at capacity (5/5). Try a different agent or handle it yourself."*
+`agent_links.max_concurrent` is retained as compatibility metadata and is not
+currently enforced by runtime admission.
 
 ---
 

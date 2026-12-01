@@ -148,7 +148,13 @@ func (p *ModelFallbackProvider) runOrdered(
 		if p.tracker != nil && !p.tracker.IsAvailable(key) && !p.tracker.ShouldProbe(key) {
 			continue
 		}
-		resp, err := call(ctx, entry, req)
+		callCtx := ctx
+		if p.hasReadyCandidateAfter(candidates, i) {
+			// Another model is ready: hand over on the first error rather
+			// than retrying this one (a retry can wait minutes on Retry-After).
+			callCtx = WithoutRetry(ctx)
+		}
+		resp, err := call(callCtx, entry, req)
 		if err == nil {
 			if p.tracker != nil {
 				p.tracker.RecordSuccess(key)
@@ -172,6 +178,21 @@ func (p *ModelFallbackProvider) runOrdered(
 		}
 	}
 	return nil, &FailoverSummaryError{Attempts: attempts}
+}
+
+// hasReadyCandidateAfter reports whether a candidate after index i would be
+// tried right away: inside maxAttempts and not cooling down. It does not use
+// ShouldProbe, which books the probe slot.
+func (p *ModelFallbackProvider) hasReadyCandidateAfter(candidates []FallbackCandidate, i int) bool {
+	for j := i + 1; j < len(candidates); j++ {
+		if p.maxAttempts > 0 && j >= p.maxAttempts {
+			return false
+		}
+		if p.tracker == nil || p.tracker.IsAvailable(CooldownKey(candidates[j].ProviderName, candidates[j].Model)) {
+			return true
+		}
+	}
+	return false
 }
 
 func (p *ModelFallbackProvider) orderedCandidates(requestModel string) []FallbackCandidate {

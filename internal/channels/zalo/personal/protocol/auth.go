@@ -96,6 +96,11 @@ func seedServiceMapCookies(sess *Session, cred Credentials) {
 	allURLs = append(allURLs, sm.File...)
 	allURLs = append(allURLs, sm.Profile...)
 	allURLs = append(allURLs, sm.GroupPoll...)
+	// Every other service host (reaction, friend, ...) needs the session
+	// cookies too, or calls to it fail authentication.
+	for _, urls := range sm.All {
+		allURLs = append(allURLs, urls...)
+	}
 
 	seen := make(map[string]struct{}, len(allURLs))
 	for _, raw := range allURLs {
@@ -237,7 +242,7 @@ func fetchServerInfo(ctx context.Context, sess *Session) (*ServerInfo, error) {
 		"signkey":        signkey,
 		"imei":           sess.IMEI,
 		"type":           DefaultAPIType,
-		"client_version": DefaultAPIVersion,
+		"client_version": sess.apiVersion(),
 		"computer_name":  DefaultComputerName,
 	}
 

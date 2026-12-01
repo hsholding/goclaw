@@ -4,8 +4,11 @@ import (
 	"context"
 	"log/slog"
 	"path/filepath"
+	"strings"
 
+	"github.com/nextlevelbuilder/goclaw/internal/i18n"
 	"github.com/nextlevelbuilder/goclaw/internal/providers"
+	"github.com/nextlevelbuilder/goclaw/internal/store"
 	"github.com/nextlevelbuilder/goclaw/internal/tools"
 	"github.com/nextlevelbuilder/goclaw/pkg/protocol"
 )
@@ -35,6 +38,12 @@ func (l *Loop) processToolResult(
 	result *tools.Result,
 	hadBootstrap bool,
 ) (toolMsg providers.Message, warningMsgs []providers.Message, action toolResultAction) {
+
+	// Agent Link outputs are not valid outbound media until the runtime has
+	// validated and atomically published the delegation manifest. Apply this
+	// before logs, events, loop detection, or message construction so no
+	// pre-publication MEDIA marker escapes through observability surfaces.
+	tools.ApplyDelegationArtifactResultPolicy(ctx, result)
 
 	// Record for loop detection.
 	argsHash := rs.loopDetector.record(registryName, tc.Arguments)
@@ -85,20 +94,58 @@ func (l *Loop) processToolResult(
 
 	// Collect MEDIA: paths from tool results.
 	// Prefer result.Media (explicit) over ForLLM MEDIA: prefix (legacy) to avoid duplicates.
+	mediaRoots := l.mediaEgressRoots(ctx)
 	if len(result.Media) > 0 {
+		// Egress containment: a tool that sets result.Media[].Path to a path
+		// outside every allowed scope (e.g. /etc/passwd from a prompt-injected
+		// path) must not reach a channel's file-upload sink. Confine here at the
+		// source so every channel is covered. The allowed roots mirror what the
+		// producing tools (create_*, send_file, delegate) may legitimately write
+		// to — agent workspace, team workspace, and tenant-allowed paths — so a
+		// cross-workspace file (e.g. a teammate-produced file in the shared team
+		// workspace, or a synchronous delegatee's output) is not wrongly dropped.
 		for i, mf := range result.Media {
+			cleaned, ok := confineToAnyRoot(mf.Path, mediaRoots)
+			if !ok {
+				slog.Warn("security.media_path_rejected",
+					"agent", l.id, "tool", tc.Name, "path", mf.Path,
+					"reason", "outside agent workspace")
+				continue
+			}
 			ct := mf.MimeType
 			if ct == "" {
-				ct = mimeFromExt(filepath.Ext(mf.Path))
+				ct = mimeFromExt(filepath.Ext(cleaned))
 			}
-			mr := MediaResult{Path: mf.Path, ContentType: ct, Caption: mf.Caption}
+			mr := MediaResult{Path: cleaned, ContentType: ct, Caption: mf.Caption}
 			if result.MediaPrompts != nil {
 				mr.Prompt = result.MediaPrompts[i]
 			}
 			rs.mediaResults = append(rs.mediaResults, mr)
+			// The file is now queued for the run's automatic outbound delivery.
+			// Mark it so a later message(MEDIA:same_path) self-send cannot publish
+			// the same attachment before the final response is dispatched.
+			if dm := tools.DeliveredMediaFromCtx(ctx); dm != nil {
+				dm.Mark(cleaned)
+			}
 		}
 	} else if mr := parseMediaResult(result.ForLLM); mr != nil {
-		rs.mediaResults = append(rs.mediaResults, *mr)
+		// Security (egress boundary): a tool's MEDIA:<path> output is taken
+		// verbatim, so confine it to the agent workspace before it can reach an
+		// outbound channel's file-upload sink (e.g. Bitrix imbot.v2.File.upload,
+		// Telegram sendDocument). A malicious or buggy tool emitting
+		// MEDIA:/etc/passwd is dropped here — fixing every channel at the source
+		// rather than per-channel. Mirrors extractMediaFromContent containment.
+		if cleaned, ok := confineToAnyRoot(mr.Path, mediaRoots); ok {
+			mr.Path = cleaned
+			rs.mediaResults = append(rs.mediaResults, *mr)
+			if dm := tools.DeliveredMediaFromCtx(ctx); dm != nil {
+				dm.Mark(cleaned)
+			}
+		} else {
+			slog.Warn("security.media_path_rejected",
+				"agent", l.id, "tool", tc.Name, "path", mr.Path,
+				"reason", "outside agent workspace")
+		}
 	}
 	// Auto-attach workspace media to task (covers create_image/audio/video).
 	if teamWs := tools.ToolTeamWorkspaceFromCtx(ctx); teamWs != "" {
@@ -114,6 +161,7 @@ func (l *Loop) processToolResult(
 		Role:       "tool",
 		Content:    result.ForLLM,
 		ToolCallID: tc.ID,
+		ToolName:   tc.Name,
 		IsError:    result.IsError,
 	}
 
@@ -123,7 +171,7 @@ func (l *Loop) processToolResult(
 	if level, msg := rs.loopDetector.detect(registryName, argsHash); level != "" {
 		if level == "critical" {
 			slog.Warn("tool loop critical", "agent", l.id, "tool", registryName, "message", msg)
-			rs.finalContent = "I was unable to complete this task — I got stuck repeatedly calling " + registryName + " without making progress. Please try rephrasing your request."
+			rs.finalContent = runStuckMessage()
 			rs.loopKilled = true
 			return toolMsg, nil, toolResultBreak
 		}
@@ -138,7 +186,7 @@ func (l *Loop) processToolResult(
 			if level == "critical" {
 				slog.Warn("tool loop critical: same result",
 					"tool", registryName, "agent", l.id, "run", req.RunID)
-				rs.finalContent = msg
+				rs.finalContent = runStuckMessage()
 				rs.loopKilled = true
 				return toolMsg, nil, toolResultBreak
 			}
@@ -162,7 +210,7 @@ func (l *Loop) checkReadOnlyStreak(rs *runState, req *RunRequest) (warningMsg *p
 			"streak", rs.loopDetector.readOnlyStreak,
 			"unique", rs.loopDetector.readOnlyUnique,
 			"agent", l.id, "run", req.RunID)
-		rs.finalContent = msg
+		rs.finalContent = runStuckMessage()
 		rs.loopKilled = true
 		return nil, true
 	}
@@ -170,4 +218,31 @@ func (l *Loop) checkReadOnlyStreak(rs *runState, req *RunRequest) (warningMsg *p
 		"streak", rs.loopDetector.readOnlyStreak, "agent", l.id, "run", req.RunID)
 	warnMsg := providers.Message{Role: "user", Content: msg}
 	return &warnMsg, false
+}
+
+// runStuckMessage is what the person is told when the loop detector stops a
+// run. The detector's own text names tools and counts ("CRITICAL: read_file
+// returned identical results 6 times…"): that belongs in the log, which each
+// call site already writes, not in someone's chat.
+func runStuckMessage() string {
+	return i18n.T(store.DefaultLocale(), i18n.MsgRunStuck)
+}
+
+// stuckReply is what a run stopped by the loop detector delivers. When the
+// model had already written its answer to the person earlier in this run
+// (text that came with its last tool calls), that answer is kept and a short
+// note says the rest was not finished: replacing it with the bare "I got
+// stuck" sentence hid work that was done — customers created, tasks set — so
+// the person did it all again. With no such text, stuck is used as is.
+func stuckReply(stuck string, pending []providers.Message) string {
+	for i := len(pending) - 1; i >= 0; i-- {
+		m := pending[i]
+		if m.Role != "assistant" {
+			continue
+		}
+		if draft := strings.TrimSpace(m.Content); draft != "" {
+			return draft + "\n\n" + i18n.T(store.DefaultLocale(), i18n.MsgRunStuckTail)
+		}
+	}
+	return stuck
 }

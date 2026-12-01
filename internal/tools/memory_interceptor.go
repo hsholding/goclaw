@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/google/uuid"
@@ -80,6 +81,86 @@ type MemoryInterceptor struct {
 	memStore    store.MemoryStore
 	workspace   string
 	kgExtractFn KGExtractFunc
+	permStore   store.ConfigPermissionStore
+	appendOnly  []string // extra memory paths (globs) everyone may add to
+}
+
+// MemoryReviewQueuePath is where proposals wait for the owner when the person
+// in the chat may not change the agent's knowledge or lessons themselves.
+const MemoryReviewQueuePath = store.MemoryReviewQueuePath
+
+// dailyNotePath matches the dated notes written on behalf of whoever is
+// chatting: memory/2026-11-15.md (the pre-compaction flush) and
+// memory/2026-11-11-1127.md (a session saved at a given time). Nothing else:
+// a free suffix would let anyone file "memory/2026-11-17-price-list.md" as
+// searchable knowledge.
+var dailyNotePath = regexp.MustCompile(`^memory/\d{4}-\d{2}-\d{2}(-\d{4})?\.md$`)
+
+// SetConfigPermStore wires the per-person memory gate. Without it every
+// caller may change every memory file, as before.
+func (m *MemoryInterceptor) SetConfigPermStore(s store.ConfigPermissionStore) {
+	m.permStore = s
+}
+
+// SetAppendOnlyPaths adds memory paths (filepath.Match globs relative to the
+// workspace, e.g. "memory/cau-hoi-chua-tra-loi.md") that people without the
+// memory grant may add to, like the review queue: logs the agent keeps while
+// talking to anyone, such as unanswered questions. Read from
+// GOCLAW_MEMORY_APPEND_ONLY at startup.
+func (m *MemoryInterceptor) SetAppendOnlyPaths(globs []string) {
+	m.appendOnly = nil
+	for _, g := range globs {
+		if g = strings.TrimSpace(g); g != "" {
+			m.appendOnly = append(m.appendOnly, filepath.ToSlash(filepath.Clean(g)))
+		}
+	}
+}
+
+func (m *MemoryInterceptor) openToAll(clean string) bool {
+	if clean == MemoryReviewQueuePath || dailyNotePath.MatchString(clean) {
+		return true
+	}
+	for _, g := range m.appendOnly {
+		if ok, _ := filepath.Match(g, clean); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// cleanMemoryRel returns relPath in the "memory/x.md" form used for the
+// path rules below, whatever "./" or separator the caller used.
+func cleanMemoryRel(relPath string) string {
+	return filepath.ToSlash(filepath.Clean(relPath))
+}
+
+// checkMemoryWrite applies the memory gate. A person who may change memory
+// writes anywhere. Anyone else may only ADD to the review queue, daily notes
+// and the configured append-only logs — the existing text must stay a prefix
+// of what they write — and may not touch curated knowledge, lessons or
+// MEMORY.md.
+func (m *MemoryInterceptor) checkMemoryWrite(ctx context.Context, agentStr, userID, relPath, content string, appendMode bool) error {
+	gateErr := store.CheckMemoryPermission(ctx, m.permStore)
+	if gateErr == nil {
+		return nil
+	}
+	clean := cleanMemoryRel(relPath)
+	if !m.openToAll(clean) {
+		slog.Warn("security.memory_write_denied", "path", clean, "sender", store.SenderIDFromContext(ctx))
+		return fmt.Errorf("cannot change %s: %w. Do not retry. Append the proposal to %s instead "+
+			"(who proposed it, what, why), and tell the person it is waiting for the owner's approval",
+			clean, gateErr, MemoryReviewQueuePath)
+	}
+	if appendMode {
+		return nil
+	}
+	existing, err := m.memStore.GetDocument(ctx, agentStr, userID, relPath)
+	if err == nil && existing != "" && !strings.HasPrefix(content, existing) {
+		slog.Warn("security.memory_write_denied", "path", clean, "sender", store.SenderIDFromContext(ctx), "reason", "would remove existing text")
+		return fmt.Errorf("cannot rewrite %s: this person may only add to it, not change or remove what is already there. "+
+			"Use write_file with append=true", clean)
+	}
+	return nil
 }
 
 // NewMemoryInterceptor creates an interceptor backed by the given memory store.
@@ -168,6 +249,11 @@ func (m *MemoryInterceptor) WriteFile(ctx context.Context, path, content string,
 
 	userID := store.MemoryUserID(ctx)
 
+	if err := m.checkMemoryWrite(ctx, agentStr, userID, relPath, content, appendMode); err != nil {
+		return MemoryWriteResult{Handled: true}, err
+	}
+	inReviewQueue := cleanMemoryRel(relPath) == MemoryReviewQueuePath
+
 	var previousContent string
 
 	if appendMode {
@@ -189,8 +275,9 @@ func (m *MemoryInterceptor) WriteFile(ctx context.Context, path, content string,
 		return MemoryWriteResult{Handled: true}, err
 	}
 
-	// Only index .md files (chunk + embed).
-	if strings.HasSuffix(relPath, ".md") {
+	// Only index .md files (chunk + embed). The review queue stays out of the
+	// index and the knowledge graph until the owner approves its entries.
+	if strings.HasSuffix(relPath, ".md") && !inReviewQueue {
 		if err := m.memStore.IndexDocument(ctx, agentStr, userID, relPath); err != nil {
 			slog.Warn("memory interceptor: index failed after write", "path", path, "error", err)
 			// Non-fatal: document was saved, indexing will catch up
@@ -200,7 +287,7 @@ func (m *MemoryInterceptor) WriteFile(ctx context.Context, path, content string,
 	// Trigger KG extraction in background if configured.
 	// Use KGUserID (not MemoryUserID) so shared KG entities go into agent-level scope.
 	kgTriggered := false
-	if m.kgExtractFn != nil && content != "" {
+	if m.kgExtractFn != nil && content != "" && !inReviewQueue {
 		kgUserID := store.KGUserID(ctx)
 		go m.kgExtractFn(context.WithoutCancel(ctx), agentStr, kgUserID, content)
 		kgTriggered = true

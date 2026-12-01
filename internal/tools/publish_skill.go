@@ -22,10 +22,16 @@ const maxSkillDirSize = 20 << 20 // 20 MB
 // PublishSkillTool registers a skill directory in the database,
 // making it discoverable and grantable to agents.
 type PublishSkillTool struct {
-	skills  store.SkillManageStore
-	base    string         // skills-store/ directory (master tenant)
-	dataDir string         // parent data dir for tenant-scoped skill paths
-	loader  *skills.Loader // cache invalidation
+	skills    store.SkillManageStore
+	base      string         // skills-store/ directory (master tenant)
+	dataDir   string         // parent data dir for tenant-scoped skill paths
+	loader    *skills.Loader // cache invalidation
+	permStore store.ConfigPermissionStore
+}
+
+// SetConfigPermStore wires the per-person skills gate. Implements ConfigPermAware.
+func (t *PublishSkillTool) SetConfigPermStore(s store.ConfigPermissionStore) {
+	t.permStore = s
 }
 
 func NewPublishSkillTool(skills store.SkillManageStore, baseDir, dataDir string, loader *skills.Loader) *PublishSkillTool {
@@ -67,6 +73,9 @@ func (t *PublishSkillTool) Parameters() map[string]any {
 }
 
 func (t *PublishSkillTool) Execute(ctx context.Context, args map[string]any) *Result {
+	if err := store.CheckSkillsPermission(ctx, t.permStore); err != nil {
+		return ErrorResult(skillsDeniedMessage(err))
+	}
 	rawPath, _ := args["path"].(string)
 	if rawPath == "" {
 		return ErrorResult("path is required")

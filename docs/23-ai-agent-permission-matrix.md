@@ -19,7 +19,7 @@ This matrix documents the effective authorization layers for agent actions acros
 | Field | Examples | Meaning |
 |-------|----------|---------|
 | `scope` | `agent`, `group:*`, `group:zalo:123`, `group:telegram:-100`, `*` | Where the grant applies. |
-| `config_type` | `file_writer`, `heartbeat`, `cron`, `context_files`, `*` | What action family the grant covers. |
+| `config_type` | `file_writer`, `heartbeat`, `cron`, `context_files`, `exec`, `skills`, `memory`, `*` | What action family the grant covers. |
 | `user_id` | `123456`, `zalo-user-id`, `*` | Who the grant covers. `*` grants every member in the selected scope. |
 | `permission` | `allow`, `deny` | Effective decision. Deny can override broader allow. |
 
@@ -30,6 +30,25 @@ Effective precedence:
 3. Scope/user wildcard deny.
 4. Scope/user wildcard allow.
 5. Default deny.
+
+### Change gates for `cron`, `context_files`, `skills` and `memory`
+
+All four use the same gate (`checkConfigChange`): in a group the sender needs the type (or `file_writer` when no rule of that type matches); in a direct chat only an explicit deny blocks; runs with no person sender (cron, heartbeat, consolidation) are not blocked.
+
+- `skills` covers `skill_manage` and `publish_skill`. Before this gate the two tools had no group check at all; now, as for cron, a group member needs `skills` (or `file_writer` when no `skills` rule matches), and a group run without a real sender is refused.
+- `memory` covers curated memory: `MEMORY.md` and `memory/*`, except the dated daily notes (`memory/YYYY-MM-DD.md` and `memory/YYYY-MM-DD-HHMM.md` only — no free suffix), the review queue `memory/cho-duyet.md`, and the logs listed in `GOCLAW_MEMORY_APPEND_ONLY` (comma-separated globs such as `memory/cau-hoi-chua-tra-loi.md`). People without `memory` may only add to those — the existing text must stay a prefix — and the queue is kept out of the search index (in the stores' `IndexDocument`, so dashboard re-indexing skips it too) and the knowledge graph until the owner approves its entries.
+
+**Owner reach (named allow + direct chat).** A person with an `allow` row that names them (sender ID or person code) for exactly that type, scope `*` or `agent`, talking in a direct chat — or a dashboard caller with an admin/operator/owner role — gets more than the change itself (`store.CallerHoldsDirectGrant`). Wildcard rows (`user_id=*`, `config_type=*`) never qualify, an individual deny (for the type or `*`) wins, and nothing widens in a group or for a synthetic sender, even one carrying an elevated role:
+
+| Type | Extra reach |
+|------|-------------|
+| `cron` | Sees and changes every cron job of the agent, including jobs created from the dashboard (owned by `system`). New jobs are still created under the caller. |
+| `skills` | Patches and deletes every non-system skill granted to this agent, not only skills they own or the agent may manage. |
+| `context_files` | Edits the shared context files of a predefined agent (`AGENTS.md`, `SOUL.md`, …), which chat otherwise cannot change. |
+
+Every agent-level context file replaced from chat is first copied to `<data dir>/context-backups/<agent key>/<file>.<yyyymmdd-hhmmss.nnnnnnnnn>` — outside every agent workspace, newest 30 kept per file; if the copy fails, the file is not changed.
+
+The cron tool's `runs` action without a `jobId` now lists only the runs of the jobs the caller can see (before, it returned the run log of every job in the tenant).
 
 ## Channel Matrix
 

@@ -31,7 +31,62 @@ type ZpwServiceMapV3 struct {
 	File      []string `json:"file"`
 	Profile   []string `json:"profile"`
 	GroupPoll []string `json:"group_poll"`
-	// Only fields needed for GoClaw; Zalo returns many more.
+
+	// All holds every service key Zalo returned (reaction, friend, sticker,
+	// group_cloud_message, ...), so newer APIs can resolve their base URL
+	// without a struct change. Populated by UnmarshalJSON.
+	All map[string][]string `json:"-"`
+}
+
+// UnmarshalJSON keeps the named fields above and additionally captures every
+// service key into All. Keys whose value is not a string array are skipped
+// rather than failing the login.
+func (m *ZpwServiceMapV3) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	m.All = make(map[string][]string, len(raw))
+	for k, v := range raw {
+		var urls []string
+		if json.Unmarshal(v, &urls) != nil {
+			continue
+		}
+		m.All[k] = urls
+	}
+	m.Chat = m.All["chat"]
+	m.Group = m.All["group"]
+	m.File = m.All["file"]
+	m.Profile = m.All["profile"]
+	m.GroupPoll = m.All["group_poll"]
+	return nil
+}
+
+// Service returns the first base URL for a service key, or "".
+func (m *ZpwServiceMapV3) Service(key string) string {
+	if m == nil {
+		return ""
+	}
+	if urls := m.All[key]; len(urls) > 0 {
+		return urls[0]
+	}
+	var urls []string
+	switch key {
+	case "chat":
+		urls = m.Chat
+	case "group":
+		urls = m.Group
+	case "file":
+		urls = m.File
+	case "profile":
+		urls = m.Profile
+	case "group_poll":
+		urls = m.GroupPoll
+	}
+	if len(urls) > 0 {
+		return urls[0]
+	}
+	return ""
 }
 
 // ServerInfo from getServerInfo response.
@@ -60,7 +115,55 @@ type Settings struct {
 }
 
 type Features struct {
-	Socket SocketSettings `json:"socket"`
+	Socket    SocketSettings    `json:"socket"`
+	Sharefile SharefileSettings `json:"sharefile"`
+}
+
+// SharefileSettings carries Zalo's server-side upload limits. zca-js reads the
+// same block (settings.features.sharefile) to size upload chunks.
+type SharefileSettings struct {
+	ChunkSizeFile     int64    // bytes per upload chunk
+	MaxSizeShareFile  int64    // max file size in MB (max_size_share_file_v3)
+	MaxFile           int      // max attachments per send
+	RestrictedExtFile []string // extensions Zalo refuses
+}
+
+// UnmarshalJSON is deliberately tolerant: this block is optional for GoClaw,
+// so an unexpected shape must never fail the login. Unknown or malformed
+// fields are left at zero and callers fall back to conservative defaults.
+func (s *SharefileSettings) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if json.Unmarshal(data, &raw) != nil {
+		return nil
+	}
+	s.ChunkSizeFile = rawToInt64(raw["chunk_size_file"])
+	s.MaxSizeShareFile = rawToInt64(raw["max_size_share_file_v3"])
+	s.MaxFile = int(rawToInt64(raw["max_file"]))
+	if v, ok := raw["restricted_ext_file"]; ok {
+		var exts []string
+		if json.Unmarshal(v, &exts) == nil {
+			s.RestrictedExtFile = exts
+		}
+	}
+	return nil
+}
+
+// rawToInt64 reads a JSON number or numeric string; returns 0 on anything else.
+func rawToInt64(raw json.RawMessage) int64 {
+	if len(raw) == 0 {
+		return 0
+	}
+	var n json.Number
+	if json.Unmarshal(raw, &n) != nil {
+		return 0
+	}
+	if i, err := n.Int64(); err == nil {
+		return i
+	}
+	if f, err := n.Float64(); err == nil {
+		return int64(f)
+	}
+	return 0
 }
 
 type SocketSettings struct {

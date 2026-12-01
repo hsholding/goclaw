@@ -68,6 +68,35 @@ var minimalAllowlist = map[string]bool{
 // Deprecated: use ModeAllowlist() instead.
 func IsMinimalAllowed(fileName string) bool { return minimalAllowlist[fileName] }
 
+// DropBackgroundOnlyFiles removes, from a full-mode (interactive chat) file
+// list, the files that only background runs use: AGENTS_TASK.md and
+// AGENTS_CORE.md are the reduced rule sets of the task and minimal modes, and
+// HEARTBEAT.md is injected by the heartbeat ticker itself. In a chat they are
+// dead weight sent with every model call. The reduced rule sets are kept
+// when there is no AGENTS.md to stand in for them.
+func DropBackgroundOnlyFiles(files []ContextFile) []ContextFile {
+	hasFullRules := false
+	for _, f := range files {
+		if f.Path == AgentsFile && f.Content != "" {
+			hasFullRules = true
+			break
+		}
+	}
+	out := make([]ContextFile, 0, len(files))
+	for _, f := range files {
+		switch f.Path {
+		case HeartbeatFile:
+			continue
+		case AgentsTaskFile, AgentsCoreFile:
+			if hasFullRules {
+				continue
+			}
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
 // ModeAllowlist returns the set of allowed context file names for a prompt mode.
 // Returns nil for full mode (= no filtering, include all files).
 // Unknown modes default to nil (full) — fail-open since full is the safest/most inclusive.

@@ -14,7 +14,9 @@
     "channelType": "Channel",
     "peerKind": "Loại",
     "lastSeen": "Lần cuối",
-    "merged": "Đã gộp"
+    "merged": "Đã gộp",
+    "person": "Người",
+    "tier": "Thuộc về"
   },
   "permissionsNote": {
     "title": "Quyền truy cập tên liên hệ theo channel",
@@ -55,5 +57,66 @@
     "allTypes": "Tất cả loại",
     "direct": "Trực tiếp",
     "group": "Nhóm"
+  },
+  "person": {
+    "edit": "Sửa thông tin người",
+    "dialogTitle": "Thông tin người",
+    "dialogDescription": "Người đứng sau các liên hệ đã gộp. Agent xem các thông tin này là danh tính đã xác thực của người gửi, dù họ nhắn từ tài khoản nào.",
+    "code": "Mã người",
+    "codeHint": "Định danh cố định. Không đổi được tại đây.",
+    "displayName": "Họ tên",
+    "title": "Chức danh",
+    "titlePlaceholder": "VD: Giám đốc kinh doanh",
+    "department": "Phòng ban",
+    "departmentPlaceholder": "VD: Kinh doanh",
+    "level": "Cấp",
+    "levelHint": "Quy tắc phân quyền dựa trên cấp, theo thang riêng của tổ chức. Chức danh chỉ dùng để xưng hô. Đây là cấp bậc trong công ty, không phải quyền đăng nhập trang quản trị.",
+    "save": "Lưu",
+    "success": "Đã lưu thông tin người",
+    "error": "Không lưu được thông tin người",
+    "levelPlaceholder": "VD: chu, ceo, quan-ly",
+    "levelInvalid": "Chỉ dùng chữ thường không dấu, số và dấu gạch nối, ví dụ quan-ly.",
+    "kind": "Thuộc về",
+    "kindInternal": "Nội bộ: nhân sự của tổ chức",
+    "kindExternal": "Ngoại bộ: {{group}}",
+    "kindHint": "Người nội bộ được dùng các hệ thống của tổ chức qua bot, ví dụ CRM. Người ngoại bộ chỉ trò chuyện với bot ở mức trợ lý chung. Nhóm chỉ để dễ quản lý, luật cho mọi nhóm ngoại bộ là như nhau.",
+    "externalBadge": "Ngoại bộ · {{group}}",
+    "groups": {
+      "ban-be": "Bạn bè",
+      "doi-tac": "Đối tác",
+      "cong-dong": "Cộng đồng",
+      "gia-dinh": "Gia đình"
+    }
+  },
+  "identity": {
+    "globalId": "Global ID",
+    "globalIdHint": "Global ID Zalo: giống nhau từ mọi tài khoản bot, dùng để nhận ra người này khi đổi tài khoản bot."
+  },
+  "tabs": {
+    "people": "Người",
+    "accounts": "Tài khoản"
+  },
+  "people": {
+    "searchPlaceholder": "Tìm theo tên, mã, chức danh hoặc phòng ban...",
+    "internal": "Nội bộ",
+    "notLinked": "Chưa liên kết",
+    "noAccount": "Chưa nối tài khoản",
+    "emptyTitle": "Chưa có người nào",
+    "emptyDescription": "Người sẽ xuất hiện ở đây khi một tài khoản được liên kết với họ.",
+    "tiers": {
+      "all": "Tất cả",
+      "internal": "Nội bộ",
+      "external": "Ngoại bộ",
+      "unlinked": "Chưa nối tài khoản"
+    },
+    "columns": {
+      "person": "Người",
+      "tier": "Thuộc về",
+      "level": "Cấp",
+      "title": "Chức danh",
+      "department": "Phòng ban",
+      "accounts": "Tài khoản đã nối",
+      "lastSeen": "Hoạt động gần nhất"
+    }
   }
 }

@@ -15,6 +15,10 @@ import (
 // ScheduleOpts provides per-request overrides for the scheduler.
 type ScheduleOpts struct {
 	MaxConcurrent int // per-session override (0 = use config default)
+	// MergeQueued lets messages from one person that pile up while a run is in
+	// progress be answered together, in one run, instead of one run each.
+	// Only takes effect on a serial session (MaxConcurrent 1).
+	MergeQueued bool
 }
 
 // Scheduler is the top-level coordinator that manages lanes and session queues.
@@ -80,6 +84,9 @@ func (s *Scheduler) ScheduleWithOpts(ctx context.Context, lane string, req agent
 	sq := s.getOrCreateSession(req.SessionKey, lane)
 	if opts.MaxConcurrent > 0 {
 		sq.SetMaxConcurrent(opts.MaxConcurrent)
+	}
+	if opts.MergeQueued {
+		sq.SetMergeQueued(true)
 	}
 	return sq.Enqueue(ctx, req)
 }

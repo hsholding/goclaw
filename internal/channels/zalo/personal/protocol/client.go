@@ -26,6 +26,9 @@ type Session struct {
 	UserAgent string
 	Language  string
 	SecretKey string // base64-encoded zpw_enk
+	// APIVersion overrides zpw_ver / client_version for this session.
+	// Zero means DefaultAPIVersion. Set before login.
+	APIVersion int
 
 	LoginInfo *LoginInfo
 	Settings  *Settings
@@ -53,6 +56,14 @@ func NewSession() *Session {
 	}
 }
 
+// apiVersion returns the zpw_ver this session reports to Zalo.
+func (s *Session) apiVersion() int {
+	if s != nil && s.APIVersion > 0 {
+		return s.APIVersion
+	}
+	return DefaultAPIVersion
+}
+
 // GenerateIMEI creates a Zalo-style IMEI from user agent.
 // Format: uuid-md5(userAgent) (matching zcago generateZaloUUID).
 func GenerateIMEI(userAgent string) string {
@@ -77,7 +88,7 @@ func makeURL(sess *Session, baseURL string, params map[string]any, includeDefaul
 	}
 	if includeDefaults {
 		if !query.Has("zpw_ver") {
-			query.Set("zpw_ver", convertToString(DefaultAPIVersion))
+			query.Set("zpw_ver", convertToString(sess.apiVersion()))
 		}
 		if !query.Has("zpw_type") {
 			query.Set("zpw_type", convertToString(DefaultAPIType))
@@ -137,14 +148,14 @@ func getEncryptParam(sess *Session, typeStr string) (params map[string]any, enk 
 		"zcid_ext":       zcidExt,
 		"params":         encKey.encData,
 		"type":           DefaultAPIType,
-		"client_version": DefaultAPIVersion,
+		"client_version": sess.apiVersion(),
 	}
 
 	if typeStr == "getserverinfo" {
 		params["signkey"] = generateSignKey(typeStr, map[string]any{
 			"imei":           sess.IMEI,
 			"type":           DefaultAPIType,
-			"client_version": DefaultAPIVersion,
+			"client_version": sess.apiVersion(),
 			"computer_name":  DefaultComputerName,
 		})
 	} else {

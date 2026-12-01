@@ -23,6 +23,8 @@ export interface ChannelContact {
   thread_id?: string;
   thread_type?: string;
   merged_id?: string;
+  /** Channel-specific identity data, e.g. `zalo_global_id` (stable across bot accounts). */
+  metadata?: Record<string, unknown>;
   first_seen_at: string;
   last_seen_at: string;
 }

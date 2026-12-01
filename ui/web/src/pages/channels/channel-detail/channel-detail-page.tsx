@@ -9,6 +9,7 @@ import { ChannelHeader } from "./channel-header";
 import { ChannelGeneralTab } from "./channel-general-tab";
 import { ChannelCredentialsTab } from "./channel-credentials-tab";
 import { ChannelGroupsTab } from "./channel-groups-tab";
+import { ChannelZaloSettingsTab } from "./channel-zalo-settings-tab";
 import { ChannelManagersTab } from "./channel-managers-tab";
 import { ChannelContextsTab } from "./channel-contexts-tab";
 import { ChannelDiagnosticsCard } from "./channel-diagnostics-card";
@@ -21,6 +22,7 @@ import {
   getChannelRemediationMeta,
   getRenderableChannelStatus,
   getChannelStatusMeta,
+  shouldShowChannelDiagnosticsCard,
 } from "../channels-status-view";
 import { useChannelTimeline } from "./channel-detail-timeline-hook";
 import { ChannelDetailDialogs } from "./channel-detail-dialogs";
@@ -37,8 +39,12 @@ const baseChannelDetailTabs = new Set(["general", "credentials", "contexts", "ma
 export function resolveChannelDetailTab(
   requestedTab: string | null,
   isTelegram: boolean,
+  isZaloPersonal = false,
 ) {
   if (!requestedTab) return DEFAULT_CHANNEL_DETAIL_TAB;
+  if (requestedTab === "zalo") {
+    return isZaloPersonal ? "zalo" : DEFAULT_CHANNEL_DETAIL_TAB;
+  }
   if (requestedTab === "groups") {
     return isTelegram ? "groups" : DEFAULT_CHANNEL_DETAIL_TAB;
   }
@@ -69,6 +75,7 @@ export function ChannelDetailPage({
     deleteContextGrant,
     setContextCredentials,
     deleteContextCredentials,
+    refreshDiscordMetadata,
   } = useChannelDetail(instanceId);
   const { agents } = useAgents();
   const { channels } = useChannels();
@@ -89,6 +96,7 @@ export function ChannelDetailPage({
   })();
 
   const isTelegram = instance?.channel_type === "telegram";
+  const isZaloPersonal = instance?.channel_type === "zalo_personal";
   const supportsReauth = instance
     ? channelsWithAuth.has(instance.channel_type)
     : false;
@@ -98,8 +106,8 @@ export function ChannelDetailPage({
 
   useEffect(() => {
     if (!instance) return;
-    setActiveTab(resolveChannelDetailTab(searchParams.get("tab"), isTelegram));
-  }, [instance, isTelegram, searchParams]);
+    setActiveTab(resolveChannelDetailTab(searchParams.get("tab"), isTelegram, isZaloPersonal));
+  }, [instance, isTelegram, isZaloPersonal, searchParams]);
 
   useEffect(() => {
     if (!instance) return;
@@ -139,12 +147,7 @@ export function ChannelDetailPage({
 
   const timelineItems = useChannelTimeline(status, t);
 
-  const showDiagnosticsCard =
-    status?.state === "failed" ||
-    status?.state === "degraded" ||
-    !!status?.remediation ||
-    !!status?.consecutive_failures ||
-    !!status?.first_failed_at;
+  const showDiagnosticsCard = shouldShowChannelDiagnosticsCard(status);
 
   const neutralHealthNote =
     !showDiagnosticsCard &&
@@ -174,7 +177,7 @@ export function ChannelDetailPage({
       />
 
       <div className="p-3 sm:p-4">
-        <div className="max-w-4xl space-y-4">
+        <div className="w-full space-y-4">
           {showDiagnosticsCard && status && (
             <ChannelDiagnosticsCard
               status={status}
@@ -194,7 +197,7 @@ export function ChannelDetailPage({
             </div>
           )}
 
-          <PassiveMemorySection instanceId={instance.id} />
+          <PassiveMemorySection instanceId={instance.id} channelType={instance.channel_type} />
 
           <Tabs value={activeTab} onValueChange={setActiveTab}>
             <TabsList className="w-full justify-start overflow-x-auto overflow-y-hidden">
@@ -207,6 +210,11 @@ export function ChannelDetailPage({
               {isTelegram && (
                 <TabsTrigger value="groups">
                   {t("detail.tabs.groups")}
+                </TabsTrigger>
+              )}
+              {isZaloPersonal && (
+                <TabsTrigger value="zalo">
+                  {t("detail.tabs.zalo", { defaultValue: "Zalo settings" })}
                 </TabsTrigger>
               )}
               <TabsTrigger value="contexts">
@@ -238,6 +246,15 @@ export function ChannelDetailPage({
                   instance={instance}
                   onUpdate={updateInstance}
                   listManagerGroups={listManagerGroups}
+                />
+              </TabsContent>
+            )}
+
+            {isZaloPersonal && (
+              <TabsContent value="zalo" className="mt-4">
+                <ChannelZaloSettingsTab
+                  instance={instance}
+                  onUpdate={updateInstance}
                 />
               </TabsContent>
             )}
@@ -293,6 +310,7 @@ export function ChannelDetailPage({
         supportsReauth={supportsReauth}
         onDelete={onDelete}
         onUpdate={updateInstance}
+        onRefreshDiscordMetadata={refreshDiscordMetadata}
       />
     </div>
   );

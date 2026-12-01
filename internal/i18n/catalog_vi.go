@@ -19,6 +19,8 @@ func init() {
 		MsgFailedToDelete:   "không thể xóa %s: %s",
 		MsgFailedToSave:     "không thể lưu %s: %s",
 		MsgInvalidUpdates:   "cập nhật không hợp lệ",
+		// TODO(i18n): translate to vi
+		MsgAgentDeleteVaultConflict: "failed to delete agent: a vault document of this agent is at a path another deleted owner already orphaned; delete or re-path this agent's vault documents first, or upgrade to schema version 99 or later",
 
 		// Agent
 		MsgAgentNotFound:                       "không tìm thấy agent: %s",
@@ -52,8 +54,9 @@ func init() {
 		MsgInstanceNotFound:   "không tìm thấy phiên bản",
 
 		// Cron
-		MsgJobNotFound:     "không tìm thấy tác vụ",
-		MsgInvalidCronExpr: "biểu thức cron không hợp lệ: %s",
+		MsgJobNotFound:         "không tìm thấy tác vụ",
+		MsgInvalidCronExpr:     "biểu thức cron không hợp lệ: %s",
+		MsgCommandCronDisabled: "tác vụ cron dạng lệnh đang bị tắt trên gateway này (đặt cron.command_enabled=true để cho phép)",
 
 		// Config
 		MsgConfigHashMismatch: "cấu hình đã thay đổi (hash không khớp)",
@@ -171,8 +174,10 @@ func init() {
 		MsgFailedToDeleteFile:    "không thể xóa",
 
 		// OAuth
-		MsgNoPendingOAuth:    "không có luồng OAuth đang chờ",
-		MsgFailedToSaveToken: "không thể lưu token",
+		MsgNoPendingOAuth:       "không có luồng OAuth đang chờ",
+		MsgFailedToSaveToken:    "không thể lưu token",
+		MsgOAuthCallbackSuccess: "Ủy quyền thành công. Bạn có thể đóng cửa sổ này.",
+		MsgOAuthCallbackFailed:  "Ủy quyền thất bại. Bạn có thể đóng cửa sổ này.",
 
 		// Intent Classify
 		MsgStatusWorking:       "🔄 Mình đang xử lý yêu cầu của bạn... Vui lòng chờ.",
@@ -183,7 +188,7 @@ func init() {
 		MsgStatusPhaseCompact:  "Giai đoạn: Đang nén ngữ cảnh...",
 		MsgStatusPhaseDefault:  "Giai đoạn: Đang xử lý...",
 		MsgCancelledReply:      "✋ Đã hủy. Bạn muốn làm gì tiếp?",
-		MsgInjectedAck:         "Đã nhận, tôi sẽ xử lý trong tác vụ hiện tại.",
+		MsgInjectedAck:         "Dạ em nhận rồi ạ, em gộp vào câu đang trả lời luôn.",
 
 		// Knowledge Graph
 		MsgEntityIDRequired:       "entity_id là bắt buộc",
@@ -227,9 +232,11 @@ func init() {
 		MsgToolAnnouncementSingle: "Tôi sẽ dùng %s để xử lý bước tiếp theo.",
 		MsgToolAnnouncementMulti:  "Tôi sẽ dùng %s để xử lý bước tiếp theo.",
 
-		MsgSkillNudgePostscript: "Tác vụ này cần nhiều bước. Bạn muốn tôi lưu quy trình này thành kỹ năng tái sử dụng không? Trả lời **\"lưu kỹ năng\"** hoặc **\"bỏ qua\"**.",
-		MsgSkillNudge70Pct:      "[System] Bạn đã dùng 70% ngân sách vòng lặp. Cân nhắc xem các mẫu trong phiên này có nên lưu thành kỹ năng không.",
-		MsgSkillNudge90Pct:      "[System] Bạn đã dùng 90% ngân sách vòng lặp. Nếu phiên này có quy trình tái sử dụng, hãy cân nhắc lưu thành kỹ năng trước khi hoàn thành.",
+		MsgSkillNudgePostscript:  "Tác vụ này cần nhiều bước. Bạn muốn tôi lưu quy trình này thành kỹ năng tái sử dụng không? Trả lời **\"lưu kỹ năng\"** hoặc **\"bỏ qua\"**.",
+		MsgSkillNudge70Pct:       "[System] Bạn đã dùng 70% ngân sách vòng lặp. Cân nhắc xem các mẫu trong phiên này có nên lưu thành kỹ năng không.",
+		MsgSkillNudge90Pct:       "[System] Bạn đã dùng 90% ngân sách vòng lặp. Nếu phiên này có quy trình tái sử dụng, hãy cân nhắc lưu thành kỹ năng trước khi hoàn thành.",
+		MsgEmptyReplyFallback:    "⚠️ Agent không thể tạo phản hồi. Lưu ý: một số thao tác công cụ có thể đã được thực hiện — vui lòng kiểm tra trước khi thử lại",
+		MsgContextBudgetExceeded: "⚠️ Cuộc hội thoại đã quá dài so với cửa sổ ngữ cảnh của model nên tôi đã dừng trước khi trả lời. Một số thao tác công cụ trong lượt này có thể đã được thực hiện. Vui lòng mở phiên mới để tiếp tục.",
 
 		MsgInvalidRole: "vai trò không hợp lệ: giá trị cho phép là owner, admin, operator, member, viewer",
 
@@ -257,28 +264,29 @@ func init() {
 		MsgVoiceMessageFallback:      "[Tin nhắn thoại]",
 
 		// Webhooks
-		MsgWebhookAuthFailed:              "xác thực webhook thất bại",
-		MsgWebhookHMACInvalid:             "chữ ký HMAC không hợp lệ",
-		MsgWebhookHMACTimestampSkew:       "thời gian yêu cầu nằm ngoài cửa sổ chấp nhận",
-		MsgWebhookBearerRequiredHMAC:      "webhook này yêu cầu xác thực HMAC",
-		MsgWebhookRevoked:                 "webhook đã bị thu hồi",
-		MsgWebhookKindMismatch:            "loại yêu cầu không khớp cấu hình webhook",
-		MsgWebhookRateLimited:             "vượt quá giới hạn tốc độ webhook",
-		MsgWebhookBodyTooLarge:            "nội dung yêu cầu vượt quá giới hạn kích thước",
-		MsgWebhookIdempotencyConflict:     "xung đột idempotency key: nội dung yêu cầu không khớp",
-		MsgWebhookTenantMismatch:          "tenant của webhook không khớp",
-		MsgWebhookAgentNotFound:           "không tìm thấy agent webhook",
-		MsgWebhookChannelNotFound:         "không tìm thấy kênh webhook",
-		MsgWebhookMediaSSRFBlocked:        "URL media bị chặn bởi chính sách SSRF",
-		MsgWebhookMediaTooLarge:           "tệp media vượt quá giới hạn kích thước",
-		MsgWebhookMediaMIMEDenied:         "loại MIME của media không được phép",
-		MsgWebhookCallbackURLInvalid:      "URL callback không hợp lệ hoặc bị chặn",
-		MsgWebhookLLMTimeout:              "LLM xử lý hết thời gian chờ",
-		MsgWebhookLaneSaturated:           "làn xử lý webhook đã đầy",
-		MsgWebhookLocalhostOnlyViolation:  "webhook này chỉ cho phép gọi từ localhost",
-		MsgWebhookMediaChannelUnsupported: "kênh không hỗ trợ tệp đính kèm media",
-		MsgWebhookIPDenied:                "địa chỉ IP không nằm trong danh sách cho phép",
-		MsgWebhookEncryptionUnavailable:   "khóa mã hóa webhook chưa được cấu hình; hãy đặt GOCLAW_ENCRYPTION_KEY để kích hoạt webhook",
+		MsgWebhookAuthFailed:                  "xác thực webhook thất bại",
+		MsgWebhookHMACInvalid:                 "chữ ký HMAC không hợp lệ",
+		MsgWebhookHMACTimestampSkew:           "thời gian yêu cầu nằm ngoài cửa sổ chấp nhận",
+		MsgWebhookBearerRequiredHMAC:          "webhook này yêu cầu xác thực HMAC",
+		MsgWebhookRevoked:                     "webhook đã bị thu hồi",
+		MsgWebhookKindMismatch:                "loại yêu cầu không khớp cấu hình webhook",
+		MsgWebhookRateLimited:                 "vượt quá giới hạn tốc độ webhook",
+		MsgWebhookBodyTooLarge:                "nội dung yêu cầu vượt quá giới hạn kích thước",
+		MsgWebhookIdempotencyConflict:         "xung đột idempotency key: nội dung yêu cầu không khớp",
+		MsgWebhookTenantMismatch:              "tenant của webhook không khớp",
+		MsgWebhookAgentNotFound:               "không tìm thấy agent webhook",
+		MsgWebhookChannelNotFound:             "không tìm thấy kênh webhook",
+		MsgWebhookMediaSSRFBlocked:            "URL media bị chặn bởi chính sách SSRF",
+		MsgWebhookMediaTooLarge:               "tệp media vượt quá giới hạn kích thước",
+		MsgWebhookMediaMIMEDenied:             "loại MIME của media không được phép",
+		MsgWebhookCallbackURLInvalid:          "URL callback không hợp lệ hoặc bị chặn",
+		MsgWebhookLLMTimeout:                  "LLM xử lý hết thời gian chờ",
+		MsgWebhookLaneSaturated:               "làn xử lý webhook đã đầy",
+		MsgWebhookLocalhostOnlyViolation:      "webhook này chỉ cho phép gọi từ localhost",
+		MsgWebhookMediaChannelUnsupported:     "kênh không hỗ trợ tệp đính kèm media",
+		MsgWebhookIPDenied:                    "địa chỉ IP không nằm trong danh sách cho phép",
+		MsgWebhookEncryptionUnavailable:       "khóa mã hóa webhook chưa được cấu hình; hãy đặt GOCLAW_ENCRYPTION_KEY để kích hoạt webhook",
+		MsgWebhookMessageTestRequiresStandard: "kiểm thử webhook loại message yêu cầu bản Standard",
 
 		// Hooks
 		// Workstation
@@ -364,5 +372,65 @@ func init() {
 		MsgPackagesUpdatesReasonLocked:             "Cơ sở dữ liệu gói đang bị khóa",
 		MsgPackagesUpdatesReasonDiskFull:           "Đĩa đã đầy",
 		MsgPackagesUpdatesReasonHelperUnavailable:  "Dịch vụ đặc quyền không khả dụng",
+
+		// Lệnh gạch chéo trong chat
+		MsgCmdDescHelp:        "xem danh sách lệnh",
+		MsgCmdDescModel:       "xem model đang dùng",
+		MsgCmdDescSwModel:     "đổi model",
+		MsgCmdDescNew:         "bắt đầu cuộc trò chuyện mới",
+		MsgCmdDescStop:        "dừng việc đang chạy",
+		MsgCmdDescStatus:      "xem tình trạng bot",
+		MsgCmdDescWork:        "xem việc của mình",
+		MsgCmdDescWorkGiven:   "xem việc mình đã giao",
+		MsgCmdDescWorkOverdue: "xem việc trễ hạn",
+
+		MsgCmdWorkMineTitle:     "Việc được giao:",
+		MsgCmdWorkGivenTitle:    "Việc đã giao đi:",
+		MsgCmdWorkOverdueTitle:  "Việc trễ hạn:",
+		MsgCmdWorkNoneMine:      "Không có việc nào đang được giao.",
+		MsgCmdWorkNoneGiven:     "Chưa giao việc nào cho ai.",
+		MsgCmdWorkNoneOverdue:   "Không có việc nào trễ hạn.",
+		MsgCmdWorkDue:           "hạn %s",
+		MsgCmdWorkOverdueMark:   "TRỄ",
+		MsgCmdWorkFor:           "giao cho %s",
+		MsgCmdWorkFrom:          "%s giao",
+		MsgCmdWorkHintMine:      "/viec — việc được giao",
+		MsgCmdWorkHintGiven:     "/viecgiao — việc đã giao đi",
+		MsgCmdWorkHintOverdue:   "/viectre — việc trễ hạn",
+		MsgCmdWorkOff:           "Bot này chưa bật danh sách công việc chung.",
+		MsgCmdWorkNoPerson:      "Hệ thống chưa nhận ra người gửi trong danh bạ công ty, nên không có việc nào để hiện.",
+		MsgCmdWorkError:         "Chưa đọc được danh sách công việc lúc này. Anh/chị thử lại sau giây lát.",
+		MsgCmdWorkNotLinked:     "Anh/chị chưa được nối với danh sách công việc trong Ant CRM. Nhờ anh Thành bật giúp trong phần cài đặt API của Ant CRM.",
+		MsgCmdWorkStatusBlocked: "đang kẹt",
+		MsgCmdWorkStatusReview:  "chờ duyệt",
+		MsgCmdWorkStatusDoing:   "đang làm",
+		MsgCmdWorkStatusPending: "chưa bắt đầu",
+
+		MsgTaskAssignedToYou: "%s vừa giao một việc: %s",
+		MsgTaskAssignedDue:   "Hạn: %s",
+		MsgTaskAssignedHint:  "Gõ /viec để xem toàn bộ việc đang được giao.",
+
+		MsgCmdHelpTitle:      "Các lệnh dùng được:",
+		MsgCmdHelpHint:       "Gõ đúng lệnh trong danh sách này; lệnh khác bot không nhận.",
+		MsgCmdUnknown:        "Không có lệnh /%s. Gõ /help để xem danh sách.",
+		MsgCmdOwnerOnly:      "Lệnh / chỉ chủ tài khoản dùng được. Cứ nhắn tin bình thường để được hỗ trợ.",
+		MsgCmdModelCurrent:   "Model đang dùng: %s (%s)",
+		MsgCmdModelListTitle: "Đổi bằng /swmodel <số>:",
+		MsgCmdModelNoList:    "Chưa cấu hình model dự phòng nào để đổi.",
+		MsgCmdModelBadPick:   "Không có model số %s. Gõ /model để xem danh sách.",
+		MsgCmdModelSwitched:  "Đã đổi sang %s (%s).",
+		MsgCmdModelSame:      "Đang dùng %s rồi.",
+		MsgCmdModelReset:     "Đã quay lại model mặc định %s (%s).",
+		MsgCmdModelPickWhich: "Gõ /swmodel <số> để chọn.",
+		MsgCmdNewDone:        "Đã bắt đầu cuộc trò chuyện mới. Bot quên nội dung đã nói trước đó trong khung chat này.",
+		MsgCmdStopDone:       "Đã dừng việc đang chạy.",
+		MsgCmdStopNothing:    "Không có việc nào đang chạy.",
+		MsgCmdStatusTitle:    "Tình trạng bot",
+		MsgCmdStatusAgent:    "Agent: %s",
+		MsgCmdStatusModel:    "Model: %s (%s)",
+		MsgCmdStatusMessages: "Số tin trong cuộc trò chuyện: %d",
+		MsgCmdStatusTokens:   "Token đã dùng: %s vào / %s ra",
+		MsgCmdStatusChannel:  "Kênh: %s",
+		MsgCmdUnavailable:    "Lệnh này hiện chưa dùng được.",
 	})
 }

@@ -1,0 +1,2576 @@
+{
+ "parse": [
+  {
+   "name": "one_to_one_params_string",
+   "event": {
+    "type": "request",
+    "act": "request",
+    "act_type": "voip",
+    "data": {
+     "params": "{\"id\":123456789,\"uidN\":\"6660001112223334445\",\"Dname\":\"Alice\",\"avatar\":\"https://a/alice.jpg\",\"uidFrom\":1001,\"uidTo\":2002,\"rtpIP\":\"1.2.3.4:5000\",\"rtcpIP\":\"1.2.3.4:5001\",\"codec\":\"[{\\\"name\\\":\\\"opus/16000/1\\\",\\\"payload\\\":112}]\",\"zrtpKey\":\"zk\",\"callType\":0,\"extendData\":\"{\\\"callType\\\":0,\\\"srtpMode\\\":0,\\\"serverAddr\\\":[{\\\"rtp\\\":\\\"9.9.9.9:1\\\",\\\"rtcp\\\":\\\"9.9.9.9:2\\\"}]}\"}"
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 123456789,
+    "callerId": "6660001112223334445",
+    "callerName": "Alice",
+    "callerAvatar": "https://a/alice.jpg",
+    "fromUid32": 2002,
+    "toUid32": 1001,
+    "receiverId": 2002,
+    "sessId": "6660001112223334445_123456789_401",
+    "callType": 1,
+    "isVideo": false,
+    "isGroupCall": false,
+    "groupId": "",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "6660001112223334445",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "1.2.3.4:5000",
+    "rtpHost": "1.2.3.4",
+    "rtpPort": 5000,
+    "rtcpAddress": "1.2.3.4:5001",
+    "rtcpHost": "1.2.3.4",
+    "rtcpPort": 5001,
+    "codec": "[{\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "srtpMode": 0,
+    "zrtpKey": "zk",
+    "extendData": {
+     "callType": 0,
+     "srtpMode": 0,
+     "serverAddr": [
+      {
+       "rtp": "9.9.9.9:1",
+       "rtcp": "9.9.9.9:2"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "one_to_one_video_object_params",
+   "event": {
+    "act": "request",
+    "data": {
+     "callId": "987654321",
+     "callerId": "6660001112223334445",
+     "callerName": "Alice A",
+     "callerAvatar": "ava",
+     "params": {
+      "fromId": "1001",
+      "receiverId": "2002",
+      "servers": [
+       {
+        "rtpaddr": "5.6.7.8:9000",
+        "rtcpaddr": "5.6.7.8:9001"
+       }
+      ],
+      "extendData": {
+       "callType": 1,
+       "video": {
+        "codec": [
+         {
+          "name": "h264",
+          "payload": 97
+         }
+        ]
+       },
+       "srtpKey": "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU2",
+       "srtpMode": "1",
+       "zrtpKey": "ext-zk",
+       "sessId": "ext_sess"
+      }
+     }
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 987654321,
+    "callerId": "6660001112223334445",
+    "callerName": "Alice A",
+    "callerAvatar": "ava",
+    "fromUid32": 2002,
+    "toUid32": 1001,
+    "receiverId": 2002,
+    "sessId": "ext_sess",
+    "callType": 3,
+    "isVideo": true,
+    "isGroupCall": false,
+    "groupId": "",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "6660001112223334445",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "5.6.7.8:9000",
+    "rtpHost": "5.6.7.8",
+    "rtpPort": 9000,
+    "rtcpAddress": "5.6.7.8:9001",
+    "rtcpHost": "5.6.7.8",
+    "rtcpPort": 9001,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "srtpKey": "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU2",
+    "srtpMode": 1,
+    "zrtpKey": "ext-zk",
+    "extendData": {
+     "callType": 1,
+     "video": {
+      "codec": [
+       {
+        "name": "h264",
+        "payload": 97
+       }
+      ]
+     },
+     "srtpKey": "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU2",
+     "srtpMode": "1",
+     "zrtpKey": "ext-zk",
+     "sessId": "ext_sess"
+    }
+   }
+  },
+  {
+   "name": "bare_data_no_wrapper",
+   "event": {
+    "act": "request",
+    "call_id": 55,
+    "uidFrom": "3003",
+    "uidTo": 4004,
+    "name": "Bare",
+    "rtpAddress": "10.0.0.1:7000",
+    "session": "bare_sess",
+    "codec": "[]"
+   },
+   "localUid": null,
+   "result": {
+    "callId": 55,
+    "callerId": "3003",
+    "callerName": "Bare",
+    "callerAvatar": "",
+    "fromUid32": 4004,
+    "toUid32": 3003,
+    "receiverId": 4004,
+    "sessId": "bare_sess",
+    "callType": 1,
+    "isVideo": false,
+    "isGroupCall": false,
+    "groupId": "",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "3003",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "10.0.0.1:7000",
+    "rtpHost": "10.0.0.1",
+    "rtpPort": 7000,
+    "rtcpAddress": "10.0.0.1:7000",
+    "rtcpHost": "10.0.0.1",
+    "rtcpPort": 7000,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {
+     "act": "request",
+     "call_id": 55,
+     "uidFrom": "3003",
+     "uidTo": 4004,
+     "name": "Bare",
+     "rtpAddress": "10.0.0.1:7000",
+     "session": "bare_sess",
+     "codec": "[]"
+    }
+   }
+  },
+  {
+   "name": "data_string_json",
+   "event": {
+    "act": "request",
+    "data": {
+     "id": 77,
+     "data": "{\"uidN\":\"7770001112223334445\",\"rtpServer\":\"host.example:1234\",\"callSetting\":\"{\\\"session\\\":\\\"cs_sess\\\",\\\"servers\\\":[{\\\"rtp\\\":\\\"8.8.8.8:53\\\",\\\"rtcp\\\":\\\"8.8.4.4:53\\\"}],\\\"srtpMode\\\":1,\\\"enc\\\":{\\\"key\\\":\\\"QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU2\\\",\\\"noSeq\\\":0,\\\"audSrtpNoSeq\\\":1}}\"}"
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 77,
+    "callerId": "7770001112223334445",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 1024999469,
+    "toUid32": 645283885,
+    "sessId": "cs_sess",
+    "callType": 1,
+    "isVideo": false,
+    "isGroupCall": false,
+    "groupId": "",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "7770001112223334445",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "host.example:1234",
+    "rtpHost": "host.example",
+    "rtpPort": 1234,
+    "rtcpAddress": "8.8.4.4:53",
+    "rtcpHost": "8.8.4.4",
+    "rtcpPort": 53,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "srtpKey": "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU2",
+    "srtpMode": 1,
+    "extendData": {
+     "uidN": "7770001112223334445",
+     "rtpServer": "host.example:1234",
+     "callSetting": "{\"session\":\"cs_sess\",\"servers\":[{\"rtp\":\"8.8.8.8:53\",\"rtcp\":\"8.8.4.4:53\"}],\"srtpMode\":1,\"enc\":{\"key\":\"QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU2\",\"noSeq\":0,\"audSrtpNoSeq\":1}}"
+    }
+   }
+  },
+  {
+   "name": "rtp_arrays_in_extend",
+   "event": {
+    "act": "request",
+    "data": {
+     "callId": 9,
+     "uidN": "6660001112223334445",
+     "params": "{\"extendData\":\"{\\\"rtp\\\":[{\\\"ip\\\":\\\"1.1.1.1\\\",\\\"port\\\":1111}],\\\"rtcp\\\":[{\\\"ip\\\":\\\"2.2.2.2\\\",\\\"port\\\":2222}],\\\"callType\\\":3}\"}"
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 9,
+    "callerId": "6660001112223334445",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 1024999469,
+    "toUid32": 2982625325,
+    "sessId": "6660001112223334445_9_401",
+    "callType": 3,
+    "isVideo": true,
+    "isGroupCall": false,
+    "groupId": "",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "6660001112223334445",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "1.1.1.1:1111",
+    "rtpHost": "1.1.1.1",
+    "rtpPort": 1111,
+    "rtcpAddress": "2.2.2.2:2222",
+    "rtcpHost": "2.2.2.2",
+    "rtcpPort": 2222,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {
+     "rtp": [
+      {
+       "ip": "1.1.1.1",
+       "port": 1111
+      }
+     ],
+     "rtcp": [
+      {
+       "ip": "2.2.2.2",
+       "port": 2222
+      }
+     ],
+     "callType": 3
+    }
+   }
+  },
+  {
+   "name": "rtp_array_in_params_no_rtcp",
+   "event": {
+    "act": "request",
+    "data": {
+     "callId": 9,
+     "uidN": "6660001112223334445",
+     "params": {
+      "rtp": [
+       {
+        "ip": "1.1.1.1",
+        "port": "1111"
+       }
+      ],
+      "servers": "not json"
+     }
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 9,
+    "callerId": "6660001112223334445",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 1024999469,
+    "toUid32": 2982625325,
+    "sessId": "6660001112223334445_9_401",
+    "callType": 1,
+    "isVideo": false,
+    "isGroupCall": false,
+    "groupId": "",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "6660001112223334445",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "1.1.1.1:1111",
+    "rtpHost": "1.1.1.1",
+    "rtpPort": 1111,
+    "rtcpAddress": "1.1.1.1:1111",
+    "rtcpHost": "1.1.1.1",
+    "rtcpPort": 1111,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {
+     "rtp": [
+      {
+       "ip": "1.1.1.1",
+       "port": "1111"
+      }
+     ],
+     "servers": "not json"
+    }
+   }
+  },
+  {
+   "name": "no_address_at_all",
+   "event": {
+    "act": "request",
+    "data": {
+     "callId": 10,
+     "uidN": "6660001112223334445"
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 10,
+    "callerId": "6660001112223334445",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 1024999469,
+    "toUid32": 2982625325,
+    "sessId": "6660001112223334445_10_401",
+    "callType": 1,
+    "isVideo": false,
+    "isGroupCall": false,
+    "groupId": "",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "6660001112223334445",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "",
+    "rtpHost": "127.0.0.1",
+    "rtpPort": 0,
+    "rtcpAddress": "",
+    "rtcpHost": "127.0.0.1",
+    "rtcpPort": 0,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {
+     "callId": 10,
+     "uidN": "6660001112223334445"
+    }
+   }
+  },
+  {
+   "name": "address_without_port_and_bad_port",
+   "event": {
+    "act": "request",
+    "data": {
+     "callId": 10,
+     "uidN": "6660001112223334445",
+     "rtpAddress": "relay.zalo",
+     "rtcpAddress": "relay.zalo:abc"
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 10,
+    "callerId": "6660001112223334445",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 1024999469,
+    "toUid32": 2982625325,
+    "sessId": "6660001112223334445_10_401",
+    "callType": 1,
+    "isVideo": false,
+    "isGroupCall": false,
+    "groupId": "",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "6660001112223334445",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "relay.zalo",
+    "rtpHost": "relay.zalo",
+    "rtpPort": 0,
+    "rtcpAddress": "relay.zalo:abc",
+    "rtcpHost": "relay.zalo",
+    "rtcpPort": 0,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {
+     "callId": 10,
+     "uidN": "6660001112223334445",
+     "rtpAddress": "relay.zalo",
+     "rtcpAddress": "relay.zalo:abc"
+    }
+   }
+  },
+  {
+   "name": "ipv6_like_address",
+   "event": {
+    "act": "request",
+    "data": {
+     "callId": 10,
+     "uidN": "6660001112223334445",
+     "rtpAddress": "::FFFF:1.2.3.4:5000"
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 10,
+    "callerId": "6660001112223334445",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 1024999469,
+    "toUid32": 2982625325,
+    "sessId": "6660001112223334445_10_401",
+    "callType": 1,
+    "isVideo": false,
+    "isGroupCall": false,
+    "groupId": "",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "6660001112223334445",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "::FFFF:1.2.3.4:5000",
+    "rtpHost": "::FFFF:1.2.3.4",
+    "rtpPort": 5000,
+    "rtcpAddress": "::FFFF:1.2.3.4:5000",
+    "rtcpHost": "::FFFF:1.2.3.4",
+    "rtcpPort": 5000,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {
+     "callId": 10,
+     "uidN": "6660001112223334445",
+     "rtpAddress": "::FFFF:1.2.3.4:5000"
+    }
+   }
+  },
+  {
+   "name": "empty_event",
+   "event": {},
+   "localUid": null,
+   "result": {
+    "callId": 0,
+    "callerId": "",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 0,
+    "toUid32": 0,
+    "sessId": "_0_401",
+    "callType": 1,
+    "isVideo": false,
+    "isGroupCall": false,
+    "groupId": "",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "",
+    "rtpHost": "127.0.0.1",
+    "rtpPort": 0,
+    "rtcpAddress": "",
+    "rtcpHost": "127.0.0.1",
+    "rtcpPort": 0,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {}
+   }
+  },
+  {
+   "name": "data_is_null",
+   "event": {
+    "act": "request",
+    "data": null,
+    "callId": 3
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 3,
+    "callerId": "",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 1024999469,
+    "toUid32": 0,
+    "sessId": "_3_401",
+    "callType": 1,
+    "isVideo": false,
+    "isGroupCall": false,
+    "groupId": "",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "",
+    "rtpHost": "127.0.0.1",
+    "rtpPort": 0,
+    "rtcpAddress": "",
+    "rtcpHost": "127.0.0.1",
+    "rtcpPort": 0,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {}
+   }
+  },
+  {
+   "name": "params_null",
+   "event": {
+    "act": "request",
+    "data": {
+     "callId": 3,
+     "params": null,
+     "uidN": "6660001112223334445"
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 3,
+    "callerId": "6660001112223334445",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 1024999469,
+    "toUid32": 2982625325,
+    "sessId": "6660001112223334445_3_401",
+    "callType": 1,
+    "isVideo": false,
+    "isGroupCall": false,
+    "groupId": "",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "6660001112223334445",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "",
+    "rtpHost": "127.0.0.1",
+    "rtpPort": 0,
+    "rtcpAddress": "",
+    "rtcpHost": "127.0.0.1",
+    "rtcpPort": 0,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {}
+   }
+  },
+  {
+   "name": "numeric_caller_mapped_via_noise",
+   "event": {
+    "act": "request",
+    "data": {
+     "callId": 11,
+     "uidFrom": 1001,
+     "mapNoiseId": {
+      "6660001112223334445": 1001,
+      "5550001112223334445": 2002
+     }
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 11,
+    "callerId": "6660001112223334445",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 2002,
+    "toUid32": 1001,
+    "receiverId": 2002,
+    "sessId": "6660001112223334445_11_401",
+    "callType": 1,
+    "isVideo": false,
+    "isGroupCall": false,
+    "groupId": "",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "1001",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "",
+    "rtpHost": "127.0.0.1",
+    "rtpPort": 0,
+    "rtcpAddress": "",
+    "rtcpHost": "127.0.0.1",
+    "rtcpPort": 0,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {
+     "callId": 11,
+     "uidFrom": 1001,
+     "mapNoiseId": {
+      "6660001112223334445": 1001,
+      "5550001112223334445": 2002
+     }
+    }
+   }
+  },
+  {
+   "name": "group_request_full",
+   "event": {
+    "type": "group_request",
+    "act": "group_request",
+    "act_type": "voip",
+    "data": {
+     "callId": 424242,
+     "hostCall": 1001,
+     "groupId": 3003,
+     "groupNoiseId": "9990001112223334445",
+     "groupName": "Team",
+     "groupAvatar": "https://g/team.jpg",
+     "uidN": "6660001112223334445",
+     "Dname": "Alice",
+     "avatar": "https://a/alice.jpg",
+     "callType": 6,
+     "mapNoiseId": {
+      "6660001112223334445": 1001,
+      "7770001112223334445": 1002,
+      "5550001112223334445": 2002,
+      "8880001112223334445": "1003"
+     },
+     "partnerInfo": [
+      {
+       "id": "7770001112223334445",
+       "name": "Bob",
+       "avatar": "bob.jpg",
+       "state": 2,
+       "extra": {
+        "a": 1
+       }
+      },
+      {
+       "userId": 1003,
+       "dName": "Carol",
+       "zpw_avatar": "carol.jpg",
+       "callstate": "3"
+      },
+      {
+       "id": 2002,
+       "name": "Me"
+      }
+     ],
+     "params": "{\"data\":\"{\\\"hostCall\\\":1001,\\\"groupId\\\":3003,\\\"groupName\\\":\\\"Inner Team\\\",\\\"callSetting\\\":\\\"{\\\\\\\"session\\\\\\\":\\\\\\\"grp_sess\\\\\\\",\\\\\\\"servers\\\\\\\":\\\\\\\"[{\\\\\\\\\\\\\\\"rtpaddr\\\\\\\\\\\\\\\":\\\\\\\\\\\\\\\"7.7.7.7:7000\\\\\\\\\\\\\\\",\\\\\\\\\\\\\\\"rtcpaddr\\\\\\\\\\\\\\\":\\\\\\\\\\\\\\\"7.7.7.7:7001\\\\\\\\\\\\\\\"}]\\\\\\\",\\\\\\\"srtpNoSeq\\\\\\\":1}\\\"}\"}"
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 424242,
+    "callerId": "6660001112223334445",
+    "callerName": "Alice",
+    "callerAvatar": "https://a/alice.jpg",
+    "fromUid32": 2002,
+    "toUid32": 3003,
+    "receiverId": 2002,
+    "sessId": "grp_sess",
+    "callType": 6,
+    "isVideo": true,
+    "isGroupCall": true,
+    "groupId": "9990001112223334445",
+    "internalGroupId": "3003",
+    "groupName": "Team",
+    "groupAvatar": "https://g/team.jpg",
+    "hostCall": "1001",
+    "partners": [
+     "7770001112223334445",
+     "8880001112223334445",
+     "6660001112223334445"
+    ],
+    "partnerInfo": [
+     {
+      "id": "7770001112223334445",
+      "name": "Bob",
+      "avatar": "bob.jpg",
+      "state": 2,
+      "extra": {
+       "a": 1
+      },
+      "userId": 1002
+     },
+     {
+      "userId": 1003,
+      "dName": "Carol",
+      "zpw_avatar": "carol.jpg",
+      "callstate": "3",
+      "id": "8880001112223334445",
+      "state": 3,
+      "name": "Carol",
+      "avatar": "carol.jpg"
+     },
+     {
+      "id": "6660001112223334445",
+      "userId": 1001,
+      "name": "Alice",
+      "avatar": "https://a/alice.jpg",
+      "state": 2
+     }
+    ],
+    "rtpAddress": "7.7.7.7:7000",
+    "rtpHost": "7.7.7.7",
+    "rtpPort": 7000,
+    "rtcpAddress": "7.7.7.7:7001",
+    "rtcpHost": "7.7.7.7",
+    "rtcpPort": 7001,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {
+     "data": "{\"hostCall\":1001,\"groupId\":3003,\"groupName\":\"Inner Team\",\"callSetting\":\"{\\\"session\\\":\\\"grp_sess\\\",\\\"servers\\\":\\\"[{\\\\\\\"rtpaddr\\\\\\\":\\\\\\\"7.7.7.7:7000\\\\\\\",\\\\\\\"rtcpaddr\\\\\\\":\\\\\\\"7.7.7.7:7001\\\\\\\"}]\\\",\\\"srtpNoSeq\\\":1}\"}"
+    }
+   }
+  },
+  {
+   "name": "group_reverse_map_and_partner_strings",
+   "event": {
+    "act": "group_request",
+    "data": {
+     "id": 31337,
+     "hostCall": "1001",
+     "groupId": "4000000000",
+     "callType": 5,
+     "mapNoiseId": {
+      "1001": "6660001112223334445",
+      "1002": "7770001112223334445",
+      "2002": "5550001112223334445"
+     },
+     "partners": [
+      "1002",
+      1001,
+      "7770001112223334445",
+      " ",
+      "",
+      "8880001112223334445",
+      2002,
+      "5005"
+     ],
+     "uidFrom": 1001,
+     "uidTo": 2002,
+     "rtpIP": "3.3.3.3:3000"
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 31337,
+    "callerId": "6660001112223334445",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 2002,
+    "toUid32": 4000000000,
+    "receiverId": 2002,
+    "sessId": "1001_31337_501",
+    "callType": 5,
+    "isVideo": false,
+    "isGroupCall": true,
+    "groupId": "4000000000",
+    "internalGroupId": "4000000000",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "1001",
+    "partners": [
+     "7770001112223334445",
+     "6660001112223334445",
+     "7770001112223334445",
+     "8880001112223334445",
+     "5005"
+    ],
+    "partnerInfo": [
+     {
+      "id": "7770001112223334445",
+      "userId": 1002,
+      "name": "",
+      "avatar": ""
+     },
+     {
+      "id": "6660001112223334445",
+      "userId": 1001,
+      "name": "",
+      "avatar": ""
+     },
+     {
+      "id": "7770001112223334445",
+      "userId": 1002,
+      "name": "",
+      "avatar": ""
+     },
+     {
+      "id": "8880001112223334445",
+      "name": "",
+      "avatar": ""
+     },
+     {
+      "id": "5005",
+      "name": "",
+      "avatar": ""
+     }
+    ],
+    "rtpAddress": "3.3.3.3:3000",
+    "rtpHost": "3.3.3.3",
+    "rtpPort": 3000,
+    "rtcpAddress": "3.3.3.3:3000",
+    "rtcpHost": "3.3.3.3",
+    "rtcpPort": 3000,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {
+     "id": 31337,
+     "hostCall": "1001",
+     "groupId": "4000000000",
+     "callType": 5,
+     "mapNoiseId": {
+      "1001": "6660001112223334445",
+      "1002": "7770001112223334445",
+      "2002": "5550001112223334445"
+     },
+     "partners": [
+      "1002",
+      1001,
+      "7770001112223334445",
+      " ",
+      "",
+      "8880001112223334445",
+      2002,
+      "5005"
+     ],
+     "uidFrom": 1001,
+     "uidTo": 2002,
+     "rtpIP": "3.3.3.3:3000"
+    }
+   }
+  },
+  {
+   "name": "group_noise_id_json_string",
+   "event": {
+    "act": "group_request",
+    "data": {
+     "callId": 5,
+     "params": "{\"hostCall\":1001,\"data\":\"{\\\"noiseId\\\":\\\"[\\\\\\\"6660001112223334445\\\\\\\",\\\\\\\"7770001112223334445\\\\\\\",\\\\\\\"5550001112223334445\\\\\\\"]\\\",\\\"hostCall\\\":1001,\\\"groupId\\\":\\\"777\\\",\\\"mapNoiseId\\\":{\\\"6660001112223334445\\\":1001,\\\"7770001112223334445\\\":1002}}\"}"
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 5,
+    "callerId": "6660001112223334445",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 1024999469,
+    "toUid32": 777,
+    "sessId": "1001_5_501",
+    "callType": 5,
+    "isVideo": false,
+    "isGroupCall": true,
+    "groupId": "777",
+    "internalGroupId": "777",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "1001",
+    "partners": [
+     "6660001112223334445",
+     "7770001112223334445"
+    ],
+    "partnerInfo": [
+     {
+      "id": "6660001112223334445",
+      "userId": 1001,
+      "name": "",
+      "avatar": ""
+     },
+     {
+      "id": "7770001112223334445",
+      "userId": 1002,
+      "name": "",
+      "avatar": ""
+     }
+    ],
+    "rtpAddress": "",
+    "rtpHost": "127.0.0.1",
+    "rtpPort": 0,
+    "rtcpAddress": "",
+    "rtcpHost": "127.0.0.1",
+    "rtcpPort": 0,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {
+     "hostCall": 1001,
+     "data": "{\"noiseId\":\"[\\\"6660001112223334445\\\",\\\"7770001112223334445\\\",\\\"5550001112223334445\\\"]\",\"hostCall\":1001,\"groupId\":\"777\",\"mapNoiseId\":{\"6660001112223334445\":1001,\"7770001112223334445\":1002}}"
+    }
+   }
+  },
+  {
+   "name": "group_caller_gets_host_voip_id",
+   "event": {
+    "act": "group_request",
+    "data": {
+     "callId": 6,
+     "uidN": "6660001112223334445",
+     "hostCall": 1001,
+     "groupNoiseId": "9990001112223334445",
+     "partners": [
+      "7770001112223334445"
+     ],
+     "name": "Alice",
+     "groupName": "G"
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 6,
+    "callerId": "6660001112223334445",
+    "callerName": "Alice",
+    "callerAvatar": "",
+    "fromUid32": 1024999469,
+    "toUid32": 265568301,
+    "sessId": "1001_6_501",
+    "callType": 5,
+    "isVideo": false,
+    "isGroupCall": true,
+    "groupId": "9990001112223334445",
+    "internalGroupId": "9990001112223334445",
+    "groupName": "G",
+    "groupAvatar": "",
+    "hostCall": "1001",
+    "partners": [
+     "7770001112223334445",
+     "6660001112223334445"
+    ],
+    "partnerInfo": [
+     {
+      "id": "7770001112223334445",
+      "name": "",
+      "avatar": ""
+     },
+     {
+      "id": "6660001112223334445",
+      "userId": 1001,
+      "name": "Alice",
+      "avatar": "",
+      "state": 2
+     }
+    ],
+    "rtpAddress": "",
+    "rtpHost": "127.0.0.1",
+    "rtpPort": 0,
+    "rtcpAddress": "",
+    "rtcpHost": "127.0.0.1",
+    "rtcpPort": 0,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {
+     "callId": 6,
+     "uidN": "6660001112223334445",
+     "hostCall": 1001,
+     "groupNoiseId": "9990001112223334445",
+     "partners": [
+      "7770001112223334445"
+     ],
+     "name": "Alice",
+     "groupName": "G"
+    }
+   }
+  },
+  {
+   "name": "group_detected_by_call_type_only",
+   "event": {
+    "act": "request",
+    "data": {
+     "callId": 7,
+     "uidN": "6660001112223334445",
+     "callType": 5
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 7,
+    "callerId": "6660001112223334445",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 1024999469,
+    "toUid32": 2982625325,
+    "sessId": "6660001112223334445_7_501",
+    "callType": 5,
+    "isVideo": false,
+    "isGroupCall": true,
+    "groupId": "6660001112223334445",
+    "internalGroupId": "6660001112223334445",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "6660001112223334445",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "",
+    "rtpHost": "127.0.0.1",
+    "rtpPort": 0,
+    "rtcpAddress": "",
+    "rtcpHost": "127.0.0.1",
+    "rtcpPort": 0,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {
+     "callId": 7,
+     "uidN": "6660001112223334445",
+     "callType": 5
+    }
+   }
+  },
+  {
+   "name": "group_partner_edge_cases",
+   "event": {
+    "act": "group_request",
+    "data": {
+     "callId": 8,
+     "hostCall": 1001,
+     "groupId": 3003,
+     "mapNoiseId": {
+      "12345": "short",
+      "6660001112223334445": 1001,
+      "7770001112223334445": 1002,
+      "weird": "abc",
+      "8880001112223334445": 0,
+      "99999999999": 7
+     },
+     "partnerInfo": [
+      {
+       "uid": "6660001112223334445",
+       "id": 1001,
+       "name": 5,
+       "state": null
+      },
+      {
+       "noiseId": "7770001112223334445",
+       "userId": "1002",
+       "displayName": "Bob B",
+       "callState": 4
+      },
+      {
+       "id": "1002"
+      },
+      {
+       "id": "abc"
+      },
+      {
+       "id": ""
+      },
+      {},
+      null,
+      [
+       1,
+       2
+      ],
+      true,
+      {
+       "id": "42",
+       "Dname": "Forty Two",
+       "state": "x"
+      },
+      {
+       "id": 4294967296
+      },
+      {
+       "id": -5
+      }
+     ]
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 8,
+    "callerId": "6660001112223334445",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 1024999469,
+    "toUid32": 3003,
+    "sessId": "1001_8_501",
+    "callType": 5,
+    "isVideo": false,
+    "isGroupCall": true,
+    "groupId": "3003",
+    "internalGroupId": "3003",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "1001",
+    "partners": [
+     "6660001112223334445",
+     "7770001112223334445",
+     "7770001112223334445",
+     "abc",
+     "42",
+     "4294967296",
+     "-5",
+     "short",
+     "99999999999"
+    ],
+    "partnerInfo": [
+     {
+      "uid": "6660001112223334445",
+      "id": "6660001112223334445",
+      "name": "5",
+      "state": null,
+      "userId": 1001,
+      "avatar": ""
+     },
+     {
+      "noiseId": "7770001112223334445",
+      "userId": 1002,
+      "displayName": "Bob B",
+      "callState": 4,
+      "id": "7770001112223334445",
+      "state": 4,
+      "name": "Bob B",
+      "avatar": ""
+     },
+     {
+      "id": "7770001112223334445",
+      "userId": 1002,
+      "name": "",
+      "avatar": ""
+     },
+     {
+      "id": "abc",
+      "name": "",
+      "avatar": ""
+     },
+     {
+      "id": "42",
+      "Dname": "Forty Two",
+      "state": "x",
+      "name": "Forty Two",
+      "avatar": ""
+     },
+     {
+      "id": "4294967296",
+      "name": "",
+      "avatar": ""
+     },
+     {
+      "id": "-5",
+      "name": "",
+      "avatar": ""
+     },
+     {
+      "id": "short",
+      "userId": 12345,
+      "name": "",
+      "avatar": ""
+     },
+     {
+      "id": "99999999999",
+      "userId": 7,
+      "name": "",
+      "avatar": ""
+     }
+    ],
+    "rtpAddress": "",
+    "rtpHost": "127.0.0.1",
+    "rtpPort": 0,
+    "rtcpAddress": "",
+    "rtcpHost": "127.0.0.1",
+    "rtcpPort": 0,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {
+     "callId": 8,
+     "hostCall": 1001,
+     "groupId": 3003,
+     "mapNoiseId": {
+      "12345": "short",
+      "6660001112223334445": 1001,
+      "7770001112223334445": 1002,
+      "weird": "abc",
+      "8880001112223334445": 0,
+      "99999999999": 7
+     },
+     "partnerInfo": [
+      {
+       "uid": "6660001112223334445",
+       "id": 1001,
+       "name": 5,
+       "state": null
+      },
+      {
+       "noiseId": "7770001112223334445",
+       "userId": "1002",
+       "displayName": "Bob B",
+       "callState": 4
+      },
+      {
+       "id": "1002"
+      },
+      {
+       "id": "abc"
+      },
+      {
+       "id": ""
+      },
+      {},
+      null,
+      [
+       1,
+       2
+      ],
+      true,
+      {
+       "id": "42",
+       "Dname": "Forty Two",
+       "state": "x"
+      },
+      {
+       "id": 4294967296
+      },
+      {
+       "id": -5
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "group_local_removed_by_receiver_id",
+   "event": {
+    "act": "group_request",
+    "data": {
+     "callId": 12,
+     "hostCall": 1001,
+     "groupId": 3003,
+     "receiverId": 2002,
+     "partnerInfo": [
+      {
+       "id": "2002"
+      },
+      {
+       "userId": 2002,
+       "id": "x"
+      },
+      {
+       "id": "7770001112223334445"
+      }
+     ],
+     "mapNoiseId": {
+      "7770001112223334445": 1002,
+      "8880001112223334445": 2002
+     }
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 12,
+    "callerId": "1001",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 2002,
+    "toUid32": 3003,
+    "receiverId": 2002,
+    "sessId": "1001_12_501",
+    "callType": 5,
+    "isVideo": false,
+    "isGroupCall": true,
+    "groupId": "3003",
+    "internalGroupId": "3003",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "1001",
+    "partners": [
+     "7770001112223334445"
+    ],
+    "partnerInfo": [
+     {
+      "id": "7770001112223334445",
+      "userId": 1002,
+      "name": "",
+      "avatar": ""
+     }
+    ],
+    "rtpAddress": "",
+    "rtpHost": "127.0.0.1",
+    "rtpPort": 0,
+    "rtcpAddress": "",
+    "rtcpHost": "127.0.0.1",
+    "rtcpPort": 0,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {
+     "callId": 12,
+     "hostCall": 1001,
+     "groupId": 3003,
+     "receiverId": 2002,
+     "partnerInfo": [
+      {
+       "id": "2002"
+      },
+      {
+       "userId": 2002,
+       "id": "x"
+      },
+      {
+       "id": "7770001112223334445"
+      }
+     ],
+     "mapNoiseId": {
+      "7770001112223334445": 1002,
+      "8880001112223334445": 2002
+     }
+    }
+   }
+  },
+  {
+   "name": "group_without_local_uid",
+   "event": {
+    "act": "group_request",
+    "data": {
+     "callId": 13,
+     "hostCall": 1001,
+     "groupId": 3003,
+     "uidTo": 2002,
+     "mapNoiseId": {
+      "6660001112223334445": 1001,
+      "5550001112223334445": 2002
+     },
+     "partnerInfo": [
+      {
+       "id": "5550001112223334445"
+      }
+     ]
+    }
+   },
+   "localUid": null,
+   "result": {
+    "callId": 13,
+    "callerId": "6660001112223334445",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 2002,
+    "toUid32": 3003,
+    "receiverId": 2002,
+    "sessId": "1001_13_501",
+    "callType": 5,
+    "isVideo": false,
+    "isGroupCall": true,
+    "groupId": "3003",
+    "internalGroupId": "3003",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "1001",
+    "partners": [
+     "5550001112223334445",
+     "6660001112223334445"
+    ],
+    "partnerInfo": [
+     {
+      "id": "5550001112223334445",
+      "userId": 2002,
+      "name": "",
+      "avatar": ""
+     },
+     {
+      "id": "6660001112223334445",
+      "userId": 1001,
+      "name": "",
+      "avatar": "",
+      "state": 2
+     }
+    ],
+    "rtpAddress": "",
+    "rtpHost": "127.0.0.1",
+    "rtpPort": 0,
+    "rtcpAddress": "",
+    "rtcpHost": "127.0.0.1",
+    "rtcpPort": 0,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {
+     "callId": 13,
+     "hostCall": 1001,
+     "groupId": 3003,
+     "uidTo": 2002,
+     "mapNoiseId": {
+      "6660001112223334445": 1001,
+      "5550001112223334445": 2002
+     },
+     "partnerInfo": [
+      {
+       "id": "5550001112223334445"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "srtp_in_top_level_enc",
+   "event": {
+    "act": "request",
+    "enc": "{\"srtpKey\":\"QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU2\",\"enable\":2,\"srtpNoSeq\":\"0\"}",
+    "data": {
+     "callId": 14,
+     "uidN": "6660001112223334445"
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 14,
+    "callerId": "6660001112223334445",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 1024999469,
+    "toUid32": 2982625325,
+    "sessId": "6660001112223334445_14_401",
+    "callType": 1,
+    "isVideo": false,
+    "isGroupCall": false,
+    "groupId": "",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "6660001112223334445",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "",
+    "rtpHost": "127.0.0.1",
+    "rtpPort": 0,
+    "rtcpAddress": "",
+    "rtcpHost": "127.0.0.1",
+    "rtcpPort": 0,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "srtpKey": "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU2",
+    "srtpMode": 2,
+    "extendData": {
+     "callId": 14,
+     "uidN": "6660001112223334445"
+    }
+   }
+  },
+  {
+   "name": "srtp_in_zrtc_config",
+   "event": {
+    "act": "request",
+    "data": {
+     "callId": 15,
+     "uidN": "6660001112223334445",
+     "callSetting": {
+      "zrtcConfig": "{\"masterKey\":\"QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU2\",\"vidSrtpNoSeq\":1,\"audSrtpNoSeq\":0,\"srtpMode\":3}"
+     }
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 15,
+    "callerId": "6660001112223334445",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 1024999469,
+    "toUid32": 2982625325,
+    "sessId": "6660001112223334445_15_401",
+    "callType": 1,
+    "isVideo": false,
+    "isGroupCall": false,
+    "groupId": "",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "6660001112223334445",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "",
+    "rtpHost": "127.0.0.1",
+    "rtpPort": 0,
+    "rtcpAddress": "",
+    "rtcpHost": "127.0.0.1",
+    "rtcpPort": 0,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "srtpKey": "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU2",
+    "srtpMode": 3,
+    "extendData": {
+     "callId": 15,
+     "uidN": "6660001112223334445",
+     "callSetting": {
+      "zrtcConfig": "{\"masterKey\":\"QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU2\",\"vidSrtpNoSeq\":1,\"audSrtpNoSeq\":0,\"srtpMode\":3}"
+     }
+    }
+   }
+  },
+  {
+   "name": "srtp_key_too_short",
+   "event": {
+    "act": "request",
+    "data": {
+     "callId": 16,
+     "uidN": "6660001112223334445",
+     "params": {
+      "extendData": {
+       "srtpKey": "short",
+       "encKey": "alsoshort"
+      }
+     }
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 16,
+    "callerId": "6660001112223334445",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 1024999469,
+    "toUid32": 2982625325,
+    "sessId": "6660001112223334445_16_401",
+    "callType": 1,
+    "isVideo": false,
+    "isGroupCall": false,
+    "groupId": "",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "6660001112223334445",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "",
+    "rtpHost": "127.0.0.1",
+    "rtpPort": 0,
+    "rtcpAddress": "",
+    "rtcpHost": "127.0.0.1",
+    "rtcpPort": 0,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {
+     "srtpKey": "short",
+     "encKey": "alsoshort"
+    }
+   }
+  },
+  {
+   "name": "codec_fallbacks",
+   "event": {
+    "act": "request",
+    "data": {
+     "callId": 17,
+     "uidN": "6660001112223334445",
+     "codec": "raw-codec",
+     "params": {
+      "codec": "[]"
+     }
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 17,
+    "callerId": "6660001112223334445",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 1024999469,
+    "toUid32": 2982625325,
+    "sessId": "6660001112223334445_17_401",
+    "callType": 1,
+    "isVideo": false,
+    "isGroupCall": false,
+    "groupId": "",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "6660001112223334445",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "",
+    "rtpHost": "127.0.0.1",
+    "rtpPort": 0,
+    "rtcpAddress": "",
+    "rtcpHost": "127.0.0.1",
+    "rtcpPort": 0,
+    "codec": "raw-codec",
+    "extendData": {
+     "codec": "[]"
+    }
+   }
+  },
+  {
+   "name": "sess_id_from_extend",
+   "event": {
+    "act": "group_request",
+    "data": {
+     "callId": 18,
+     "params": {
+      "extendData": {
+       "sessId": "from_ext",
+       "callId": 99
+      }
+     }
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 18,
+    "callerId": "",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 1024999469,
+    "toUid32": 0,
+    "sessId": "from_ext",
+    "callType": 5,
+    "isVideo": false,
+    "isGroupCall": true,
+    "groupId": "",
+    "internalGroupId": "",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "",
+    "rtpHost": "127.0.0.1",
+    "rtpPort": 0,
+    "rtcpAddress": "",
+    "rtcpHost": "127.0.0.1",
+    "rtcpPort": 0,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {
+     "sessId": "from_ext",
+     "callId": 99
+    }
+   }
+  },
+  {
+   "name": "truthy_falsy_group_flags",
+   "event": {
+    "act": "request",
+    "data": {
+     "callId": 19,
+     "uidN": "6660001112223334445",
+     "groupId": 0,
+     "groupNoiseId": "",
+     "hostCall": null,
+     "params": {
+      "hostCall": 0
+     }
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 19,
+    "callerId": "6660001112223334445",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 1024999469,
+    "toUid32": 2982625325,
+    "sessId": "6660001112223334445_19_401",
+    "callType": 1,
+    "isVideo": false,
+    "isGroupCall": false,
+    "groupId": "",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "0",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "",
+    "rtpHost": "127.0.0.1",
+    "rtpPort": 0,
+    "rtcpAddress": "",
+    "rtcpHost": "127.0.0.1",
+    "rtcpPort": 0,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {
+     "hostCall": 0
+    }
+   }
+  },
+  {
+   "name": "inner_data_same_string_as_raw_data",
+   "event": {
+    "act": "request",
+    "data": {
+     "callId": 20,
+     "uidN": "6660001112223334445",
+     "data": "same",
+     "params": {
+      "data": "same",
+      "hostCall": ""
+     }
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 20,
+    "callerId": "6660001112223334445",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 1024999469,
+    "toUid32": 2982625325,
+    "sessId": "6660001112223334445_20_401",
+    "callType": 1,
+    "isVideo": false,
+    "isGroupCall": false,
+    "groupId": "",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "",
+    "rtpHost": "127.0.0.1",
+    "rtpPort": 0,
+    "rtcpAddress": "",
+    "rtcpHost": "127.0.0.1",
+    "rtcpPort": 0,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {
+     "data": "same",
+     "hostCall": ""
+    }
+   }
+  },
+  {
+   "name": "act_from_data",
+   "event": {
+    "data": {
+     "act": "group_request",
+     "callId": 21,
+     "hostCall": 77
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 21,
+    "callerId": "77",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 1024999469,
+    "toUid32": 77,
+    "sessId": "77_21_501",
+    "callType": 5,
+    "isVideo": false,
+    "isGroupCall": true,
+    "groupId": "77",
+    "internalGroupId": "77",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "77",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "",
+    "rtpHost": "127.0.0.1",
+    "rtpPort": 0,
+    "rtcpAddress": "",
+    "rtcpHost": "127.0.0.1",
+    "rtcpPort": 0,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {
+     "act": "group_request",
+     "callId": 21,
+     "hostCall": 77
+    }
+   }
+  },
+  {
+   "name": "non_string_act",
+   "event": {
+    "act": 5,
+    "data": {
+     "act": "request",
+     "callId": 22,
+     "uidN": "6660001112223334445"
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 22,
+    "callerId": "6660001112223334445",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 1024999469,
+    "toUid32": 2982625325,
+    "sessId": "6660001112223334445_22_401",
+    "callType": 1,
+    "isVideo": false,
+    "isGroupCall": false,
+    "groupId": "",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "6660001112223334445",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "",
+    "rtpHost": "127.0.0.1",
+    "rtpPort": 0,
+    "rtcpAddress": "",
+    "rtcpHost": "127.0.0.1",
+    "rtcpPort": 0,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {
+     "act": "request",
+     "callId": 22,
+     "uidN": "6660001112223334445"
+    }
+   }
+  },
+  {
+   "name": "caller_name_number_and_bool",
+   "event": {
+    "act": "request",
+    "data": {
+     "callId": 23,
+     "uidN": 1234567890,
+     "Dname": 42,
+     "avatar": false,
+     "uidTo": "abc"
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 23,
+    "callerId": "1234567890",
+    "callerName": "42",
+    "callerAvatar": "false",
+    "fromUid32": 1024999469,
+    "toUid32": 1234567890,
+    "sessId": "1234567890_23_401",
+    "callType": 1,
+    "isVideo": false,
+    "isGroupCall": false,
+    "groupId": "",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "1234567890",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "",
+    "rtpHost": "127.0.0.1",
+    "rtpPort": 0,
+    "rtcpAddress": "",
+    "rtcpHost": "127.0.0.1",
+    "rtcpPort": 0,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {
+     "callId": 23,
+     "uidN": 1234567890,
+     "Dname": 42,
+     "avatar": false,
+     "uidTo": "abc"
+    }
+   }
+  },
+  {
+   "name": "ids_as_floats_and_strings",
+   "event": {
+    "act": "request",
+    "data": {
+     "callId": "24",
+     "uidN": "6660001112223334445",
+     "uidFrom": "0x10",
+     "uidTo": " 77 ",
+     "receiverId": "88"
+    }
+   },
+   "localUid": "5550001112223334445",
+   "result": {
+    "callId": 24,
+    "callerId": "6660001112223334445",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 77,
+    "toUid32": 16,
+    "receiverId": 88,
+    "sessId": "6660001112223334445_24_401",
+    "callType": 1,
+    "isVideo": false,
+    "isGroupCall": false,
+    "groupId": "",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "6660001112223334445",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "",
+    "rtpHost": "127.0.0.1",
+    "rtpPort": 0,
+    "rtcpAddress": "",
+    "rtcpHost": "127.0.0.1",
+    "rtcpPort": 0,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {
+     "callId": "24",
+     "uidN": "6660001112223334445",
+     "uidFrom": "0x10",
+     "uidTo": " 77 ",
+     "receiverId": "88"
+    }
+   }
+  },
+  {
+   "name": "local_uid_numeric_string",
+   "event": {
+    "act": "request",
+    "data": {
+     "callId": 25,
+     "uidN": "6660001112223334445"
+    }
+   },
+   "localUid": "123456",
+   "result": {
+    "callId": 25,
+    "callerId": "6660001112223334445",
+    "callerName": "",
+    "callerAvatar": "",
+    "fromUid32": 123456,
+    "toUid32": 2982625325,
+    "sessId": "6660001112223334445_25_401",
+    "callType": 1,
+    "isVideo": false,
+    "isGroupCall": false,
+    "groupId": "",
+    "groupName": "",
+    "groupAvatar": "",
+    "hostCall": "6660001112223334445",
+    "partners": [],
+    "partnerInfo": [],
+    "rtpAddress": "",
+    "rtpHost": "127.0.0.1",
+    "rtpPort": 0,
+    "rtcpAddress": "",
+    "rtcpHost": "127.0.0.1",
+    "rtcpPort": 0,
+    "codec": "[{\"dynamicFptime\":0,\"frmPtime\":20,\"name\":\"opus/16000/1\",\"payload\":112}]",
+    "extendData": {
+     "callId": 25,
+     "uidN": "6660001112223334445"
+    }
+   }
+  }
+ ],
+ "init": [
+  {
+   "data": {
+    "params": "{\"callId\":5,\"uidN\":\"6660001112223334445\"}"
+   },
+   "act": "request",
+   "actType": "voip",
+   "result": {
+    "type": "request",
+    "act": "request",
+    "act_type": "voip",
+    "data": {
+     "params": "{\"callId\":5,\"uidN\":\"6660001112223334445\"}",
+     "callId": 5,
+     "callerId": "6660001112223334445"
+    }
+   }
+  },
+  {
+   "data": {
+    "call_id": "6",
+    "uidFrom": 1001,
+    "params": {
+     "id": 9
+    }
+   },
+   "act": "ringring",
+   "actType": "voip",
+   "result": {
+    "type": "ringring",
+    "act": "ringring",
+    "act_type": "voip",
+    "data": {
+     "call_id": "6",
+     "uidFrom": 1001,
+     "params": {
+      "id": 9
+     },
+     "callId": 6,
+     "callerId": "1001"
+    }
+   }
+  },
+  {
+   "data": {
+    "id": 7,
+    "fromId": null
+   },
+   "act": "answer",
+   "actType": "voip",
+   "result": {
+    "type": "answer",
+    "act": "answer",
+    "act_type": "voip",
+    "data": {
+     "id": 7,
+     "fromId": null,
+     "callId": 7
+    }
+   }
+  },
+  {
+   "data": {
+    "callId": 8,
+    "callerId": "x",
+    "uidN": "y"
+   },
+   "act": "end_call",
+   "actType": "voip",
+   "result": {
+    "type": "end",
+    "act": "end_call",
+    "act_type": "voip",
+    "data": {
+     "callId": 8,
+     "callerId": "x",
+     "uidN": "y"
+    }
+   }
+  },
+  {
+   "data": {
+    "params": "not json"
+   },
+   "act": "group_sharescreen",
+   "actType": "voip",
+   "result": {
+    "type": "share_screen",
+    "act": "group_sharescreen",
+    "act_type": "voip",
+    "data": {
+     "params": "not json"
+    }
+   }
+  },
+  {
+   "data": {
+    "params": "[1,2]"
+   },
+   "act": "group_join",
+   "actType": "",
+   "result": {
+    "type": "group_join_call",
+    "act": "group_join",
+    "act_type": "",
+    "data": {
+     "params": "[1,2]"
+    }
+   }
+  },
+  {
+   "data": {
+    "params": "{\"uidFrom\":0}"
+   },
+   "act": "whatever",
+   "actType": "voip",
+   "result": {
+    "type": "unknown",
+    "act": "whatever",
+    "act_type": "voip",
+    "data": {
+     "params": "{\"uidFrom\":0}",
+     "callerId": "0"
+    }
+   }
+  },
+  {
+   "data": {
+    "id": 0,
+    "params": "{\"call_id\":-1}"
+   },
+   "act": "cancel",
+   "actType": "voip",
+   "result": {
+    "type": "cancel",
+    "act": "cancel",
+    "act_type": "voip",
+    "data": {
+     "id": 0,
+     "params": "{\"call_id\":-1}"
+    }
+   }
+  },
+  {
+   "data": {},
+   "act": "group_endcall",
+   "actType": "voip",
+   "result": {
+    "type": "group_end_call",
+    "act": "group_endcall",
+    "act_type": "voip",
+    "data": {}
+   }
+  }
+ ],
+ "actTypes": [
+  {
+   "act": "request",
+   "type": "request"
+  },
+  {
+   "act": "answer",
+   "type": "answer"
+  },
+  {
+   "act": "answer_ack",
+   "type": "answer_ack"
+  },
+  {
+   "act": "answerack",
+   "type": "answer_ack"
+  },
+  {
+   "act": "cancel",
+   "type": "cancel"
+  },
+  {
+   "act": "end",
+   "type": "end"
+  },
+  {
+   "act": "endcall",
+   "type": "end"
+  },
+  {
+   "act": "end_call",
+   "type": "end"
+  },
+  {
+   "act": "ringring",
+   "type": "ringring"
+  },
+  {
+   "act": "ring_ring",
+   "type": "ringring"
+  },
+  {
+   "act": "onoff_camera",
+   "type": "onoff_camera"
+  },
+  {
+   "act": "mute_audio",
+   "type": "mute_audio"
+  },
+  {
+   "act": "audio_to_video",
+   "type": "audio_to_video"
+  },
+  {
+   "act": "share_screen",
+   "type": "share_screen"
+  },
+  {
+   "act": "group_sharescreen",
+   "type": "share_screen"
+  },
+  {
+   "act": "group_request",
+   "type": "group_request"
+  },
+  {
+   "act": "group_ring_ring",
+   "type": "group_ring_ring"
+  },
+  {
+   "act": "group_ringring",
+   "type": "group_ring_ring"
+  },
+  {
+   "act": "group_answer",
+   "type": "group_answer"
+  },
+  {
+   "act": "group_answer_ack",
+   "type": "group_answer_ack"
+  },
+  {
+   "act": "group_answerack",
+   "type": "group_answer_ack"
+  },
+  {
+   "act": "group_cancel",
+   "type": "group_cancel"
+  },
+  {
+   "act": "group_end_call",
+   "type": "group_end_call"
+  },
+  {
+   "act": "group_endcall",
+   "type": "group_end_call"
+  },
+  {
+   "act": "group_end",
+   "type": "group_end_call"
+  },
+  {
+   "act": "group_add_user",
+   "type": "group_add_user"
+  },
+  {
+   "act": "group_join_call",
+   "type": "group_join_call"
+  },
+  {
+   "act": "group_join",
+   "type": "group_join_call"
+  },
+  {
+   "act": "group_notify",
+   "type": "group_notify"
+  },
+  {
+   "act": "group_broadcast",
+   "type": "group_broadcast"
+  },
+  {
+   "act": "group_broadcast_config",
+   "type": "group_broadcast_config"
+  },
+  {
+   "act": "zzz",
+   "type": "unknown"
+  },
+  {
+   "act": "",
+   "type": "unknown"
+  }
+ ],
+ "coercions": [
+  {
+   "json": "null",
+   "string": "null",
+   "number": 0,
+   "truthy": false,
+   "uint32": 0
+  },
+  {
+   "json": "true",
+   "string": "true",
+   "number": 1,
+   "truthy": true,
+   "uint32": 1
+  },
+  {
+   "json": "false",
+   "string": "false",
+   "number": 0,
+   "truthy": false,
+   "uint32": 0
+  },
+  {
+   "json": "0",
+   "string": "0",
+   "number": 0,
+   "truthy": false,
+   "uint32": 0
+  },
+  {
+   "json": "0",
+   "string": "0",
+   "number": 0,
+   "truthy": false,
+   "uint32": 0
+  },
+  {
+   "json": "1",
+   "string": "1",
+   "number": 1,
+   "truthy": true,
+   "uint32": 1
+  },
+  {
+   "json": "-1",
+   "string": "-1",
+   "number": -1,
+   "truthy": true,
+   "uint32": 4294967295
+  },
+  {
+   "json": "1.5",
+   "string": "1.5",
+   "number": 1.5,
+   "truthy": true,
+   "uint32": 1
+  },
+  {
+   "json": "1e+21",
+   "string": "1e+21",
+   "number": 1e+21,
+   "truthy": true,
+   "uint32": 3735027712
+  },
+  {
+   "json": "1e-7",
+   "string": "1e-7",
+   "number": 1e-7,
+   "truthy": true,
+   "uint32": 0
+  },
+  {
+   "json": "123456789012",
+   "string": "123456789012",
+   "number": 123456789012,
+   "truthy": true,
+   "uint32": 3197704724
+  },
+  {
+   "json": "0.000001",
+   "string": "0.000001",
+   "number": 0.000001,
+   "truthy": true,
+   "uint32": 0
+  },
+  {
+   "json": "4294967295",
+   "string": "4294967295",
+   "number": 4294967295,
+   "truthy": true,
+   "uint32": 4294967295
+  },
+  {
+   "json": "\"\"",
+   "string": "",
+   "number": 0,
+   "truthy": false,
+   "uint32": 0
+  },
+  {
+   "json": "\" \"",
+   "string": " ",
+   "number": 0,
+   "truthy": true,
+   "uint32": 0
+  },
+  {
+   "json": "\"abc\"",
+   "string": "abc",
+   "number": "NaN",
+   "truthy": true,
+   "uint32": 0
+  },
+  {
+   "json": "\"42\"",
+   "string": "42",
+   "number": 42,
+   "truthy": true,
+   "uint32": 42
+  },
+  {
+   "json": "\" 42 \"",
+   "string": " 42 ",
+   "number": 42,
+   "truthy": true,
+   "uint32": 42
+  },
+  {
+   "json": "\"4.2e1\"",
+   "string": "4.2e1",
+   "number": 42,
+   "truthy": true,
+   "uint32": 42
+  },
+  {
+   "json": "\"0x1f\"",
+   "string": "0x1f",
+   "number": 31,
+   "truthy": true,
+   "uint32": 31
+  },
+  {
+   "json": "\"0b11\"",
+   "string": "0b11",
+   "number": 3,
+   "truthy": true,
+   "uint32": 3
+  },
+  {
+   "json": "\"0o17\"",
+   "string": "0o17",
+   "number": 15,
+   "truthy": true,
+   "uint32": 15
+  },
+  {
+   "json": "\"-0x1f\"",
+   "string": "-0x1f",
+   "number": "NaN",
+   "truthy": true,
+   "uint32": 0
+  },
+  {
+   "json": "\"1_000\"",
+   "string": "1_000",
+   "number": "NaN",
+   "truthy": true,
+   "uint32": 0
+  },
+  {
+   "json": "\"Infinity\"",
+   "string": "Infinity",
+   "number": "Infinity",
+   "truthy": true,
+   "uint32": 0
+  },
+  {
+   "json": "\"-Infinity\"",
+   "string": "-Infinity",
+   "number": "-Infinity",
+   "truthy": true,
+   "uint32": 0
+  },
+  {
+   "json": "\"+Infinity\"",
+   "string": "+Infinity",
+   "number": "Infinity",
+   "truthy": true,
+   "uint32": 0
+  },
+  {
+   "json": "\"NaN\"",
+   "string": "NaN",
+   "number": "NaN",
+   "truthy": true,
+   "uint32": 0
+  },
+  {
+   "json": "\"1e999\"",
+   "string": "1e999",
+   "number": "Infinity",
+   "truthy": true,
+   "uint32": 0
+  },
+  {
+   "json": "\".5\"",
+   "string": ".5",
+   "number": 0.5,
+   "truthy": true,
+   "uint32": 0
+  },
+  {
+   "json": "\"5.\"",
+   "string": "5.",
+   "number": 5,
+   "truthy": true,
+   "uint32": 5
+  },
+  {
+   "json": "\"+.5e-1\"",
+   "string": "+.5e-1",
+   "number": 0.05,
+   "truthy": true,
+   "uint32": 0
+  },
+  {
+   "json": "\"1,2\"",
+   "string": "1,2",
+   "number": "NaN",
+   "truthy": true,
+   "uint32": 0
+  },
+  {
+   "json": "\"12px\"",
+   "string": "12px",
+   "number": "NaN",
+   "truthy": true,
+   "uint32": 0
+  },
+  {
+   "json": "\"\\t\\n7\\r\"",
+   "string": "\t\n7\r",
+   "number": 7,
+   "truthy": true,
+   "uint32": 7
+  },
+  {
+   "json": "[]",
+   "string": "",
+   "number": 0,
+   "truthy": true,
+   "uint32": 0
+  },
+  {
+   "json": "[5]",
+   "string": "5",
+   "number": 5,
+   "truthy": true,
+   "uint32": 5
+  },
+  {
+   "json": "[\"7\"]",
+   "string": "7",
+   "number": 7,
+   "truthy": true,
+   "uint32": 7
+  },
+  {
+   "json": "[1,2]",
+   "string": "1,2",
+   "number": "NaN",
+   "truthy": true,
+   "uint32": 0
+  },
+  {
+   "json": "[null]",
+   "string": "",
+   "number": 0,
+   "truthy": true,
+   "uint32": 0
+  },
+  {
+   "json": "[[]]",
+   "string": "",
+   "number": 0,
+   "truthy": true,
+   "uint32": 0
+  },
+  {
+   "json": "{}",
+   "string": "[object Object]",
+   "number": "NaN",
+   "truthy": true,
+   "uint32": 0
+  },
+  {
+   "json": "{\"a\":1}",
+   "string": "[object Object]",
+   "number": "NaN",
+   "truthy": true,
+   "uint32": 0
+  }
+ ],
+ "parseInts": [
+  {
+   "in": "42",
+   "out": 42
+  },
+  {
+   "in": "  42abc",
+   "out": 42
+  },
+  {
+   "in": "-7.9",
+   "out": -7
+  },
+  {
+   "in": "+3",
+   "out": 3
+  },
+  {
+   "in": "abc",
+   "out": "NaN"
+  },
+  {
+   "in": "",
+   "out": "NaN"
+  },
+  {
+   "in": "0x10",
+   "out": 0
+  },
+  {
+   "in": "1e3",
+   "out": 1
+  },
+  {
+   "in": " \n12",
+   "out": 12
+  }
+ ],
+ "roundTrips": [
+  {
+   "text": "{\"b\":1,\"a\":2,\"10\":\"x\",\"2\":\"y\",\"01\":\"z\",\"4294967295\":\"big\",\"4294967294\":\"idx\",\"-1\":\"neg\",\"1.5\":\"f\"}",
+   "json": "{\"2\":\"y\",\"10\":\"x\",\"4294967294\":\"idx\",\"b\":1,\"a\":2,\"01\":\"z\",\"4294967295\":\"big\",\"-1\":\"neg\",\"1.5\":\"f\"}"
+  },
+  {
+   "text": "{\"a\":{\"2\":1,\"1\":2,\"x\":[{\"9\":1,\"8\":2}]},\"a2\":\"<>&\\u2028\\u00e9\\ud83d\\ude00\\\"\\\\\\/\\b\\f\\n\\r\\t\\u0001\"}",
+   "json": "{\"a\":{\"1\":2,\"2\":1,\"x\":[{\"8\":2,\"9\":1}]},\"a2\":\"<>& é😀\\\"\\\\/\\b\\f\\n\\r\\t\\u0001\"}"
+  },
+  {
+   "text": "{\"dup\":1,\"other\":2,\"dup\":3}",
+   "json": "{\"dup\":3,\"other\":2}"
+  },
+  {
+   "text": "[1,2.50,-0,1E3,1e-7,9007199254740991,0.1,true,false,null,\"\"]",
+   "json": "[1,2.5,0,1000,1e-7,9007199254740991,0.1,true,false,null,\"\"]"
+  },
+  {
+   "text": " { \"sp\" : [ ] , \"o\" : { } } ",
+   "json": "{\"sp\":[],\"o\":{}}"
+  }
+ ]
+}

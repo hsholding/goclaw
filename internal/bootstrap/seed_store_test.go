@@ -83,7 +83,7 @@ func (s *seedStubStore) Update(_ context.Context, _ uuid.UUID, _ map[string]any)
 func (s *seedStubStore) Delete(_ context.Context, _ uuid.UUID) error                     { return nil }
 func (s *seedStubStore) List(_ context.Context, _ string) ([]store.AgentData, error)     { return nil, nil }
 func (s *seedStubStore) GetDefault(_ context.Context) (*store.AgentData, error)          { return nil, nil }
-func (s *seedStubStore) ResetStuckSummoning(_ context.Context) (int64, error)             { return 0, nil }
+func (s *seedStubStore) ResetStuckSummoning(_ context.Context) (int64, error)            { return 0, nil }
 func (s *seedStubStore) ShareAgent(_ context.Context, _ uuid.UUID, _, _, _ string) error { return nil }
 func (s *seedStubStore) RevokeShare(_ context.Context, _ uuid.UUID, _ string) error      { return nil }
 func (s *seedStubStore) ListShares(_ context.Context, _ uuid.UUID) ([]store.AgentShareData, error) {
@@ -116,6 +116,7 @@ func (s *seedStubStore) EnsureUserProfile(_ context.Context, _ uuid.UUID, _ stri
 func (s *seedStubStore) PropagateContextFile(_ context.Context, _ uuid.UUID, _ string) (int, error) {
 	return 0, nil
 }
+
 // ---- Tests ----
 
 // TestBuildPrefilledUser_SanitizesMarkdownInjection verifies that DisplayName with
@@ -232,6 +233,57 @@ func TestSeedUserFiles_PredefinedAgent_DoesNotOverwriteExistingPerUserContent(t 
 	// SetUserContextFile must not have been called for USER.md
 	if _, wrote := as.seededUserFiles[UserFile]; wrote {
 		t.Error("SetUserContextFile should not be called when per-user USER.md already has content")
+	}
+}
+
+// TestSeedUserFiles_PredefinedAgent_WithUserPredefined_SkipsBuiltinUserAndBootstrap
+// verifies that when a predefined agent has an operator-authored USER_PREDEFINED.md,
+// SeedUserFiles skips seeding both the built-in USER.md and BOOTSTRAP.md templates —
+// the operator owns the user-context portion of the system prompt.
+func TestSeedUserFiles_PredefinedAgent_WithUserPredefined_SkipsBuiltinUserAndBootstrap(t *testing.T) {
+	as := newSeedStub()
+	agentID := uuid.New()
+	as.agentFiles[UserPredefinedFile] = "# USER_PREDEFINED.md\nOperator-authored user context"
+
+	seeded, err := SeedUserFiles(context.Background(), as, agentID, "user-erin", store.AgentTypePredefined, false, nil)
+	if err != nil {
+		t.Fatalf("SeedUserFiles returned error: %v", err)
+	}
+
+	for _, f := range seeded {
+		if f == UserFile || f == BootstrapFile {
+			t.Errorf("USER.md/BOOTSTRAP.md must not be seeded when USER_PREDEFINED.md exists, got seeded=%v", seeded)
+		}
+	}
+	if _, wrote := as.seededUserFiles[UserFile]; wrote {
+		t.Error("USER.md should not be written when USER_PREDEFINED.md exists")
+	}
+	if _, wrote := as.seededUserFiles[BootstrapFile]; wrote {
+		t.Error("BOOTSTRAP.md should not be written when USER_PREDEFINED.md exists")
+	}
+}
+
+// TestSeedUserFiles_PredefinedAgent_WithUserPredefined_SkipsChannelPrefill verifies
+// that the channel-provided contact info prefill path (shouldSkipBootstrap) also
+// respects USER_PREDEFINED.md and does not write a prefilled USER.md.
+func TestSeedUserFiles_PredefinedAgent_WithUserPredefined_SkipsChannelPrefill(t *testing.T) {
+	as := newSeedStub()
+	agentID := uuid.New()
+	as.agentFiles[UserPredefinedFile] = "# USER_PREDEFINED.md\nOperator-authored user context"
+	meta := &ChannelMeta{ChannelType: "pancake", DisplayName: "Alice", DefaultTimezone: "Asia/Ho_Chi_Minh"}
+
+	seeded, err := SeedUserFiles(context.Background(), as, agentID, "user-fay", store.AgentTypePredefined, false, meta)
+	if err != nil {
+		t.Fatalf("SeedUserFiles returned error: %v", err)
+	}
+
+	for _, f := range seeded {
+		if f == UserFile {
+			t.Errorf("USER.md must not be seeded via channel prefill when USER_PREDEFINED.md exists, got seeded=%v", seeded)
+		}
+	}
+	if _, wrote := as.seededUserFiles[UserFile]; wrote {
+		t.Error("USER.md should not be written via channel prefill when USER_PREDEFINED.md exists")
 	}
 }
 

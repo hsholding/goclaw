@@ -212,6 +212,36 @@ func (s *PGAgentStore) MigrateUserDataOnMerge(ctx context.Context, oldUserIDs []
 		slog.Warn("merge.migrate_chunks", "error", err)
 	}
 
+	// 6-8. Knowledge graph and episodic memory follow the person too. Rows are
+	// re-pointed in place; a row whose unique key already exists under the
+	// tenant user is left behind (existing tenant user data wins, as above).
+	// Entities move before relations so relation endpoints stay consistent.
+	repointGuarded := []struct{ name, query string }{
+		{"kg_entities", fmt.Sprintf(`UPDATE kg_entities e SET user_id = %[1]s
+			WHERE e.user_id IN (%[2]s)
+			  AND NOT EXISTS (SELECT 1 FROM kg_entities x
+			    WHERE x.agent_id = e.agent_id AND x.user_id = %[1]s AND x.external_id = e.external_id)%[3]s`,
+			newP, inClause, tClauseIns)},
+		{"kg_relations", fmt.Sprintf(`UPDATE kg_relations r SET user_id = %[1]s
+			WHERE r.user_id IN (%[2]s)
+			  AND NOT EXISTS (SELECT 1 FROM kg_relations x
+			    WHERE x.agent_id = r.agent_id AND x.user_id = %[1]s
+			      AND x.source_entity_id = r.source_entity_id AND x.relation_type = r.relation_type
+			      AND x.target_entity_id = r.target_entity_id)%[3]s`,
+			newP, inClause, tClauseIns)},
+		{"episodic_summaries", fmt.Sprintf(`UPDATE episodic_summaries s SET user_id = %[1]s
+			WHERE s.user_id IN (%[2]s)
+			  AND NOT EXISTS (SELECT 1 FROM episodic_summaries x
+			    WHERE x.agent_id = s.agent_id AND x.user_id = %[1]s
+			      AND s.source_id IS NOT NULL AND x.source_id = s.source_id)%[3]s`,
+			newP, inClause, tClauseIns)},
+	}
+	for _, q := range repointGuarded {
+		if _, err := s.db.ExecContext(ctx, q.query, baseArgs...); err != nil {
+			slog.Warn("merge.migrate_"+q.name, "error", err)
+		}
+	}
+
 	return nil
 }
 

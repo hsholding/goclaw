@@ -26,17 +26,27 @@ interface KanbanCardProps {
   isTeamV2?: boolean;
   emojiLookup?: Map<string, string>;
   memberLookup?: Map<string, string>;
+  personLookup?: Map<string, string>;
   taskLookup?: Map<string, string>;
   onClick: () => void;
   onDelete?: (taskId: string) => void;
 }
 
-export const KanbanCard = memo(function KanbanCard({ task, isTeamV2, emojiLookup, memberLookup, taskLookup, onClick, onDelete }: KanbanCardProps) {
+export const KanbanCard = memo(function KanbanCard({ task, isTeamV2, emojiLookup, memberLookup, personLookup, taskLookup, onClick, onDelete }: KanbanCardProps) {
   const { t } = useTranslation("teams");
   const locked = isTaskLocked(task);
   const blocked = task.status === "blocked";
-  const ownerEmoji = task.owner_agent_id && emojiLookup?.get(task.owner_agent_id);
-  const ownerName = (task.owner_agent_id && memberLookup?.get(task.owner_agent_id)) || task.owner_agent_key;
+  // A task given to a colleague names a person, not an agent. Showing the
+  // agent fallback for those would read "unassigned" on work that very much
+  // is assigned.
+  const assignedPerson = task.assignee_user_id
+    ? personLookup?.get(task.assignee_user_id) || task.assignee_user_id
+    : "";
+  const ownerEmoji = assignedPerson ? "" : task.owner_agent_id && emojiLookup?.get(task.owner_agent_id);
+  const ownerName =
+    assignedPerson || (task.owner_agent_id && memberLookup?.get(task.owner_agent_id)) || task.owner_agent_key;
+  const dueAt = task.due_at ? new Date(task.due_at) : null;
+  const overdue = dueAt != null && dueAt.getTime() < Date.now() && !isTerminalStatus(task.status);
   const canDelete = onDelete && isTerminalStatus(task.status);
   const prio = PRIORITY_LABELS[task.priority] ?? PRIORITY_LABELS[0]!;
   const hasBlockers = task.blocked_by && task.blocked_by.length > 0;
@@ -105,6 +115,11 @@ export const KanbanCard = memo(function KanbanCard({ task, isTeamV2, emojiLookup
         </span>
         {task.task_type && task.task_type !== "general" && (
           <Badge variant="outline" className="text-2xs px-1 py-0">{task.task_type}</Badge>
+        )}
+        {dueAt && (
+          <span className={`whitespace-nowrap text-2xs ${overdue ? "text-destructive font-medium" : "text-muted-foreground"}`}>
+            {t("board.due", { date: dueAt.toLocaleDateString() })}
+          </span>
         )}
         {(task.comment_count ?? 0) > 0 && (
           <span className="flex items-center gap-0.5 text-2xs text-muted-foreground ml-auto">

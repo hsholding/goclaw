@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/gorilla/websocket"
 )
@@ -94,6 +95,17 @@ func (c *WSClient) WriteMessage(ctx context.Context, data []byte) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.conn.WriteMessage(websocket.BinaryMessage, data)
+}
+
+// SetReadDeadline sets the deadline for the next ReadMessage call.
+func (c *WSClient) SetReadDeadline(t time.Time) {
+	_ = c.conn.SetReadDeadline(t)
+}
+
+// CloseQuiet closes the underlying connection without a close handshake.
+// Used after a read error, when the peer is gone or the socket is stale.
+func (c *WSClient) CloseQuiet() {
+	_ = c.conn.Close()
 }
 
 // Close sends a close frame and shuts down the connection.

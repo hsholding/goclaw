@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -75,6 +77,7 @@ const defaultContextCacheTTL = 5 * time.Minute
 // Keeps SOUL.md, IDENTITY.md etc. in Postgres.
 // Routes based on agent type: "open" → all per-user, "predefined" → only USER.md per-user.
 type ContextFileInterceptor struct {
+	backupDir string // previous versions of agent-level files; "" = no copies
 	agentStore store.AgentStore
 	workspace  string                                    // workspace root for matching absolute paths
 	agentCache cache.Cache[[]store.AgentContextFileData] // agent-level files, keyed by agentID.String()
@@ -208,17 +211,26 @@ func (b *ContextFileInterceptor) WriteFile(ctx context.Context, path, content st
 	userID := store.ContextUserID(ctx)
 	agentType := store.AgentTypeFromContext(ctx)
 
-	// Permission check: protected files in group context require allowlist membership.
-	// Exception: during bootstrap onboarding (BOOTSTRAP.md still exists for this user),
-	// USER.md writes are allowed so the bot can complete the first-run ritual.
-	if (strings.HasPrefix(scopeUserID, "group:") || strings.HasPrefix(scopeUserID, "guild:")) && protectedFileSet[fileName] {
+	// Permission check for the files that steer the agent (rules, persona,
+	// heartbeat checklist) — see store.CheckContextFilePermission.
+	//   - group/guild: needs context_files, or file_writer when no context_files
+	//     rule matches. Exception: during bootstrap onboarding (BOOTSTRAP.md still
+	//     exists for this user), USER.md writes are allowed so the bot can complete
+	//     the first-run ritual.
+	//   - direct chat: the sender's own USER.md stays free; the other files are
+	//     blocked only by an explicit context_files deny rule.
+	inGroup := strings.HasPrefix(scopeUserID, "group:") || strings.HasPrefix(scopeUserID, "guild:")
+	if protectedFileSet[fileName] || fileName == bootstrap.HeartbeatFile {
 		skipCheck := false
-		if fileName == bootstrap.UserFile && b.hasBootstrapFile(ctx, agentID, scopeUserID) {
+		switch {
+		case !inGroup && fileName == bootstrap.UserFile:
+			skipCheck = true // the sender's own profile
+		case inGroup && fileName == bootstrap.UserFile && b.hasBootstrapFile(ctx, agentID, scopeUserID):
 			skipCheck = true // onboarding in progress — allow USER.md write
 		}
 		if !skipCheck {
 			if err := store.CheckContextFilePermission(ctx, b.permStore); err != nil {
-				return true, fmt.Errorf("permission denied: you are not authorized to modify %s in this group. %w", fileName, err)
+				return true, fmt.Errorf("cannot modify %s: %w", fileName, err)
 			}
 		}
 	}
@@ -238,24 +250,25 @@ func (b *ContextFileInterceptor) WriteFile(ctx context.Context, path, content st
 	// Exception: SOUL.md and CAPABILITIES.md are allowed when self_evolve is enabled.
 	if agentType == store.AgentTypePredefined && fileName != bootstrap.UserFile && fileName != bootstrap.HeartbeatFile {
 		allowEvolve := (fileName == bootstrap.SoulFile || fileName == bootstrap.CapabilitiesFile) && store.SelfEvolveFromContext(ctx)
-		if !allowEvolve {
+		// A person granted context_files explicitly may edit the agent's own
+		// rules (AGENTS.md and the other shared files) from a direct chat, so
+		// the owner is not tied to the dashboard. Never from a group.
+		ownerEdit := store.CallerHoldsDirectGrant(ctx, b.permStore, store.ConfigTypeContextFiles)
+		if !allowEvolve && !ownerEdit {
 			return true, fmt.Errorf(
 				"this file (%s) is part of the agent's predefined configuration and cannot be modified through chat. "+
-					"Only the agent owner can edit it from the management dashboard.",
+					"Only the agent owner can edit it, from a direct chat or the management dashboard.",
 				fileName,
 			)
 		}
-		// Self-evolve: write to agent-level (shared across all users)
-		slog.Info("self-evolve: file updated",
+		// Self-evolve or owner edit: write to agent-level (shared across all users)
+		slog.Info("context file updated from chat",
 			"file", fileName,
 			"agent_id", agentID,
 			"user_id", userID,
+			"owner_edit", ownerEdit,
 		)
-		err := b.agentStore.SetAgentContextFile(ctx, agentID, fileName, content)
-		if err == nil {
-			b.InvalidateAgent(agentID)
-		}
-		return true, err
+		return true, b.setAgentFileWithBackup(ctx, agentID, fileName, content)
 	}
 
 	// Open agent: all files per-user
@@ -277,11 +290,102 @@ func (b *ContextFileInterceptor) WriteFile(ctx context.Context, path, content st
 	}
 
 	// Default: agent-level
-	err := b.agentStore.SetAgentContextFile(ctx, agentID, fileName, content)
-	if err == nil {
-		b.InvalidateAgent(agentID)
+	return true, b.setAgentFileWithBackup(ctx, agentID, fileName, content)
+}
+
+// ContextBackupDir is the folder, under the gateway data dir, that keeps the
+// previous versions of the agents' shared context files (AGENTS.md, SOUL.md,
+// …) replaced from chat, as <agent key>/<file>.<yyyymmdd-hhmmss.nnnnnnnnn>.
+// It sits outside every agent workspace on purpose: the agents can neither
+// read old rules back to other people nor plant files that crowd the real
+// copies out of the pruning window.
+const ContextBackupDir = "context-backups"
+
+// maxContextBackups is how many previous versions are kept per file.
+const maxContextBackups = 30
+
+// SetBackupDir sets where previous versions of agent-level context files are
+// kept before chat replaces them (normally <data dir>/context-backups).
+// Without it, writes behave as before, with no copy.
+func (b *ContextFileInterceptor) SetBackupDir(dir string) {
+	b.backupDir = dir
+}
+
+// setAgentFileWithBackup replaces an agent-level context file after copying
+// the version it replaces into the backup dir. When a backup dir is set, a
+// file the agent's behaviour depends on is never overwritten without a copy:
+// if the copy fails, the write does not happen.
+func (b *ContextFileInterceptor) setAgentFileWithBackup(ctx context.Context, agentID uuid.UUID, fileName, content string) error {
+	if err := b.backupAgentFile(ctx, agentID, fileName, content); err != nil {
+		return fmt.Errorf("%s was not changed: could not keep a copy of the current version first: %w", fileName, err)
 	}
-	return true, err
+	if err := b.agentStore.SetAgentContextFile(ctx, agentID, fileName, content); err != nil {
+		return err
+	}
+	b.InvalidateAgent(agentID)
+	return nil
+}
+
+func (b *ContextFileInterceptor) backupAgentFile(ctx context.Context, agentID uuid.UUID, fileName, newContent string) error {
+	if b.backupDir == "" {
+		return nil
+	}
+	current, _, err := b.readAgentFile(ctx, agentID, fileName)
+	if err != nil {
+		return err
+	}
+	if current == "" || current == newContent {
+		return nil
+	}
+	owner := SanitizePathSegment(store.AgentKeyFromContext(ctx))
+	if owner == "" {
+		owner = agentID.String()
+	}
+	dir := filepath.Join(b.backupDir, owner)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	path := filepath.Join(dir, fileName+"."+time.Now().Format("20060102-150405.000000000"))
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.WriteString(current); err != nil {
+		f.Close()
+		os.Remove(path)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(path)
+		return err
+	}
+	slog.Info("context file backed up before change", "file", fileName, "agent_id", agentID, "backup", path)
+	pruneContextBackups(dir, fileName)
+	return nil
+}
+
+// pruneContextBackups keeps the newest maxContextBackups copies of fileName.
+// The timestamp suffix sorts chronologically.
+func pruneContextBackups(dir, fileName string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	var copies []string
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasPrefix(e.Name(), fileName+".") {
+			copies = append(copies, e.Name())
+		}
+	}
+	if len(copies) <= maxContextBackups {
+		return
+	}
+	sort.Strings(copies)
+	for _, name := range copies[:len(copies)-maxContextBackups] {
+		if err := os.Remove(filepath.Join(dir, name)); err != nil {
+			slog.Warn("context backup prune failed", "file", name, "error", err)
+		}
+	}
 }
 
 // LoadContextFiles loads context files for a specific user+agent combination.

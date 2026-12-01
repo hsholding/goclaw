@@ -172,6 +172,31 @@ func (s *SQLiteTenantStore) CreateTenantUserReturning(ctx context.Context, tenan
 	return &d, nil
 }
 
+// SetTenantUserProfile updates the display name and metadata of one tenant
+// user, scoped to tenantID. A nil displayName keeps the current name.
+func (s *SQLiteTenantStore) SetTenantUserProfile(ctx context.Context, tenantID, id uuid.UUID, displayName *string, metadata json.RawMessage) (*store.TenantUserData, error) {
+	if len(metadata) == 0 {
+		metadata = json.RawMessage(`{}`)
+	}
+	row := s.db.QueryRowContext(ctx,
+		`UPDATE tenant_users SET
+		   display_name = COALESCE(?, display_name),
+		   metadata = ?,
+		   updated_at = ?
+		 WHERE id = ? AND tenant_id = ?
+		 RETURNING id, tenant_id, user_id, display_name, role, metadata, created_at, updated_at`,
+		displayName, string(metadata), time.Now(), id, tenantID,
+	)
+	var d store.TenantUserData
+	createdAt, updatedAt := scanTimePair()
+	if err := row.Scan(&d.ID, &d.TenantID, &d.UserID, &d.DisplayName, &d.Role, &d.Metadata, createdAt, updatedAt); err != nil {
+		return nil, err
+	}
+	d.CreatedAt = createdAt.Time
+	d.UpdatedAt = updatedAt.Time
+	return &d, nil
+}
+
 func (s *SQLiteTenantStore) RemoveUser(ctx context.Context, tenantID uuid.UUID, userID string) error {
 	_, err := s.db.ExecContext(ctx,
 		`DELETE FROM tenant_users WHERE tenant_id = ? AND user_id = ?`,

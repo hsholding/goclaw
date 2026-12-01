@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -23,19 +24,25 @@ type ChannelContact struct {
 	ThreadID        *string    `json:"thread_id,omitempty" db:"thread_id"`
 	ThreadType      *string    `json:"thread_type,omitempty" db:"thread_type"`
 	MergedID        *uuid.UUID `json:"merged_id,omitempty" db:"merged_id"`
-	FirstSeenAt     time.Time  `json:"first_seen_at" db:"first_seen_at"`
-	LastSeenAt      time.Time  `json:"last_seen_at" db:"last_seen_at"`
+	// Metadata is channel-specific presentation / identity data (for example a
+	// Zalo globalId). Populated by ListContacts only.
+	Metadata    json.RawMessage `json:"metadata,omitempty" db:"metadata"`
+	FirstSeenAt time.Time       `json:"first_seen_at" db:"first_seen_at"`
+	LastSeenAt  time.Time       `json:"last_seen_at" db:"last_seen_at"`
 }
 
 // ContactListOpts holds pagination and filter options for listing contacts.
 type ContactListOpts struct {
-	Search          string // ILIKE on display_name, username, sender_id
-	ChannelType     string // filter by platform (telegram, discord, etc.)
-	ChannelInstance string // filter by channel instance name
-	PeerKind        string // "direct" or "group"
-	ContactType     string // "user" or "group"
-	Limit           int
-	Offset          int
+	Search           string     // ILIKE on display_name, username, sender_id
+	ChannelType      string     // filter by platform (telegram, discord, etc.)
+	ChannelInstance  string     // filter by channel instance name
+	PeerKind         string     // "direct" or "group"
+	ContactType      string     // "user" or "group"
+	MergedOnly       bool       // only contacts linked to a tenant user (a person)
+	SnapshotAt       *time.Time // include only contacts discovered at or before this instant
+	OrderByFirstSeen bool       // use immutable discovery order for stable background scans
+	Limit            int
+	Offset           int
 }
 
 // ContactStore manages channel contacts (auto-collected user info).
@@ -77,4 +84,11 @@ type ContactStore interface {
 	// the contact has been merged, returns the linked tenant_user's user_id.
 	// Returns ("", nil) when the contact is not found or not merged.
 	ResolveTenantUserID(ctx context.Context, channelType, senderID string) (string, error)
+}
+
+// ContactMetadataStore is an optional extension for platforms that have
+// presentation metadata beyond the stable contact fields. Callers must fall
+// back to ContactStore when an implementation does not provide it.
+type ContactMetadataStore interface {
+	UpsertContactWithMetadata(ctx context.Context, channelType, channelInstance, senderID, userID, displayName, username, peerKind, contactType, threadID, threadType string, metadata map[string]string) error
 }

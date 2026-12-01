@@ -242,6 +242,18 @@ The LLM outputs structured XML with each file in a tagged block. Parsing is done
 
 **Why not `write_file`?** The `ContextFileInterceptor` blocks predefined file writes from chat by design. Bypassing it would create a security hole. Instead, the summoner writes directly to the store — one call, no tool iterations.
 
+**Opting out: `"summon": false` on `POST /v1/agents`.** Summoning runs in the
+background and finishes 10-20s after create returns, overwriting the agent's
+context files and `frontmatter` when it does. That is what you want for an
+agent described in prose, and exactly what you do not want for an agent kept
+as code: such a client writes its own files through `agents.files.set` right
+after create, and summoning silently replaces them — no error, nothing in the
+logs, the agent simply runs on generated text instead of the committed one.
+Passing `"summon": false` creates the agent `active` with the seeded template
+files and starts no LLM call. The field is optional and defaults to true, so
+clients that do not send it keep the current behaviour. Summoning can still be
+triggered later via `POST /v1/agents/{id}/resummon`.
+
 ---
 
 ## 8. Skills -- 5-Tier Hierarchy
@@ -460,6 +472,45 @@ flowchart TD
 - `MEMORY.md` or `memory.md` at the workspace root
 - `memory/*.md` (recursive, excluding `.git`, `node_modules`, etc.)
 
+### Embedding Key Failover
+
+Memory and semantic search stop the moment embedding does, and a free-tier key
+runs out of quota regularly. A second API key for the **same model** takes over
+automatically: `internal/memory/embeddings_fallback.go`, wired at start-up by
+`cmd/gateway_embedding_backups.go`.
+
+The chain is built from the DB providers, with no extra configuration: the
+chosen embedding provider first, then every other **enabled provider of the
+same `provider_type`**, each built against the primary's model name.
+
+```
+embedding.provider = gehihi  (gemini_native, gemini-embedding-001)
+                   ↓ 429 quota exceeded
+                     gemini2 (gemini_native, gemini-embedding-001)
+```
+
+Rules the chain enforces:
+
+- **Same model only.** A candidate reporting a different `Model()` is refused
+  at construction with a warning. Vectors are positions in a space the model
+  defines, so mixing two models' vectors leaves the store holding incompatible
+  coordinates and semantic search quietly returning nonsense — a failure this
+  gateway has already been through once.
+- **Same provider type only.** An OpenAI key cannot serve a Gemini model.
+- **Only credential failures switch keys.** 401, 402, 403, 408, 429, any 5xx,
+  and transport failures move on to the next key. A 400 or 404 is the request
+  itself and fails once, not once per key — see `worthAnotherKey`.
+- **A refused key rests** for 10 minutes so a batch does not keep probing a
+  spent quota, but it is still tried as a last resort when every other key is
+  also down.
+- **One key means no wrapper.** With nothing to fall back to, the provider is
+  returned unwrapped.
+
+Set `GOCLAW_EMBEDDING_FALLBACK_DISABLED=true` to switch it off.
+
+Note that only the key changes, never the model: re-indexing is never needed
+after a failover, which is the whole reason for the same-model rule.
+
 ---
 
 ## 15. Hybrid Search
@@ -599,13 +650,15 @@ flowchart LR
 **Passive channel memory** (`internal/channelmemory`):
 1. Reads existing channel pending-message groups only when a channel admin enables `passive_memory.enabled`
 2. Redacts secrets, tokens, connection strings, payment-like numbers, emails, phones, and configured excluded users/patterns
-3. Writes extracted candidates to `channel_memory_extraction_items` for review by default
-4. On approval, creates an `episodic_summaries` row with `source_type='channel'`
-5. Publishes `episodic.created` so SemanticWorker/DedupWorker use the same KG path as session memory
+3. Builds the extraction prompt from the built-in extraction prompt plus optional tenant-global `channel_memory.extraction.custom_prompt`, per-channel `passive_memory.custom_prompt`, and per-group `passive_memory.group_custom_prompts`
+4. For Discord, prepends best-effort channel/thread/parent/category context and stable author labels before extraction
+5. Writes extracted candidates, including `topics` and `entities`, to `channel_memory_extraction_items` for review by default
+6. On approval, creates an `episodic_summaries` row with `source_type='channel'`
+7. Publishes `episodic.created` with the approved summary plus `topics`/`entities` as KG extraction hints, so SemanticWorker/DedupWorker use the same KG path as session memory
 
 **SemanticWorker** (`internal/consolidation/semantic_worker.go`):
 1. Listens to `episodic.created` events
-2. Parses summary for entity mentions + relationships
+2. Parses summary for entity mentions + relationships, using `topics`/`entities` only as disambiguation hints
 3. Inserts entities into `kg_entities` with confidence score
 4. Inserts relations into `kg_relations`
 5. Publishes `entity.upserted` for dedup
