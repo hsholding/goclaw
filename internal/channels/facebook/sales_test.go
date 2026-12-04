@@ -216,3 +216,29 @@ func TestSalesTrialModeAnswersOnlyTesters(t *testing.T) {
 		t.Fatalf("the tester did not reach the bot")
 	}
 }
+
+// A photo or voice note is downloaded and handed to the bot with the message.
+func TestSalesCustomerMediaReachesTheBot(t *testing.T) {
+	ch, _ := salesChannel(t)
+	files := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "audio/mp4")
+		_, _ = w.Write([]byte("voice-bytes"))
+	}))
+	defer files.Close()
+	inboundMediaClient = files.Client()
+	t.Cleanup(func() { inboundMediaClient = &http.Client{Timeout: 45 * time.Second} })
+	old := ssrfCheck
+	ssrfCheck = func(string) error { return nil } // the test server is on localhost
+	t.Cleanup(func() { ssrfCheck = old })
+
+	ch.handleMessagingEvent(context.Background(), WebhookEntry{ID: "111"}, MessagingEvent{Sender: FBUser{ID: "u7"}, Recipient: FBUser{ID: "111"},
+		Timestamp: ms(time.Now()), Message: &IncomingMessage{MID: "v1",
+			Attachments: []Attachment{{Type: "audio", Payload: AttachmentPayload{URL: files.URL + "/voice.mp4"}}}}})
+	m, ok := nextInbound(t, ch.Bus())
+	if !ok || !strings.Contains(m.Content, "tin nhắn thoại") || len(m.Media) != 1 {
+		t.Fatalf("want the voice note handed over, got %v %q media=%v", ok, m.Content, m.Media)
+	}
+	if !strings.HasSuffix(m.Media[0].Path, ".m4a") {
+		t.Errorf("a voice note should be saved as .m4a, got %s", m.Media[0].Path)
+	}
+}

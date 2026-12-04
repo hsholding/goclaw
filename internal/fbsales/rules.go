@@ -93,6 +93,8 @@ type Conversation struct {
 	// customer wrote meanwhile, to hand to the bot then.
 	AnswerAt time.Time `json:"answer_at,omitzero"`
 	Pending  string    `json:"pending,omitempty"`
+	// PendingMedia are the files (photos, voice notes) sent with Pending.
+	PendingMedia []string `json:"pending_media,omitempty"`
 	// Reported is set once the phone number has gone to the group.
 	Reported bool `json:"reported,omitempty"`
 	// Transcript keeps the last lines of the conversation for the report.
@@ -170,6 +172,7 @@ func (r Rules) OnHuman(c *Conversation, now time.Time) {
 	c.LastHumanAt = now
 	c.AnswerAt = time.Time{}
 	c.Pending = ""
+	c.PendingMedia = nil
 	c.NextChaseAt = time.Time{}
 }
 

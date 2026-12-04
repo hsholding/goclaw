@@ -117,12 +117,21 @@ func (ch *Channel) salesMessaging(ctx context.Context, sb *SalesBackend, event M
 	}
 
 	text, key := "", ""
+	var media []string
 	switch {
 	case event.Message != nil:
 		key = "msg:" + event.Message.MID
 		text = strings.TrimSpace(event.Message.Text)
-		if text == "" && len(event.Message.Attachments) > 0 {
-			text = "[Khách gửi " + attachmentWords(event.Message.Attachments) + "]"
+		if len(event.Message.Attachments) > 0 && !ch.isDup(key+":media") {
+			note := "[Khách gửi " + attachmentWords(event.Message.Attachments) + "]"
+			if text == "" {
+				text = note
+			} else {
+				text += "\n" + note
+			}
+			dctx, cancel := context.WithTimeout(ctx, time.Minute)
+			media = downloadAttachments(dctx, event.Message.Attachments)
+			cancel()
 		}
 	case event.Postback != nil:
 		key = fmt.Sprintf("postback:%s:%d", psid, event.Timestamp)
@@ -156,6 +165,9 @@ func (ch *Channel) salesMessaging(ctx context.Context, sb *SalesBackend, event M
 		}
 		had := c.Phone
 		decision = sb.Rules.OnCustomer(c, text, now)
+		if decision == fbsales.AnswerLater {
+			c.PendingMedia = append(c.PendingMedia, media...)
+		}
 		newPhone = had == "" && c.Phone != "" && !c.Reported
 		return nil
 	})
@@ -175,7 +187,7 @@ func (ch *Channel) salesMessaging(ctx context.Context, sb *SalesBackend, event M
 		if fromComment && len(earlier) > 0 {
 			text = commentOriginNote(earlier) + "\n\n" + text
 		}
-		ch.forwardToBot(psid, text, key, "")
+		ch.forwardToBot(psid, text, key, "", media...)
 	case fbsales.AnswerLater:
 		slog.Info("facebook sales: a person is on this conversation; waiting before answering",
 			"psid", psid, "until", conv.AnswerAt)
@@ -209,7 +221,7 @@ func attachmentWords(list []Attachment) string {
 
 // forwardToBot hands a customer message (or a chase instruction) to the agent
 // bound to this page.
-func (ch *Channel) forwardToBot(psid, text, key, kind string) {
+func (ch *Channel) forwardToBot(psid, text, key, kind string, media ...string) {
 	metadata := map[string]string{
 		"fb_mode":    "messenger",
 		"message_id": key,
@@ -222,7 +234,7 @@ func (ch *Channel) forwardToBot(psid, text, key, kind string) {
 	if ch.config.MessengerOptions.SessionTimeout != "" {
 		metadata["session_timeout"] = ch.config.MessengerOptions.SessionTimeout
 	}
-	ch.HandleMessage(psid, psid, fbsales.PersonaFor(psid).Header()+"\n"+text, nil, metadata, "direct")
+	ch.HandleMessage(psid, psid, fbsales.PersonaFor(psid).Header()+"\n"+text, media, metadata, "direct")
 }
 
 func (ch *Channel) sendGreeting(psid string) {
@@ -294,8 +306,10 @@ func (ch *Channel) salesTick(sb *SalesBackend, now time.Time) {
 	for _, c := range list {
 		if sb.Rules.AnswerDue(c, now) {
 			var pending string
+			var held []string
 			if _, err := sb.Store.Update(ctx, ch.pageID, c.PSID, func(c *fbsales.Conversation) error {
 				pending, c.Pending, c.AnswerAt = c.Pending, "", time.Time{}
+				held, c.PendingMedia = c.PendingMedia, nil
 				return nil
 			}); err != nil {
 				slog.Warn("facebook sales: cannot take a held message", "error", err)
@@ -303,7 +317,7 @@ func (ch *Channel) salesTick(sb *SalesBackend, now time.Time) {
 			}
 			if pending != "" {
 				slog.Info("facebook sales: nobody answered in time; the bot answers", "psid", c.PSID)
-				ch.forwardToBot(c.PSID, pending, fmt.Sprintf("held:%s:%d", c.PSID, now.Unix()), "held")
+				ch.forwardToBot(c.PSID, pending, fmt.Sprintf("held:%s:%d", c.PSID, now.Unix()), "held", held...)
 			}
 			continue
 		}
