@@ -60,12 +60,15 @@ func (t *CRMTool) Parameters() map[string]any {
 			"action": map[string]any{
 				"type": "string",
 				"enum": []string{
-					"list", "get", "stages", "appointments",
+					"list", "get", "stages", "appointments", "export",
 					"set_stage", "assign", "add_carer", "note", "schedule", "reschedule", "enter_by_phone", "enter",
 				},
 				"description": "Reading — list: customers, optionally narrowed (no notes). get: one customer in full, with " +
 					"their recent notes and history read live from the CRM — the only way to know what was recorded. " +
 					"stages: the sales pipeline. appointments: what is coming up for the person asking. " +
+					"export: an Excel file of EVERY customer the person may see (or one salesperson's, with assignee), " +
+					"with the latest note of each, a summary sheet and one sheet per salesperson, sent in the chat — " +
+					"use it for any request to export, download or send a customer list as a file; private chat only. " +
 					"Changing — set_stage: move a customer along the pipeline. assign: hand a customer to a " +
 					"colleague. add_carer: put a colleague alongside the current one. note: record what the " +
 					"person just told you against the customer. schedule: book a callback. " +
@@ -203,13 +206,15 @@ func (t *CRMTool) Execute(ctx context.Context, args map[string]any) *Result {
 		return t.get(ctx, caller.UserID, args)
 	case "stages":
 		return t.stages(ctx)
+	case "export":
+		return t.export(ctx, caller.UserID, args)
 	case "appointments":
 		return t.appointments(ctx, caller.UserID, args)
 	}
 	if writeActions[action] {
 		return t.executeWrite(ctx, caller.UserID, action, args)
 	}
-	return ErrorResult("unknown action — use list, get, stages, appointments, " +
+	return ErrorResult("unknown action — use list, get, stages, appointments, export, " +
 		"set_stage, assign, add_carer, note, schedule, enter_by_phone or enter")
 }
 
