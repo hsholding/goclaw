@@ -315,11 +315,31 @@ func (ch *Channel) salesTick(sb *SalesBackend, now time.Time) {
 // quiet customer. It goes in as a system note, not as the customer's words.
 func chaseInstruction(c *fbsales.Conversation, n int, now time.Time, zone *time.Location) string {
 	quiet := now.Sub(c.LastCustomerAt).Round(time.Hour)
-	return fmt.Sprintf("[Hệ thống — không phải lời khách] Khách chưa để lại số điện thoại và đã im lặng %s. "+
-		"Đây là lần nhắn bám đuổi thứ %d. Viết MỘT tin ngắn (1–3 câu), nội dung MỚI so với các tin trước "+
-		"(một điểm đáng giá của A&K Tower: tiện ích, pháp lý, ưu đãi, mặt bằng, tiến độ…), thân thiện, không trách khách, "+
-		"kết thúc bằng một câu mời để lại số điện thoại hoặc hỏi nhu cầu. Bây giờ là %s.",
-		humanDuration(quiet), n, now.In(zone).Format("15:04 02/01"))
+	var b strings.Builder
+	fmt.Fprintf(&b, "[Hệ thống — không phải lời khách] Khách chưa để lại số điện thoại và đã im lặng %s. "+
+		"Đây là lần nhắn bám đuổi thứ %d. Bây giờ là %s.", humanDuration(quiet), n, now.In(zone).Format("15:04 02/01"))
+	// The conversation so far, so a chase follows on from what was said —
+	// including conversations from before the bot, whose history the bot's
+	// own session does not hold.
+	if len(c.Transcript) > 0 {
+		lines := c.Transcript
+		if len(lines) > 8 {
+			lines = lines[len(lines)-8:]
+		}
+		b.WriteString("\nTrò chuyện gần nhất (cũ → mới):")
+		for _, l := range lines {
+			b.WriteString("\n" + l)
+		}
+	}
+	if n == 1 {
+		b.WriteString("\nĐây là tin bám đuổi ĐẦU TIÊN: nếu câu hỏi cuối của khách chưa được trả lời bằng thông tin thật " +
+			"(ví dụ mới chỉ được bảo \"để lại SĐT\"), hãy trả lời đúng câu đó trước, ngắn gọn, rồi mới mời để lại số.")
+	} else {
+		b.WriteString("\nViết MỘT tin ngắn (1–3 câu), nội dung MỚI so với các tin trước " +
+			"(một điểm đáng giá của A&K Tower: tiện ích, pháp lý, ưu đãi, mặt bằng, tiến độ…).")
+	}
+	b.WriteString(" Thân thiện, không trách khách, kết thúc bằng một câu mời để lại số điện thoại hoặc hỏi nhu cầu.")
+	return b.String()
 }
 
 func humanDuration(d time.Duration) string {
