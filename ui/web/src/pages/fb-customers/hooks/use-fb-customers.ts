@@ -1,0 +1,113 @@
+import { useCallback } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useHttp } from "@/hooks/use-ws";
+import { queryKeys } from "@/lib/query-keys";
+
+export const FB_STATUSES = ["has_phone", "chasing", "waiting_staff", "stopped", "out_of_window"] as const;
+export type FbStatus = (typeof FB_STATUSES)[number];
+
+export interface FbSalesPage {
+  page_id: string;
+  name: string;
+}
+
+/** One fan-page customer as GET /v1/fbsales/customers returns it. */
+export interface FbCustomer {
+  page_id: string;
+  psid: string;
+  name?: string;
+  source: "ad" | "comment" | "inbox" | string;
+  ad_id?: string;
+  post_id?: string;
+  comment_id?: string;
+  private_reply_at?: string;
+  first_customer_at?: string;
+  last_customer_at?: string;
+  last_human_at?: string;
+  last_bot_at?: string;
+  answer_at?: string;
+  phone?: string;
+  phone_at?: string;
+  reported: boolean;
+  stopped: boolean;
+  chases: number;
+  last_chase_at?: string;
+  next_chase_at?: string;
+  in_window: boolean;
+  window_ends_at?: string;
+  marketing_opt_in: boolean;
+  status: FbStatus;
+  persona: string;
+  last_activity_at?: string;
+  transcript_lines: number;
+  /** Detail endpoint only. */
+  transcript?: string[];
+  pending?: string;
+}
+
+export type FbCounts = Record<FbStatus | "all", number>;
+
+interface ListResponse {
+  page_id: string;
+  customers: FbCustomer[];
+  counts: FbCounts;
+  partial?: boolean;
+}
+
+/** Facebook pages with the sales bot turned on. */
+export function useFbSalesPages() {
+  const http = useHttp();
+  const { data, isLoading } = useQuery({
+    queryKey: queryKeys.fbCustomers.pages,
+    queryFn: async () => (await http.get<{ pages: FbSalesPage[] }>("/v1/fbsales/pages")).pages ?? [],
+    staleTime: 5 * 60_000,
+  });
+  return { pages: data ?? [], loading: isLoading };
+}
+
+export function useFbCustomers(filters: { pageId?: string; status?: string; q?: string }) {
+  const http = useHttp();
+  const queryClient = useQueryClient();
+  const { pageId, status, q } = filters;
+
+  const { data, isLoading, isFetching, error } = useQuery({
+    queryKey: queryKeys.fbCustomers.list({ pageId, status, q }),
+    queryFn: async () => {
+      const params: Record<string, string> = { page_id: pageId! };
+      if (status) params.status = status;
+      if (q) params.q = q;
+      return http.get<ListResponse>("/v1/fbsales/customers", params);
+    },
+    enabled: !!pageId,
+    placeholderData: (prev) => prev,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+
+  const refresh = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: queryKeys.fbCustomers.all }),
+    [queryClient],
+  );
+
+  return {
+    customers: data?.customers ?? [],
+    counts: data?.counts,
+    partial: data?.partial ?? false,
+    loading: isLoading,
+    fetching: isFetching,
+    error,
+    refresh,
+  };
+}
+
+export function useFbCustomer(pageId: string | undefined, psid: string | undefined) {
+  const http = useHttp();
+  const { data, isLoading, error } = useQuery({
+    queryKey: queryKeys.fbCustomers.detail(pageId ?? "", psid ?? ""),
+    queryFn: () =>
+      http.get<FbCustomer>(`/v1/fbsales/customers/${encodeURIComponent(psid!)}`, { page_id: pageId! }),
+    enabled: !!pageId && !!psid,
+    staleTime: 15_000,
+  });
+  return { customer: data, loading: isLoading, error };
+}

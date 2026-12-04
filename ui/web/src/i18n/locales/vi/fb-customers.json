@@ -1,0 +1,64 @@
+{
+  "title": "Khách Facebook",
+  "description": "Khách nhắn fanpage mà bot bán hàng Facebook đang trò chuyện, kèm trạng thái và lịch nhắc lại.",
+  "searchPlaceholder": "Tìm tên, số điện thoại, PSID, mã quảng cáo…",
+  "choosePage": "Chọn trang",
+  "status": {
+    "all": "Tất cả",
+    "has_phone": "Đã để lại số",
+    "chasing": "Đang nhắc lại",
+    "waiting_staff": "Chờ nhân viên",
+    "stopped": "Khách xin dừng",
+    "out_of_window": "Hết hạn nhắn"
+  },
+  "columns": {
+    "name": "Tên",
+    "status": "Trạng thái",
+    "phone": "Số điện thoại",
+    "source": "Nguồn",
+    "persona": "Người tư vấn",
+    "firstContact": "Nhắn lần đầu",
+    "lastCustomer": "Khách nhắn gần nhất",
+    "lastStaff": "Nhân viên nhắn gần nhất",
+    "chases": "Lần nhắc",
+    "nextChase": "Nhắc tiếp lúc",
+    "inWindow": "Còn được nhắn"
+  },
+  "source": {
+    "ad": "Quảng cáo Messenger",
+    "comment": "Bình luận bài viết",
+    "inbox": "Nhắn trang"
+  },
+  "speaker": {
+    "customer": "Khách",
+    "bot": "Bot",
+    "staff": "Nhân viên",
+    "viaComment": "(bình luận)"
+  },
+  "detail": {
+    "persona": "Người tư vấn: {{name}}",
+    "ad": "mã QC {{id}}",
+    "reported": "Đã báo vào nhóm",
+    "lastBot": "Bot nhắn gần nhất",
+    "lastChase": "lần cuối {{at}}",
+    "windowEnds": "đến {{at}}",
+    "marketing": "Đồng ý nhận tin tiếp thị",
+    "answerAt": "Bot sẽ trả lời lúc",
+    "transcript": "Cuộc trò chuyện",
+    "noTranscript": "Chưa lưu tin nhắn nào.",
+    "pending": "Đang chờ trả lời",
+    "transcriptNote": "Chỉ giữ 12 dòng gần nhất."
+  },
+  "copyPhone": "Chép số điện thoại",
+  "unknownName": "(chưa rõ tên)",
+  "yes": "Có",
+  "no": "Không",
+  "loading": "Đang tải…",
+  "partial": "Có vài hồ sơ không đọc được nên không hiện ở đây.",
+  "emptyTitle": "Chưa có khách nào",
+  "emptyDescription": "Khách sẽ hiện ở đây khi nhắn vào trang.",
+  "noMatchTitle": "Không có khách phù hợp",
+  "noMatchDescription": "Thử trạng thái khác hoặc từ khóa khác.",
+  "noPageTitle": "Chưa có trang nào bật bán hàng",
+  "noPageDescription": "Bật bán hàng (sales.enabled) cho một kênh Facebook để xem khách ở đây."
+}

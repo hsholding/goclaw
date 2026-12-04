@@ -18,6 +18,7 @@
     "channels": "Channels",
     "webhooks": "Webhooks",
     "contacts": "Contacts",
+    "fbCustomers": "Facebook Customers",
     "skills": "Skills",
     "cron": "Cron",
     "hooks": "Hooks",

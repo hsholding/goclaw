@@ -17,6 +17,7 @@
     "channels": "Channel",
     "webhooks": "Webhook",
     "contacts": "联系人",
+    "fbCustomers": "Facebook 客户",
     "chat": "对话",
     "config": "配置",
     "cron": "定时任务",

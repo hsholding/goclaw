@@ -21,6 +21,7 @@ export const ROUTES = {
   CHANNELS: "/channels",
   CHANNEL_DETAIL: "/channels/:id",
   CONTACTS: "/contacts",
+  FB_CUSTOMERS: "/fb-customers",
   APPROVALS: "/approvals",
   NODES: "/nodes",
   LOGS: "/logs",

@@ -1914,6 +1914,23 @@ Exposes GoClaw tools to Claude CLI via streamable HTTP at `/mcp/bridge`. Only li
 
 ---
 
+## 38. Facebook Sales Customers
+
+Read-only list of the fan-page customers the Facebook sales bot knows (pages whose Facebook channel config has `sales.enabled`). Backs the dashboard page **Khách Facebook** (`/fb-customers`). Records come from `internal/fbsales` (system_configs keys `fbsales.conv.<page>.<psid>`, master tenant). All routes need **admin role + master scope** (a tenant-scoped admin gets 403). Handler: `internal/http/fbsales_customers.go`.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/v1/fbsales/pages` | Pages with sales on: `{"pages":[{"page_id","name"}]}` |
+| `GET` | `/v1/fbsales/customers?page_id=&status=&q=` | Customer list, newest activity first, plus counts per status |
+| `GET` | `/v1/fbsales/customers/{psid}?page_id=` | One customer with `transcript` (last 12 lines, `Khách:` / `Bot:` / `Nhân viên:`) and `pending` |
+
+- `page_id` may be omitted when exactly one page has sales on; otherwise the call returns 400 with the `pages` list.
+- `status` is one of `has_phone`, `chasing`, `waiting_staff`, `stopped`, `out_of_window` (or `all`). A customer has one status, decided in that precedence: phone left → `has_phone`; asked to stop → `stopped`; a bot answer is waiting for staff (`answer_at` set) → `waiting_staff`; still chaseable and Meta lets the page write → `chasing`; otherwise `out_of_window`.
+- `q` matches name, PSID, phone (digits, spaces ignored), ad id or persona name. `counts` reflect `q` but not `status`, so the status chips keep their numbers.
+- Computed fields per customer: `status`, `next_chase_at` (`Rules.NextChase`), `in_window` (inside Meta's 24 h / 7-day ad window), `window_ends_at`, `persona` (`fbsales.PersonaFor`), `marketing_opt_in`, `last_activity_at`. The marketing token itself is never returned.
+
+---
+
 ## Error Responses
 
 All endpoints return errors in a consistent JSON format:

@@ -1,0 +1,64 @@
+{
+  "title": "Facebook 고객",
+  "description": "Facebook 판매 봇이 대화 중인 페이지 고객과 상태, 후속 연락 일정.",
+  "searchPlaceholder": "이름, 전화번호, PSID, 광고 검색…",
+  "choosePage": "페이지 선택",
+  "status": {
+    "all": "전체",
+    "has_phone": "전화번호 남김",
+    "chasing": "후속 연락 중",
+    "waiting_staff": "직원 대기",
+    "stopped": "중단 요청",
+    "out_of_window": "메시지 기간 만료"
+  },
+  "columns": {
+    "name": "이름",
+    "status": "상태",
+    "phone": "전화번호",
+    "source": "유입",
+    "persona": "상담원",
+    "firstContact": "첫 연락",
+    "lastCustomer": "고객 최근 메시지",
+    "lastStaff": "직원 최근 메시지",
+    "chases": "후속 연락",
+    "nextChase": "다음 연락",
+    "inWindow": "메시지 가능"
+  },
+  "source": {
+    "ad": "Messenger 광고",
+    "comment": "게시물 댓글",
+    "inbox": "페이지 메시지"
+  },
+  "speaker": {
+    "customer": "고객",
+    "bot": "봇",
+    "staff": "직원",
+    "viaComment": "(댓글)"
+  },
+  "detail": {
+    "persona": "상담원: {{name}}",
+    "ad": "광고 {{id}}",
+    "reported": "그룹에 보고됨",
+    "lastBot": "봇 최근 메시지",
+    "lastChase": "마지막 {{at}}",
+    "windowEnds": "{{at}}까지",
+    "marketing": "마케팅 수신 동의",
+    "answerAt": "봇 응답 예정",
+    "transcript": "대화",
+    "noTranscript": "저장된 메시지가 없습니다.",
+    "pending": "응답 대기 중",
+    "transcriptNote": "최근 12줄만 보관합니다."
+  },
+  "copyPhone": "전화번호 복사",
+  "unknownName": "(이름 없음)",
+  "yes": "예",
+  "no": "아니요",
+  "loading": "불러오는 중…",
+  "partial": "일부 기록을 읽을 수 없어 표시되지 않습니다.",
+  "emptyTitle": "아직 고객이 없습니다",
+  "emptyDescription": "고객이 페이지에 메시지를 보내면 여기에 표시됩니다.",
+  "noMatchTitle": "일치하는 고객 없음",
+  "noMatchDescription": "다른 상태나 검색어를 사용해 보세요.",
+  "noPageTitle": "판매가 켜진 페이지 없음",
+  "noPageDescription": "Facebook 채널에서 판매(sales.enabled)를 켜면 고객이 여기에 표시됩니다."
+}

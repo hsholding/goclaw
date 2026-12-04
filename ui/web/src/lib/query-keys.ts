@@ -49,6 +49,12 @@ export const queryKeys = {
     contextCapabilities: (id: string, scopeType: string, scopeKey: string) =>
       ["channels", "detail", id, "contexts", scopeType, scopeKey, "capabilities"] as const,
   },
+  fbCustomers: {
+    all: ["fb-customers"] as const,
+    pages: ["fb-customers", "pages"] as const,
+    list: (params: Record<string, unknown>) => ["fb-customers", "list", params] as const,
+    detail: (pageId: string, psid: string) => ["fb-customers", "detail", pageId, psid] as const,
+  },
   contacts: {
     all: ["contacts"] as const,
     list: (params: Record<string, unknown>) => ["contacts", params] as const,

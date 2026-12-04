@@ -671,6 +671,9 @@ func (s *Server) SetPairingService(ps store.PairingStore) { s.pairingService = p
 // SetAgentsHandler sets the agent CRUD handler.
 func (s *Server) SetAgentsHandler(h *httpapi.AgentsHandler) { s.handlers = append(s.handlers, h) }
 
+// AddFBSalesHandler registers the Facebook sales customer list (dashboard "Khách Facebook").
+func (s *Server) AddFBSalesHandler(h *httpapi.FBSalesHandler) { s.handlers = append(s.handlers, h) }
+
 // AddEvalZaloHandler registers the evaluation-only Zalo inject/outbox routes.
 func (s *Server) AddEvalZaloHandler(h *httpapi.EvalZaloHandler) { s.handlers = append(s.handlers, h) }
 

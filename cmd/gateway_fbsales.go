@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -16,6 +17,7 @@ import (
 	"github.com/nextlevelbuilder/goclaw/internal/channels/facebook"
 	"github.com/nextlevelbuilder/goclaw/internal/fbsales"
 	"github.com/nextlevelbuilder/goclaw/internal/fbsales/knowledge"
+	httpapi "github.com/nextlevelbuilder/goclaw/internal/http"
 	"github.com/nextlevelbuilder/goclaw/internal/store"
 )
 
@@ -73,17 +75,65 @@ func (k fbSalesKV) List(ctx context.Context) (map[string]string, error) {
 	return k.inner.List(k.ctx(ctx))
 }
 
+// newFBSalesStore is the one conversation store of the gateway, shared by the
+// selling rules and the dashboard's customer list. Nil without a config store.
+func newFBSalesStore(pgStores *store.Stores) *fbsales.Store {
+	if pgStores == nil || pgStores.SystemConfigs == nil {
+		return nil
+	}
+	return fbsales.NewStore(fbSalesKV{pgStores.SystemConfigs})
+}
+
+// fbSalesRules are the owner's selling rules on Vietnam time.
+func fbSalesRules() fbsales.Rules { return fbsales.DefaultRules(antcrm.Zone) }
+
+// fbSalesPages lists the enabled Facebook channel instances with
+// "sales.enabled", for the dashboard's default page.
+func fbSalesPages(instances store.ChannelInstanceStore) func(ctx context.Context) []httpapi.FBSalesPage {
+	return func(ctx context.Context) []httpapi.FBSalesPage {
+		if instances == nil {
+			return nil
+		}
+		all, err := instances.ListAllEnabled(ctx)
+		if err != nil {
+			slog.Warn("fbsales: cannot list channel instances", "error", err)
+			return nil
+		}
+		var out []httpapi.FBSalesPage
+		for _, inst := range all {
+			if inst.ChannelType != channels.TypeFacebook {
+				continue
+			}
+			var cfg struct {
+				PageID string `json:"page_id"`
+				Sales  struct {
+					Enabled bool `json:"enabled"`
+				} `json:"sales"`
+			}
+			if json.Unmarshal(inst.Config, &cfg) != nil || !cfg.Sales.Enabled || cfg.PageID == "" {
+				continue
+			}
+			name := inst.DisplayName
+			if name == "" {
+				name = inst.Name
+			}
+			out = append(out, httpapi.FBSalesPage{PageID: cfg.PageID, Name: name})
+		}
+		return out
+	}
+}
+
 // startFBSales installs the selling rules for Facebook pages that turn them on
 // in their channel config. Pages without "sales.enabled" are unaffected.
-func startFBSales(ctx context.Context, pgStores *store.Stores, msgBus *bus.MessageBus, channelMgr *channels.Manager) {
-	if pgStores == nil || pgStores.SystemConfigs == nil || msgBus == nil || channelMgr == nil {
+func startFBSales(ctx context.Context, pgStores *store.Stores, salesStore *fbsales.Store, msgBus *bus.MessageBus, channelMgr *channels.Manager) {
+	if salesStore == nil || msgBus == nil || channelMgr == nil {
 		return
 	}
 	reportTo := strings.TrimSpace(os.Getenv(FBSalesReportEnv))
 	channel, chatID, _ := strings.Cut(reportTo, ":")
 	facebook.SetSalesBackend(&facebook.SalesBackend{
-		Store: fbsales.NewStore(fbSalesKV{pgStores.SystemConfigs}),
-		Rules: fbsales.DefaultRules(antcrm.Zone),
+		Store: salesStore,
+		Rules: fbSalesRules(),
 		ReportPhone: func(ctx context.Context, pageName string, c *fbsales.Conversation) error {
 			if channel == "" || chatID == "" {
 				return fmt.Errorf("no report group set (%s)", FBSalesReportEnv)

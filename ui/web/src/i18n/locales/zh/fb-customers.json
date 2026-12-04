@@ -1,0 +1,64 @@
+{
+  "title": "Facebook 客户",
+  "description": "Facebook 销售机器人正在对话的粉丝页客户，含状态和跟进计划。",
+  "searchPlaceholder": "搜索姓名、电话、PSID、广告…",
+  "choosePage": "选择主页",
+  "status": {
+    "all": "全部",
+    "has_phone": "已留电话",
+    "chasing": "跟进中",
+    "waiting_staff": "等待员工",
+    "stopped": "要求停止",
+    "out_of_window": "超出消息窗口"
+  },
+  "columns": {
+    "name": "姓名",
+    "status": "状态",
+    "phone": "电话",
+    "source": "来源",
+    "persona": "顾问",
+    "firstContact": "首次联系",
+    "lastCustomer": "客户最近消息",
+    "lastStaff": "员工最近消息",
+    "chases": "跟进次数",
+    "nextChase": "下次跟进",
+    "inWindow": "可发消息"
+  },
+  "source": {
+    "ad": "Messenger 广告",
+    "comment": "帖子评论",
+    "inbox": "主页私信"
+  },
+  "speaker": {
+    "customer": "客户",
+    "bot": "机器人",
+    "staff": "员工",
+    "viaComment": "（评论）"
+  },
+  "detail": {
+    "persona": "顾问：{{name}}",
+    "ad": "广告 {{id}}",
+    "reported": "已报告到群组",
+    "lastBot": "机器人最近消息",
+    "lastChase": "上次 {{at}}",
+    "windowEnds": "至 {{at}}",
+    "marketing": "同意接收营销消息",
+    "answerAt": "机器人回复时间",
+    "transcript": "对话",
+    "noTranscript": "尚无保存的消息。",
+    "pending": "等待回复",
+    "transcriptNote": "仅保留最近 12 行。"
+  },
+  "copyPhone": "复制电话",
+  "unknownName": "（暂无姓名）",
+  "yes": "是",
+  "no": "否",
+  "loading": "加载中…",
+  "partial": "部分记录无法读取，未显示。",
+  "emptyTitle": "暂无客户",
+  "emptyDescription": "客户给主页发消息后会显示在这里。",
+  "noMatchTitle": "没有匹配的客户",
+  "noMatchDescription": "请尝试其他状态或搜索词。",
+  "noPageTitle": "没有开启销售的主页",
+  "noPageDescription": "在 Facebook 渠道上开启销售（sales.enabled）即可在此查看客户。"
+}
