@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -28,6 +29,18 @@ const FBSalesReportEnv = "GOCLAW_FB_SALES_REPORT"
 // owner-approved daily document plus Khởi Tâm's project notes, with every
 // staff-only part removed.
 const FBSalesAgentEnv = "GOCLAW_FB_SALES_AGENT"
+
+// FBSalesCatalogEnv points at the list of documents the sales agent may send.
+// Default: <workspace>/tu-van-fb/fb-hsholding/tai-lieu-gui-khach.json, the
+// workspace the page's conversations run in.
+const FBSalesCatalogEnv = "GOCLAW_FB_SALES_CATALOG"
+
+func fbSalesCatalogPath(workspace string) string {
+	if p := strings.TrimSpace(os.Getenv(FBSalesCatalogEnv)); p != "" {
+		return p
+	}
+	return filepath.Join(workspace, "tu-van-fb", "fb-hsholding", "tai-lieu-gui-khach.json")
+}
 
 // fbSalesKnowledgeFile is the context file the knowledge is written to.
 const fbSalesKnowledgeFile = "TOOLS.md"

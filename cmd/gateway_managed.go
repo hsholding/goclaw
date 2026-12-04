@@ -663,7 +663,7 @@ func wireExtras(
 		toolsReg.Register(t)
 		slog.Info("ak_gia tool registered")
 	}
-	toolsReg.Register(tools.NewSendDocumentsTool(workspace, ""))
+	toolsReg.Register(tools.NewSendDocumentsTool(workspace, fbSalesCatalogPath(workspace)))
 	// The A&K document HS Studio pulls; the owner approves it each morning.
 	if t := newHSStudioDocTool(stores.SystemConfigs); t != nil {
 		toolsReg.Register(t)
