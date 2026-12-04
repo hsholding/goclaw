@@ -61,12 +61,18 @@ func (g *GraphClient) VerifyToken(ctx context.Context) error {
 	return nil
 }
 
+// subscribedFields are the page events this gateway asks for. Meta replaces
+// the whole list on each call, so leadgen (forwarded to the CRM) must stay.
+const subscribedFields = "feed,messages,messaging_postbacks,messaging_referrals,message_echoes,messaging_optins,leadgen"
+
 // SubscribeApp subscribes the app to the page's webhook events.
 func (g *GraphClient) SubscribeApp(ctx context.Context) error {
 	if err := validateFBID(g.pageID); err != nil {
 		return fmt.Errorf("facebook: subscribe app: %w", err)
 	}
-	path := fmt.Sprintf("/%s/subscribed_apps?subscribed_fields=feed,messages", g.pageID)
+	// leadgen stays in the list: the same app delivers the page's lead forms,
+	// and this call replaces the field list rather than adding to it.
+	path := fmt.Sprintf("/%s/subscribed_apps?subscribed_fields=%s", g.pageID, subscribedFields)
 	_, err := g.doRequest(ctx, http.MethodPost, path, nil)
 	if err != nil {
 		return fmt.Errorf("facebook: subscribe app failed: %w", err)
@@ -166,6 +172,24 @@ func (g *GraphClient) SendMessage(ctx context.Context, recipientID, message stri
 		return "", fmt.Errorf("facebook: parse send message result: %w", err)
 	}
 	return result.MessageID, nil
+}
+
+// GetUserName returns a Messenger user's name as the page sees it.
+func (g *GraphClient) GetUserName(ctx context.Context, psid string) (string, error) {
+	if err := validateFBID(psid); err != nil {
+		return "", err
+	}
+	data, err := g.doRequest(ctx, http.MethodGet, "/"+psid+"?fields=name", nil)
+	if err != nil {
+		return "", err
+	}
+	var out struct {
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal(data, &out); err != nil {
+		return "", err
+	}
+	return out.Name, nil
 }
 
 // SendTypingOn sends a typing indicator to the recipient (auto-off after 3s).

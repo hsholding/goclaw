@@ -29,6 +29,20 @@ type facebookInstanceConfig struct {
 	// Defaults to Vietnamese if empty. Operators should set this to match their page language.
 	FirstInboxMessage string   `json:"first_inbox_message,omitempty"`
 	AllowFrom         []string `json:"allow_from,omitempty"`
+	// Sales turns on the selling rules of internal/fbsales for Messenger:
+	// person-first hand-over, the chase, phone capture.
+	Sales salesConfig `json:"sales"`
+}
+
+// salesConfig is the fan-page selling setup.
+type salesConfig struct {
+	Enabled bool `json:"enabled"`
+	// AppID is this gateway's Meta app. A page message echoed with another
+	// app (or none) was written by a person.
+	AppID string `json:"app_id"`
+	// Greeting goes out the moment a new customer writes, before the bot's
+	// own answer, so nobody waits on the model for the first word.
+	Greeting string `json:"greeting"`
 }
 
 // --- Webhook payloads ---
@@ -72,6 +86,22 @@ type MessagingEvent struct {
 	Timestamp int64            `json:"timestamp"`
 	Message   *IncomingMessage `json:"message,omitempty"`
 	Postback  *Postback        `json:"postback,omitempty"`
+	Referral  *Referral        `json:"referral,omitempty"`
+	Optin     *Optin           `json:"optin,omitempty"`
+}
+
+// Referral says where a conversation came from (an ad, a link, a comment).
+type Referral struct {
+	Source string `json:"source"` // "ADS", "SHORTLINK", ...
+	Type   string `json:"type"`
+	AdID   string `json:"ad_id,omitempty"`
+	Ref    string `json:"ref,omitempty"`
+}
+
+// Optin is a customer agreeing to marketing messages.
+type Optin struct {
+	Type  string `json:"type"`
+	Token string `json:"notification_messages_token,omitempty"`
 }
 
 // IncomingMessage holds a Messenger text/attachment message.
@@ -79,6 +109,11 @@ type IncomingMessage struct {
 	MID         string       `json:"mid"`
 	Text        string       `json:"text"`
 	Attachments []Attachment `json:"attachments,omitempty"`
+	// IsEcho marks a message the page sent; AppID is the app that sent it
+	// (absent or another app means a person wrote from the inbox).
+	IsEcho   bool      `json:"is_echo,omitempty"`
+	AppID    int64     `json:"app_id,omitempty"`
+	Referral *Referral `json:"referral,omitempty"`
 }
 
 // Postback holds a Messenger postback event.

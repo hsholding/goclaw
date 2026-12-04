@@ -1,0 +1,102 @@
+package fbsales
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"sync"
+	"time"
+)
+
+// KV is the small key-value store conversations live in (system_configs,
+// pinned to the master tenant, as the lead hand-out does).
+type KV interface {
+	Get(ctx context.Context, key string) (string, error)
+	Set(ctx context.Context, key, value string) error
+	Delete(ctx context.Context, key string) error
+	List(ctx context.Context) (map[string]string, error)
+}
+
+const keyPrefix = "fbsales.conv."
+
+// keepFor is how long a finished or silent conversation is kept.
+const keepFor = 30 * 24 * time.Hour
+
+// Store keeps one record per customer, so a restart neither forgets who a
+// person is talking to nor repeats a chase.
+type Store struct {
+	kv KV
+	mu sync.Mutex // one writer at a time: webhook and scheduler share records
+}
+
+func NewStore(kv KV) *Store { return &Store{kv: kv} }
+
+func key(pageID, psid string) string { return keyPrefix + pageID + "." + psid }
+
+// Update loads a conversation (a new one if none), lets fn change it, and
+// saves it. fn runs under the store's lock.
+func (s *Store) Update(ctx context.Context, pageID, psid string, fn func(c *Conversation) error) (*Conversation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c := &Conversation{PageID: pageID, PSID: psid, Source: "inbox"}
+	raw, err := s.kv.Get(ctx, key(pageID, psid))
+	if err != nil {
+		return nil, err
+	}
+	if raw != "" {
+		if err := json.Unmarshal([]byte(raw), c); err != nil {
+			return nil, err
+		}
+	}
+	if err := fn(c); err != nil {
+		return nil, err
+	}
+	b, err := json.Marshal(c)
+	if err != nil {
+		return nil, err
+	}
+	return c, s.kv.Set(ctx, key(pageID, psid), string(b))
+}
+
+// Get returns a conversation, or nil when there is none.
+func (s *Store) Get(ctx context.Context, pageID, psid string) (*Conversation, error) {
+	raw, err := s.kv.Get(ctx, key(pageID, psid))
+	if err != nil || raw == "" {
+		return nil, err
+	}
+	c := &Conversation{}
+	return c, json.Unmarshal([]byte(raw), c)
+}
+
+// List returns every conversation of a page, dropping ones that have been
+// silent past keepFor.
+func (s *Store) List(ctx context.Context, pageID string, now time.Time) ([]*Conversation, error) {
+	all, err := s.kv.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	prefix := keyPrefix + pageID + "."
+	var out []*Conversation
+	var errs []error
+	for k, raw := range all {
+		if !strings.HasPrefix(k, prefix) {
+			continue
+		}
+		c := &Conversation{}
+		if err := json.Unmarshal([]byte(raw), c); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		last := c.LastCustomerAt
+		if c.LastBotAt.After(last) {
+			last = c.LastBotAt
+		}
+		if now.Sub(last) > keepFor {
+			_ = s.kv.Delete(ctx, k)
+			continue
+		}
+		out = append(out, c)
+	}
+	return out, errors.Join(errs...)
+}

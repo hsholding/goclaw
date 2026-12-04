@@ -1,0 +1,312 @@
+package facebook
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/nextlevelbuilder/goclaw/internal/fbsales"
+	"github.com/nextlevelbuilder/goclaw/internal/store"
+)
+
+// SalesBackend is what the selling rules need from outside the channel: where
+// conversations are kept and who hears about a phone number. The gateway sets
+// it at start-up; without it the sales mode stays off even when configured.
+type SalesBackend struct {
+	Store *fbsales.Store
+	Rules fbsales.Rules
+	// ReportPhone tells the team a customer left a number. transcript is the
+	// conversation so far, newest last.
+	ReportPhone func(ctx context.Context, pageName string, c *fbsales.Conversation) error
+}
+
+var salesBackend atomic.Pointer[SalesBackend]
+
+// SetSalesBackend installs the sales backend for every Facebook page.
+func SetSalesBackend(b *SalesBackend) { salesBackend.Store(b) }
+
+const salesTick = 20 * time.Second
+
+func (ch *Channel) sales() *SalesBackend {
+	if !ch.config.Sales.Enabled {
+		return nil
+	}
+	return salesBackend.Load()
+}
+
+// salesMessaging handles a Messenger event under the selling rules. It
+// replaces the plain auto-reply path for pages with sales on.
+func (ch *Channel) salesMessaging(ctx context.Context, sb *SalesBackend, event MessagingEvent) {
+	now := messagingEventTime(event.Timestamp)
+	if now.IsZero() {
+		now = time.Now()
+	}
+
+	// The page itself wrote: either this bot (echoed back with our app id) or
+	// a person answering from the inbox.
+	if event.Message != nil && event.Message.IsEcho {
+		psid := event.Recipient.ID
+		if psid == "" || ch.isDup("echo:"+event.Message.MID) {
+			return
+		}
+		byBot := ch.config.Sales.AppID != "" && strconv.FormatInt(event.Message.AppID, 10) == ch.config.Sales.AppID
+		if _, err := sb.Store.Update(ctx, ch.pageID, psid, func(c *fbsales.Conversation) error {
+			if byBot {
+				sb.Rules.OnBot(c, now)
+			} else {
+				sb.Rules.OnHuman(c, now)
+				c.Note("Nhân viên", event.Message.Text)
+			}
+			return nil
+		}); err != nil {
+			slog.Warn("facebook sales: cannot record a page message", "error", err)
+		}
+		if !byBot {
+			slog.Info("facebook sales: a person answered; the bot steps back", "page_id", ch.pageID, "psid", psid)
+		}
+		return
+	}
+	if event.Sender.ID == "" || event.Sender.ID == ch.pageID {
+		return
+	}
+	psid := event.Sender.ID
+
+	ref := event.Referral
+	if ref == nil && event.Message != nil {
+		ref = event.Message.Referral
+	}
+	if event.Optin != nil && event.Optin.Token != "" {
+		if _, err := sb.Store.Update(ctx, ch.pageID, psid, func(c *fbsales.Conversation) error {
+			c.MarketingToken = event.Optin.Token
+			return nil
+		}); err != nil {
+			slog.Warn("facebook sales: cannot record an opt-in", "error", err)
+		}
+		return
+	}
+
+	text, key := "", ""
+	switch {
+	case event.Message != nil:
+		key = "msg:" + event.Message.MID
+		text = strings.TrimSpace(event.Message.Text)
+		if text == "" && len(event.Message.Attachments) > 0 {
+			text = "[Khách gửi " + attachmentWords(event.Message.Attachments) + "]"
+		}
+	case event.Postback != nil:
+		key = fmt.Sprintf("postback:%s:%d", psid, event.Timestamp)
+		text = event.Postback.Title
+	case ref != nil:
+		// Opened the thread from an ad without writing yet: only remember it.
+		if _, err := sb.Store.Update(ctx, ch.pageID, psid, func(c *fbsales.Conversation) error {
+			markSource(c, ref)
+			return nil
+		}); err != nil {
+			slog.Warn("facebook sales: cannot record a referral", "error", err)
+		}
+		return
+	}
+	if text == "" || ch.isDup(key) {
+		return
+	}
+
+	var first bool
+	var decision fbsales.Decision
+	var newPhone bool
+	conv, err := sb.Store.Update(ctx, ch.pageID, psid, func(c *fbsales.Conversation) error {
+		markSource(c, ref)
+		first = c.FirstCustomerAt.IsZero()
+		had := c.Phone
+		decision = sb.Rules.OnCustomer(c, text, now)
+		newPhone = had == "" && c.Phone != "" && !c.Reported
+		return nil
+	})
+	if err != nil {
+		slog.Warn("facebook sales: cannot record a customer message; answering anyway", "error", err)
+		decision = fbsales.AnswerNow
+	}
+
+	if first && ch.config.Sales.Greeting != "" && decision != fbsales.Silent {
+		ch.sendGreeting(psid)
+	}
+	if newPhone && conv != nil {
+		ch.reportPhone(sb, conv)
+	}
+	switch decision {
+	case fbsales.AnswerNow:
+		ch.forwardToBot(psid, text, key, "")
+	case fbsales.AnswerLater:
+		slog.Info("facebook sales: a person is on this conversation; waiting before answering",
+			"psid", psid, "until", conv.AnswerAt)
+	}
+}
+
+func markSource(c *fbsales.Conversation, ref *Referral) {
+	if ref == nil {
+		return
+	}
+	if strings.EqualFold(ref.Source, "ADS") {
+		c.Source = "ad"
+		if ref.AdID != "" {
+			c.AdID = ref.AdID
+		}
+	}
+}
+
+func attachmentWords(list []Attachment) string {
+	kinds := map[string]string{"image": "ảnh", "video": "video", "audio": "tin nhắn thoại", "file": "tệp"}
+	var out []string
+	for _, a := range list {
+		w := kinds[a.Type]
+		if w == "" {
+			w = "tệp đính kèm"
+		}
+		out = append(out, w)
+	}
+	return strings.Join(out, ", ")
+}
+
+// forwardToBot hands a customer message (or a chase instruction) to the agent
+// bound to this page.
+func (ch *Channel) forwardToBot(psid, text, key, kind string) {
+	metadata := map[string]string{
+		"fb_mode":    "messenger",
+		"message_id": key,
+		"page_id":    ch.pageID,
+		"sender_id":  psid,
+	}
+	if kind != "" {
+		metadata["fb_sales_kind"] = kind
+	}
+	if ch.config.MessengerOptions.SessionTimeout != "" {
+		metadata["session_timeout"] = ch.config.MessengerOptions.SessionTimeout
+	}
+	ch.HandleMessage(psid, psid, text, nil, metadata, "direct")
+}
+
+func (ch *Channel) sendGreeting(psid string) {
+	go func() {
+		ctx, cancel := context.WithTimeout(ch.stopCtx, 15*time.Second)
+		defer cancel()
+		ch.botSentAt.Store(psid, time.Now())
+		if _, err := ch.graphClient.SendMessage(ctx, psid, ch.config.Sales.Greeting); err != nil {
+			slog.Warn("facebook sales: greeting not sent", "psid", psid, "error", err)
+			ch.handleAPIError(err)
+		}
+	}()
+}
+
+func (ch *Channel) reportPhone(sb *SalesBackend, conv *fbsales.Conversation) {
+	if sb.ReportPhone == nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(store.WithTenantID(ch.stopCtx, ch.TenantID()), time.Minute)
+		defer cancel()
+		if conv.Name == "" {
+			if name, err := ch.graphClient.GetUserName(ctx, conv.PSID); err == nil && name != "" {
+				conv.Name = name
+				_, _ = sb.Store.Update(ctx, ch.pageID, conv.PSID, func(c *fbsales.Conversation) error {
+					c.Name = name
+					return nil
+				})
+			}
+		}
+		if err := sb.ReportPhone(ctx, ch.Name(), conv); err != nil {
+			slog.Warn("facebook sales: phone number not reported", "psid", conv.PSID, "error", err)
+			return
+		}
+		if _, err := sb.Store.Update(ctx, ch.pageID, conv.PSID, func(c *fbsales.Conversation) error {
+			c.Reported = true
+			return nil
+		}); err != nil {
+			slog.Warn("facebook sales: cannot mark a number as reported", "error", err)
+		}
+	}()
+}
+
+// runSalesScheduler answers held messages nobody picked up and chases quiet
+// customers on the owner's schedule.
+func (ch *Channel) runSalesScheduler() {
+	t := time.NewTicker(salesTick)
+	defer t.Stop()
+	for {
+		select {
+		case <-ch.stopCh:
+			return
+		case <-t.C:
+			if sb := ch.sales(); sb != nil {
+				ch.salesTick(sb, time.Now())
+			}
+		}
+	}
+}
+
+func (ch *Channel) salesTick(sb *SalesBackend, now time.Time) {
+	ctx := store.WithTenantID(ch.stopCtx, ch.TenantID())
+	list, err := sb.Store.List(ctx, ch.pageID, now)
+	if err != nil {
+		slog.Warn("facebook sales: cannot read conversations", "error", err)
+	}
+	for _, c := range list {
+		if sb.Rules.AnswerDue(c, now) {
+			var pending string
+			if _, err := sb.Store.Update(ctx, ch.pageID, c.PSID, func(c *fbsales.Conversation) error {
+				pending, c.Pending, c.AnswerAt = c.Pending, "", time.Time{}
+				return nil
+			}); err != nil {
+				slog.Warn("facebook sales: cannot take a held message", "error", err)
+				continue
+			}
+			if pending != "" {
+				slog.Info("facebook sales: nobody answered in time; the bot answers", "psid", c.PSID)
+				ch.forwardToBot(c.PSID, pending, fmt.Sprintf("held:%s:%d", c.PSID, now.Unix()), "held")
+			}
+			continue
+		}
+		next := sb.Rules.NextChase(c, now)
+		if next.IsZero() || next.After(now) {
+			continue
+		}
+		ok, marketing := sb.Rules.CanWrite(c, now)
+		if !ok || marketing {
+			// Marketing-message sending is not wired yet: past Meta's window
+			// the chase waits for the customer instead.
+			continue
+		}
+		var n int
+		if _, err := sb.Store.Update(ctx, ch.pageID, c.PSID, func(c *fbsales.Conversation) error {
+			sb.Rules.MarkChased(c, now, false)
+			n = c.Chases
+			return nil
+		}); err != nil {
+			slog.Warn("facebook sales: cannot record a chase", "error", err)
+			continue
+		}
+		ch.forwardToBot(c.PSID, chaseInstruction(c, n, now, sb.Rules.Zone),
+			fmt.Sprintf("chase:%s:%d", c.PSID, n), "chase")
+	}
+}
+
+// chaseInstruction is what the bot is told when it is time to write to a
+// quiet customer. It goes in as a system note, not as the customer's words.
+func chaseInstruction(c *fbsales.Conversation, n int, now time.Time, zone *time.Location) string {
+	quiet := now.Sub(c.LastCustomerAt).Round(time.Hour)
+	return fmt.Sprintf("[Hệ thống — không phải lời khách] Khách chưa để lại số điện thoại và đã im lặng %s. "+
+		"Đây là lần nhắn bám đuổi thứ %d. Viết MỘT tin ngắn (1–3 câu), nội dung MỚI so với các tin trước "+
+		"(một điểm đáng giá của A&K Tower: tiện ích, pháp lý, ưu đãi, mặt bằng, tiến độ…), thân thiện, không trách khách, "+
+		"kết thúc bằng một câu mời để lại số điện thoại hoặc hỏi nhu cầu. Bây giờ là %s.",
+		humanDuration(quiet), n, now.In(zone).Format("15:04 02/01"))
+}
+
+func humanDuration(d time.Duration) string {
+	h := int(d.Hours())
+	if h < 24 {
+		return fmt.Sprintf("%d giờ", max(h, 1))
+	}
+	return fmt.Sprintf("%d ngày", h/24)
+}

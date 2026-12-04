@@ -1,0 +1,385 @@
+// Package fbsales holds the rules for answering the HS Holding fan page on
+// Messenger: when the bot may speak, when it must leave the conversation to a
+// person, when it chases a customer who has gone quiet, and when Meta no longer
+// lets the page write at all. It is plain logic over one Conversation record so
+// every rule the owner set can be tested at a chosen clock.
+//
+// The owner's rules (04/12/2026):
+//   - A person answering from the page pauses the bot for that customer.
+//   - If the customer writes again and no person has answered within 5
+//     minutes, the bot answers.
+//   - Once the customer has been quiet for 2 hours (and no person has written
+//     for 2 hours) the bot chases: every hour in the first 24 hours, never
+//     between midnight and 6:00; after that three times a day at random times
+//     in the morning, afternoon and evening.
+//   - The chase stops when the customer leaves a phone number or asks not to
+//     be written to.
+//
+// Meta's rules bound all of it: the page may write freely for 24 hours after
+// the customer's last message, for up to 7 days after a conversation that
+// started from a click-to-Messenger ad, and beyond that only to customers who
+// opted in to marketing messages, at most once per 24 hours.
+package fbsales
+
+import (
+	"math/rand/v2"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// Rules are the owner's settings. Zero values mean the defaults below.
+type Rules struct {
+	HumanPause     time.Duration // quiet time after a person writes before chasing resumes
+	HumanGap       time.Duration // how long a person has to answer before the bot does
+	QuietBeforeRun time.Duration // customer silence before the first chase
+	FirstDay       time.Duration // the hourly-chase period, counted from the first message
+	FirstDayEvery  time.Duration
+	NightFrom      int // hour the chase stops for the night
+	NightTo        int // hour it may start again
+	// Slots are the daily windows after the first day, as [from, to) hours.
+	Slots [][2]int
+	// StandardWindow and AdWindow are Meta's messaging windows.
+	StandardWindow time.Duration
+	AdWindow       time.Duration
+	MarketingEvery time.Duration
+	Zone           *time.Location
+}
+
+// DefaultRules are the owner's numbers of 04/12/2026.
+func DefaultRules(zone *time.Location) Rules {
+	return Rules{
+		HumanPause:     2 * time.Hour,
+		HumanGap:       5 * time.Minute,
+		QuietBeforeRun: 2 * time.Hour,
+		FirstDay:       24 * time.Hour,
+		FirstDayEvery:  time.Hour,
+		NightFrom:      0,
+		NightTo:        6,
+		Slots:          [][2]int{{8, 11}, {14, 17}, {19, 21}},
+		StandardWindow: 24 * time.Hour,
+		AdWindow:       7 * 24 * time.Hour,
+		MarketingEvery: 24 * time.Hour,
+		Zone:           zone,
+	}
+}
+
+// Conversation is everything the rules need to know about one customer.
+type Conversation struct {
+	PageID string `json:"page_id"`
+	PSID   string `json:"psid"`
+	Name   string `json:"name,omitempty"`
+	// Source is how the conversation began: "ad", "comment" or "inbox".
+	Source string `json:"source"`
+	AdID   string `json:"ad_id,omitempty"`
+	PostID string `json:"post_id,omitempty"`
+
+	FirstCustomerAt time.Time `json:"first_customer_at"`
+	// AdStartAt is the customer's first message after clicking an ad; Meta's
+	// longer window runs from it.
+	AdStartAt      time.Time `json:"ad_start_at,omitzero"`
+	LastCustomerAt time.Time `json:"last_customer_at"`
+	LastHumanAt    time.Time `json:"last_human_at,omitzero"`
+	LastBotAt      time.Time `json:"last_bot_at,omitzero"`
+
+	// AnswerAt is when the bot answers a customer message that a person may
+	// still pick up; zero when nothing is waiting. Pending holds what the
+	// customer wrote meanwhile, to hand to the bot then.
+	AnswerAt time.Time `json:"answer_at,omitzero"`
+	Pending  string    `json:"pending,omitempty"`
+	// Reported is set once the phone number has gone to the group.
+	Reported bool `json:"reported,omitempty"`
+	// Transcript keeps the last lines of the conversation for the report.
+	Transcript []string `json:"transcript,omitempty"`
+
+	Phone   string    `json:"phone,omitempty"`
+	PhoneAt time.Time `json:"phone_at,omitzero"`
+	Stopped bool      `json:"stopped,omitempty"` // the customer asked not to be written to
+
+	// Chase bookkeeping.
+	Chases      int            `json:"chases,omitempty"`
+	LastChaseAt time.Time      `json:"last_chase_at,omitzero"`
+	DaySlots    map[string]int `json:"day_slots,omitempty"` // "2006-01-02" → bitmask of slots used
+	NextChaseAt time.Time      `json:"next_chase_at,omitzero"`
+
+	// MarketingToken is set when the customer opted in to marketing messages.
+	MarketingToken string    `json:"marketing_token,omitempty"`
+	LastMarketing  time.Time `json:"last_marketing,omitzero"`
+}
+
+// Decision is what to do with a customer's message.
+type Decision int
+
+const (
+	AnswerNow   Decision = iota // the bot answers straight away
+	AnswerLater                 // a person may answer; the bot answers at AnswerAt if not
+	Silent                      // nothing to say (the customer asked to stop)
+)
+
+// OnCustomer records a message from the customer and says how to answer it.
+func (r Rules) OnCustomer(c *Conversation, text string, now time.Time) Decision {
+	if c.FirstCustomerAt.IsZero() {
+		c.FirstCustomerAt = now
+	}
+	if c.Source == "ad" && c.AdStartAt.IsZero() {
+		c.AdStartAt = now
+	}
+	c.LastCustomerAt = now
+	c.Note("Khách", text)
+	// A new message from the customer restarts the chase from scratch.
+	c.NextChaseAt = time.Time{}
+	if phone := FindPhone(text); phone != "" && c.Phone == "" {
+		c.Phone, c.PhoneAt = phone, now
+	}
+	if WantsNoMore(text) {
+		c.Stopped = true
+		c.AnswerAt = time.Time{}
+		c.Pending = ""
+		return Silent
+	}
+	if !c.LastHumanAt.IsZero() && now.Sub(c.LastHumanAt) < r.HumanPause {
+		c.AnswerAt = now.Add(r.HumanGap)
+		if c.Pending != "" {
+			c.Pending += "\n"
+		}
+		c.Pending += text
+		return AnswerLater
+	}
+	c.AnswerAt = time.Time{}
+	c.Pending = ""
+	return AnswerNow
+}
+
+// OnHuman records a message a person sent from the page. Anything the bot was
+// waiting to say is dropped: the person has taken the conversation.
+func (r Rules) OnHuman(c *Conversation, now time.Time) {
+	c.LastHumanAt = now
+	c.AnswerAt = time.Time{}
+	c.Pending = ""
+	c.NextChaseAt = time.Time{}
+}
+
+// OnBot records a message the bot sent.
+func (r Rules) OnBot(c *Conversation, now time.Time) {
+	c.LastBotAt = now
+}
+
+// transcriptLines is how many lines a report carries.
+const transcriptLines = 12
+
+// Note appends a line to the transcript, keeping only the last few.
+func (c *Conversation) Note(who, text string) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return
+	}
+	if r := []rune(text); len(r) > 300 {
+		text = string(r[:300]) + "…"
+	}
+	c.Transcript = append(c.Transcript, who+": "+text)
+	if n := len(c.Transcript); n > transcriptLines {
+		c.Transcript = c.Transcript[n-transcriptLines:]
+	}
+}
+
+// AnswerDue reports whether a deferred answer should go out now: the wait is
+// over and no person wrote after the customer.
+func (r Rules) AnswerDue(c *Conversation, now time.Time) bool {
+	if c.AnswerAt.IsZero() || now.Before(c.AnswerAt) {
+		return false
+	}
+	return c.LastHumanAt.Before(c.LastCustomerAt)
+}
+
+// CanWrite reports whether Meta lets the page write to the customer now, and
+// whether that is only as a marketing message.
+func (r Rules) CanWrite(c *Conversation, now time.Time) (ok, marketing bool) {
+	if !c.LastCustomerAt.IsZero() && now.Sub(c.LastCustomerAt) < r.StandardWindow {
+		return true, false
+	}
+	if !c.AdStartAt.IsZero() && now.Sub(c.AdStartAt) < r.AdWindow {
+		return true, false
+	}
+	if c.MarketingToken != "" && (c.LastMarketing.IsZero() || now.Sub(c.LastMarketing) >= r.MarketingEvery) {
+		return true, true
+	}
+	return false, false
+}
+
+// Chasing reports whether the customer is still someone to chase at all.
+func (r Rules) Chasing(c *Conversation) bool {
+	return c.Phone == "" && !c.Stopped && !c.LastCustomerAt.IsZero()
+}
+
+// NextChase is the next time to chase, or zero when there is none. It does
+// not change the conversation; MarkChased does once a chase is sent.
+func (r Rules) NextChase(c *Conversation, now time.Time) time.Time {
+	if !r.Chasing(c) {
+		return time.Time{}
+	}
+	// Nobody chases while the customer is mid-conversation or a person has
+	// just written.
+	start := c.LastCustomerAt.Add(r.QuietBeforeRun)
+	if !c.LastHumanAt.IsZero() {
+		if h := c.LastHumanAt.Add(r.HumanPause); h.After(start) {
+			start = h
+		}
+	}
+	if !c.LastChaseAt.IsZero() {
+		if c.LastChaseAt.Add(r.FirstDayEvery).After(start) && c.LastChaseAt.After(c.LastCustomerAt) {
+			start = c.LastChaseAt.Add(r.FirstDayEvery)
+		}
+	}
+	if start.Before(now) {
+		start = now
+	}
+	// Search forward hour by hour for the first moment the schedule allows.
+	for t := start; t.Before(now.Add(8 * 24 * time.Hour)); {
+		local := t.In(r.Zone)
+		if local.Before(c.FirstCustomerAt.Add(r.FirstDay)) {
+			if r.night(local) {
+				t = r.morning(local)
+				continue
+			}
+			if ok, _ := r.CanWrite(c, t); !ok {
+				return time.Time{}
+			}
+			return t
+		}
+		// After the first day: the next slot not yet used today.
+		next, found := r.nextSlot(c, local)
+		if !found {
+			return time.Time{}
+		}
+		if ok, _ := r.CanWrite(c, next); !ok {
+			if c.MarketingToken == "" {
+				return time.Time{}
+			}
+		}
+		return next
+	}
+	return time.Time{}
+}
+
+// MarkChased records that a chase went out.
+func (r Rules) MarkChased(c *Conversation, now time.Time, marketing bool) {
+	c.Chases++
+	c.LastChaseAt = now
+	c.LastBotAt = now
+	if marketing {
+		c.LastMarketing = now
+	}
+	local := now.In(r.Zone)
+	if !local.Before(c.FirstCustomerAt.Add(r.FirstDay)) {
+		day := local.Format("2006-01-02")
+		if c.DaySlots == nil {
+			c.DaySlots = map[string]int{}
+		}
+		if i := r.slotOf(local); i >= 0 {
+			c.DaySlots[day] |= 1 << i
+		}
+	}
+	c.NextChaseAt = time.Time{}
+}
+
+func (r Rules) night(t time.Time) bool {
+	h := t.Hour()
+	if r.NightFrom <= r.NightTo {
+		return h >= r.NightFrom && h < r.NightTo
+	}
+	return h >= r.NightFrom || h < r.NightTo
+}
+
+func (r Rules) morning(t time.Time) time.Time {
+	m := time.Date(t.Year(), t.Month(), t.Day(), r.NightTo, 0, 0, 0, r.Zone)
+	if !m.After(t) {
+		m = m.Add(24 * time.Hour)
+	}
+	return m
+}
+
+func (r Rules) slotOf(t time.Time) int {
+	for i, s := range r.Slots {
+		if t.Hour() >= s[0] && t.Hour() < s[1] {
+			return i
+		}
+	}
+	return -1
+}
+
+// nextSlot picks a random minute in the next daily window not yet used. The
+// choice is stable for a conversation and a day, so asking twice gives the
+// same answer and a restart does not move it.
+func (r Rules) nextSlot(c *Conversation, from time.Time) (time.Time, bool) {
+	for d := 0; d < 9; d++ {
+		day := time.Date(from.Year(), from.Month(), from.Day()+d, 0, 0, 0, 0, r.Zone)
+		used := c.DaySlots[day.Format("2006-01-02")]
+		for i, s := range r.Slots {
+			if used&(1<<i) != 0 {
+				continue
+			}
+			rng := rand.New(rand.NewPCG(seed(c.PSID), uint64(day.Unix())+uint64(i)))
+			span := (s[1] - s[0]) * 60
+			at := day.Add(time.Duration(s[0]*60+rng.IntN(span)) * time.Minute)
+			end := day.Add(time.Duration(s[1]*60) * time.Minute)
+			switch {
+			case at.After(from) || at.Equal(from):
+				return at, true
+			case from.Before(end):
+				return from, true // inside the window already, past the drawn minute
+			}
+		}
+	}
+	return time.Time{}, false
+}
+
+func seed(s string) uint64 {
+	var h uint64 = 1469598103934665603
+	for i := 0; i < len(s); i++ {
+		h ^= uint64(s[i])
+		h *= 1099511628211
+	}
+	return h
+}
+
+var (
+	phoneRe   = regexp.MustCompile(`(?:\+?84|0)(?:[\s.\-]?\d){9}`)
+	nonDigits = regexp.MustCompile(`\D`)
+)
+
+// FindPhone returns the first Vietnamese mobile number in the text, as
+// 0xxxxxxxxx, or "".
+func FindPhone(text string) string {
+	for _, m := range phoneRe.FindAllString(text, -1) {
+		d := nonDigits.ReplaceAllString(m, "")
+		switch {
+		case strings.HasPrefix(d, "84") && len(d) == 11:
+			d = "0" + d[2:]
+		case strings.HasPrefix(d, "0") && len(d) == 10:
+		default:
+			continue
+		}
+		// Mobile prefixes: 03, 05, 07, 08, 09.
+		if strings.ContainsRune("35789", rune(d[1])) {
+			return d
+		}
+	}
+	return ""
+}
+
+var stopWords = []string{
+	"đừng nhắn", "dung nhan", "không nhắn nữa", "khong nhan nua", "ngừng nhắn", "ngung nhan",
+	"đừng gửi", "dung gui", "không cần nữa", "khong can nua", "stop", "hủy đăng ký", "huy dang ky",
+	"làm phiền", "lam phien", "spam",
+}
+
+// WantsNoMore reports whether the customer asked not to be written to.
+func WantsNoMore(text string) bool {
+	t := strings.ToLower(strings.TrimSpace(text))
+	for _, w := range stopWords {
+		if strings.Contains(t, w) {
+			return true
+		}
+	}
+	return false
+}

@@ -12,13 +12,17 @@ import (
 // handleMessagingEvent processes a Messenger inbox event.
 func (ch *Channel) handleMessagingEvent(ctx context.Context, entry WebhookEntry, event MessagingEvent) {
 	ctx = store.WithTenantID(ctx, ch.TenantID())
-	// Feature gate.
-	if !ch.config.Features.MessengerAutoReply {
-		return
-	}
-
 	// Page routing guard (before dedup write).
 	if entry.ID != ch.pageID {
+		return
+	}
+	// A selling page follows the rules in internal/fbsales instead.
+	if sb := ch.sales(); sb != nil {
+		ch.salesMessaging(ctx, sb, event)
+		return
+	}
+	// Feature gate.
+	if !ch.config.Features.MessengerAutoReply {
 		return
 	}
 

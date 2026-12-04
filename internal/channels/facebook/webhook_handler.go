@@ -114,6 +114,9 @@ func (wh *WebhookHandler) handleEvent(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		return
 	}
+	if hasLeadgen(payload) {
+		forwardLeadgen(body, sig)
+	}
 
 	ctx := r.Context()
 	for _, entry := range payload.Entry {

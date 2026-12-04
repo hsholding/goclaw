@@ -11,6 +11,7 @@ import (
 
 	"github.com/nextlevelbuilder/goclaw/internal/bus"
 	"github.com/nextlevelbuilder/goclaw/internal/channels"
+	"github.com/nextlevelbuilder/goclaw/internal/fbsales"
 	"github.com/nextlevelbuilder/goclaw/internal/store"
 )
 
@@ -150,6 +151,9 @@ func (ch *Channel) Start(ctx context.Context) error {
 
 	// Background goroutine: evict stale dedup entries to prevent memory growth.
 	go ch.runDedupCleaner()
+	if ch.config.Sales.Enabled {
+		go ch.runSalesScheduler()
+	}
 
 	slog.Info("facebook channel started", "page_id", ch.pageID, "name", ch.Name())
 	return nil
@@ -210,7 +214,8 @@ func (ch *Channel) Send(ctx context.Context, msg bus.OutboundMessage) error {
 
 	switch mode {
 	case "messenger":
-		if ch.adminRepliedRecently(msg.ChatID, time.Now()) {
+		sb := ch.sales()
+		if sb == nil && ch.adminRepliedRecently(msg.ChatID, time.Now()) {
 			slog.Info("facebook: skipping bot reply (admin already responded)",
 				"chat_id", msg.ChatID)
 			return nil
@@ -231,6 +236,15 @@ func (ch *Channel) Send(ctx context.Context, msg bus.OutboundMessage) error {
 			}
 			sentAny = true
 			ch.botSentAt.Store(msg.ChatID, time.Now())
+		}
+		if sb != nil {
+			if _, err := sb.Store.Update(ctx, ch.pageID, msg.ChatID, func(c *fbsales.Conversation) error {
+				sb.Rules.OnBot(c, time.Now())
+				c.Note("Bot", msg.Content)
+				return nil
+			}); err != nil {
+				slog.Warn("facebook sales: cannot record a bot message", "error", err)
+			}
 		}
 
 	default: // "comment"
