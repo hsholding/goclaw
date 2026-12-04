@@ -410,8 +410,8 @@ func WantsNoMore(text string) bool {
 // Persona is the salesperson a customer talks to. The owner picked the names
 // (04/12/2026); one is chosen per customer and kept for the whole conversation.
 type Persona struct {
-	Name    string // Pháp, Mai or Thành
-	Gender  string // "nam" or "nữ" — the bot still calls itself "em"
+	Name   string // Pháp, Mai or Thành
+	Gender string // "nam" or "nữ" — the bot still calls itself "em"
 }
 
 var personas = []Persona{{"Pháp", "nam"}, {"Mai", "nữ"}, {"Thành", "nam"}}
