@@ -468,40 +468,55 @@ func TestALateCreatedTaskIsStillNudgedOnTheHour(t *testing.T) {
 }
 
 func morningTrial() *MorningPlan {
-	return &MorningPlan{At: 7*60 + 30, ReportAt: 9 * 60, Until: "2026-11-21", AskOn: "2026-11-22",
-		Boss: "HS0006", Managers: []string{"HS0008"}, Owner: "HS0001"}
+	return &MorningPlan{At: 7*60 + 30, ReportAt: 8 * 60, Until: "2026-11-21", AskOn: "2026-11-22",
+		Boss: "HS0006", People: []string{"HS0011", "HS0008"}, Owner: "HS0001"}
 }
 
-// Everyone but the boss is asked for the day's plan once at 07:30; a manager
-// is told the boss will see it, and at 09:00 the boss gets the managers' day.
-func TestTheMorningPlanAsksEveryoneButTheBossOnce(t *testing.T) {
+// Only the listed people are asked for the day's plan, once, at 07:30.
+// At 08:00 the boss sees everyone's plan, and whoever has none is reminded.
+func TestTheMorningPlanRule(t *testing.T) {
 	s := newDayServer(t, strings.Replace(onePerson, "%s",
-		`{"personCode":"HS0011"},{"personCode":"HS0008","fullName":"Mai Điệp"},{"personCode":"HS0006"}`, 1),
-		`{"today":[{"id":"t1","no":3,"title":"Họp sale","dueAt":"2026-11-20T10:00:00+07:00"}]}`)
+		`{"personCode":"HS0011","fullName":"Hoàng Văn Phú"},{"personCode":"HS0008","fullName":"Mai Điệp"},{"personCode":"HS0020"},{"personCode":"HS0006"}`, 1), `{}`)
+	s.Server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/tasks/digest/people":
+			_, _ = w.Write([]byte(s.people))
+		case r.Header.Get("X-Ant-Acting-Person") == "HS0008":
+			_, _ = w.Write([]byte(`{"today":[{"id":"t1","no":3,"title":"Họp sale","dueAt":"2026-11-20T10:00:00+07:00"}]}`))
+		default:
+			_, _ = w.Write([]byte(`{}`))
+		}
+	})
 	out, l := newSent(), &memLedger{}
-	for _, clock := range []string{"07:30", "07:35"} {
+	sweep := func(clock string) {
 		r := reminderFor(s, out, l, clock)
 		r.MorningPlan = morningTrial()
 		r.Sweep(context.Background())
 	}
-	if out.count("HS0011") != 1 || !strings.Contains(out.first("HS0011"), "kế hoạch làm việc hôm nay") {
-		t.Fatalf("staff: want one morning ask, got %d: %q", out.count("HS0011"), out.first("HS0011"))
+	sweep("07:30")
+	sweep("07:35")
+	if out.count("HS0011") != 1 || !strings.Contains(out.first("HS0011"), "trước **08:00**") {
+		t.Fatalf("listed person: want one morning ask, got %d: %q", out.count("HS0011"), out.first("HS0011"))
 	}
-	if strings.Contains(out.first("HS0011"), "anh Pháp") || !strings.Contains(out.first("HS0008"), "anh Pháp") {
-		t.Errorf("only managers are told the boss will see their plan")
+	if out.count("HS0020") != 0 || out.count("HS0006") != 0 {
+		t.Errorf("someone outside the list was asked")
 	}
-	if out.count("HS0006") != 0 {
-		t.Errorf("the boss was asked for a plan")
+	sweep("08:00")
+	sweep("08:01")
+	if out.count("HS0006") != 1 || !strings.Contains(out.first("HS0006"), "1/2 người đã gửi") ||
+		!strings.Contains(out.first("HS0006"), "Họp sale") || !strings.Contains(out.first("HS0006"), "Hoàng Văn Phú") {
+		t.Fatalf("boss: want one report, got %d: %q", out.count("HS0006"), out.first("HS0006"))
 	}
-	r := reminderFor(s, out, l, "09:02")
-	r.MorningPlan = morningTrial()
-	r.Sweep(context.Background())
-	if out.count("HS0006") != 1 || !strings.Contains(out.first("HS0006"), "Mai Điệp") || !strings.Contains(out.first("HS0006"), "Họp sale") {
-		t.Fatalf("boss: want the managers' plans, got %d: %q", out.count("HS0006"), out.first("HS0006"))
+	if out.count("HS0011") != 2 || !strings.Contains(out.last("HS0011"), "chưa gửi kế hoạch") {
+		t.Fatalf("no plan by 08:00: want one reminder, got %d: %q", out.count("HS0011"), out.last("HS0011"))
+	}
+	if out.count("HS0008") != 1 {
+		t.Errorf("someone who sent a plan was reminded")
 	}
 }
 
-// The trial skips Sunday, stops after its last day, and asks the owner once.
+// The rule skips Sunday, stops after its last day, and on AskOn asks both
+// the owner and the boss once.
 func TestTheMorningPlanTrialEnds(t *testing.T) {
 	s := newDayServer(t, people(`{"personCode":"HS0011"}`), `{}`)
 	out, l := newSent(), &memLedger{}
@@ -515,21 +530,24 @@ func TestTheMorningPlanTrialEnds(t *testing.T) {
 		r.Sweep(context.Background())
 	}
 	s.people = strings.Replace(s.people, "2026-11-20", "2026-11-22", 1)
-	run("2026-11-22", "07:31") // Sunday, after Until
+	run("2026-11-22", "07:31")
 	run("2026-11-22", "08:05")
-	early := morningTrial()
-	early.From = "2026-11-21"
-	r := reminderFor(newDayServer(t, people(`{"personCode":"HS0012"}`), `{}`), out, l, "07:31")
-	r.MorningPlan = early
-	r.Sweep(context.Background())
-	if out.count("HS0012") != 0 {
-		t.Errorf("asked for a plan before the trial began")
-	}
+	run("2026-11-22", "08:06")
 	if out.count("HS0011") != 0 {
 		t.Errorf("asked for a plan after the trial ended")
 	}
-	if out.count("HS0001") != 1 || !strings.Contains(out.first("HS0001"), "Hết 7 ngày thử") {
-		t.Fatalf("owner: want one question, got %d: %q", out.count("HS0001"), out.first("HS0001"))
+	for _, who := range []string{"HS0001", "HS0006"} {
+		if out.count(who) != 1 || !strings.Contains(out.first(who), "Hết 7 ngày") {
+			t.Fatalf("%s: want one question, got %d: %q", who, out.count(who), out.first(who))
+		}
+	}
+	early := morningTrial()
+	early.From = "2026-11-21"
+	r := reminderFor(newDayServer(t, people(`{"personCode":"HS0011"}`), `{}`), out, l, "07:31")
+	r.MorningPlan = early
+	r.Sweep(context.Background())
+	if out.count("HS0011") != 0 {
+		t.Errorf("asked for a plan before the rule began")
 	}
 }
 

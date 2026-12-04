@@ -582,7 +582,7 @@ const (
 	TaskMorningPlanUntilEnv    = "GOCLAW_TASK_MORNING_PLAN_UNTIL"
 	TaskMorningPlanAskOnEnv    = "GOCLAW_TASK_MORNING_PLAN_ASK_ON"
 	TaskMorningPlanBossEnv     = "GOCLAW_TASK_MORNING_PLAN_BOSS"
-	TaskMorningPlanManagersEnv = "GOCLAW_TASK_MORNING_PLAN_MANAGERS"
+	TaskMorningPlanPeopleEnv   = "GOCLAW_TASK_MORNING_PLAN_PEOPLE"
 	TaskMorningPlanOwnerEnv    = "GOCLAW_TASK_MORNING_PLAN_OWNER"
 )
 
@@ -604,11 +604,11 @@ func morningPlanFromEnv() *antcrm.MorningPlan {
 	if r, ok := clockEnv(TaskMorningPlanReportAtEnv); ok {
 		m.ReportAt = r
 	}
-	for code := range strings.SplitSeq(os.Getenv(TaskMorningPlanManagersEnv), ",") {
+	for code := range strings.SplitSeq(os.Getenv(TaskMorningPlanPeopleEnv), ",") {
 		if code = strings.TrimSpace(code); code != "" {
-			m.Managers = append(m.Managers, code)
+			m.People = append(m.People, code)
 		}
 	}
-	slog.Info("antcrm task reminder: morning plan on", "at", at, "from", m.From, "until", until, "boss", m.Boss, "managers", m.Managers)
+	slog.Info("antcrm task reminder: morning plan on", "at", at, "from", m.From, "until", until, "boss", m.Boss, "people", m.People)
 	return m
 }

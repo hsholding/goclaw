@@ -681,27 +681,28 @@ func parseClock(s string) (int, bool) {
 
 func clockOf(minutes int) string { return fmt.Sprintf("%02d:%02d", minutes/60, minutes%60) }
 
-// MorningPlan asks people every morning, Monday to Saturday, to send the
-// day's plan, and gives the boss the managers' plans an hour later. The owner
-// approved it as a trial: it stops by itself after Until, and on AskOn the
-// owner is asked whether to keep it.
+// MorningPlan is the daily-plan rule anh Pháp asked for and the owner chose
+// on 04/12/2026 ("cách C"): each listed person is asked for the day's plan at
+// At; at ReportAt the boss gets everyone's plan from Ant CRM, and whoever has
+// nothing planned by then is reminded once. It runs Monday to Saturday from
+// From to Until; on AskOn the owner and the boss are asked whether to keep it.
 type MorningPlan struct {
 	At       int      // minutes past midnight, company time
-	ReportAt int      // when the boss hears the managers' plans
+	ReportAt int      // the plan deadline: the boss's report and the reminders
 	From     string   // first day it runs, YYYY-MM-DD; empty means already on
 	Until    string   // last day it runs, YYYY-MM-DD
-	AskOn    string   // the day the owner is asked whether to keep it
-	Boss     string   // person code who receives the managers' plans
-	Managers []string // person codes who report to the boss
-	Owner    string   // person code asked on AskOn
+	AskOn    string   // the day the owner and the boss are asked whether to keep it
+	Boss     string   // person code who receives everyone's plans
+	People   []string // person codes the rule applies to
+	Owner    string   // person code asked on AskOn, with the boss
 }
 
 func (m *MorningPlan) on(now time.Time, date string) bool {
 	return m != nil && now.Weekday() != time.Sunday && date >= m.From && date <= m.Until
 }
 
-func (m *MorningPlan) isManager(person string) bool {
-	for _, code := range m.Managers {
+func (m *MorningPlan) covers(person string) bool {
+	for _, code := range m.People {
 		if strings.EqualFold(code, person) {
 			return true
 		}
@@ -709,71 +710,111 @@ func (m *MorningPlan) isManager(person string) bool {
 	return false
 }
 
-// morningPlan asks one person for the day's plan, once.
+// morningPlan asks one listed person for the day's plan, once.
 func (r *TaskReminder) morningPlan(ctx context.Context, p PersonFlags, now time.Time, date string, inWindow func(int) bool) {
 	m := r.MorningPlan
-	if !m.on(now, date) || !inWindow(m.At) || strings.EqualFold(p.PersonCode, m.Boss) {
+	if !m.on(now, date) || !inWindow(m.At) || !m.covers(p.PersonCode) {
 		return
 	}
 	r.once(ctx, fmt.Sprintf("task:morningplan:%s:%s", p.PersonCode, date), "task_morning_plan", p.PersonCode, func() string {
-		return composeMorningPlan(p, m.isManager(p.PersonCode), clockOf(m.ReportAt))
+		return composeMorningPlan(p, clockOf(m.ReportAt))
 	})
 }
 
-func composeMorningPlan(p PersonFlags, manager bool, reportAt string) string {
+func composeMorningPlan(p PersonFlags, deadline string) string {
 	var b strings.Builder
-	b.WriteString("☀️ Chào buổi sáng! Anh/chị nhắn em **kế hoạch làm việc hôm nay** nhé, em ghi lên Ant CRM ngay.")
+	fmt.Fprintf(&b, "☀️ Chào buổi sáng! Anh/chị nhắn em **kế hoạch làm việc hôm nay** trước **%s** nhé, em ghi lên Ant CRM và tổng hợp gửi anh Pháp.", deadline)
 	b.WriteString("\nVí dụ: \"9h gọi lại khách A, 14h đưa khách B xem nhà mẫu, 16h gửi báo giá căn 2PN\".")
-	if manager {
-		fmt.Fprintf(&b, "\n{small}Kế hoạch của quản lý em tổng hợp gửi anh Pháp lúc %s để anh giao việc.{/small}", reportAt)
-	}
 	if p.OverdueCount > 0 {
 		fmt.Fprintf(&b, "\n{small}Đang có %d việc trễ từ trước — nhắn /viectre để xem.{/small}", p.OverdueCount)
 	}
 	return b.String()
 }
 
-// morningPlanReport sends the boss the managers' plans, and on AskOn asks
-// the owner whether the trial goes on.
+// morningPlanReport, at the plan deadline, gives the boss everyone's plan
+// and reminds whoever has none; on AskOn it asks the owner and the boss
+// whether the rule goes on.
 func (r *TaskReminder) morningPlanReport(ctx context.Context, people []PersonFlags, now time.Time, date string, inWindow func(int) bool) {
 	m := r.MorningPlan
 	if m == nil {
 		return
 	}
-	if date == m.AskOn && m.Owner != "" && inWindow(8*60) {
-		r.once(ctx, "task:morningplan:ask:"+date, "task_morning_plan_ask", m.Owner, func() string {
-			return "🗳️ **Hết 7 ngày thử** nhắc kế hoạch làm việc lúc " + clockOf(m.At) +
-				" (mục CD-2611-0819 anh Pháp đề xuất).\nAnh muốn **áp dụng tiếp** hay **dừng**? Anh trả lời em, em ghi vào danh sách chờ duyệt để kỹ thuật bật lại." +
-				"\n{small}Từ ngày " + m.Until[8:10] + "/" + m.Until[5:7] + " lịch này đã tự dừng.{/small}"
-		})
+	if date == m.AskOn && inWindow(8*60) {
+		for _, who := range []string{m.Owner, m.Boss} {
+			if who == "" {
+				continue
+			}
+			r.once(ctx, "task:morningplan:ask:"+who+":"+date, "task_morning_plan_ask", who, func() string {
+				return "🗳️ **Hết 7 ngày áp dụng** nội quy gửi kế hoạch làm việc trước " + clockOf(m.ReportAt) +
+					" (" + fmt.Sprint(len(m.People)) + " người, từ " + ddmm(m.From) + " đến " + ddmm(m.Until) + ").\n" +
+					"Anh muốn **áp dụng tiếp** hay **dừng**? Anh trả lời em, em ghi vào danh sách chờ duyệt để anh Thành quyết." +
+					"\n{small}Từ hôm nay lịch đã tự dừng cho tới khi được bật lại.{/small}"
+			})
+		}
 	}
-	if !m.on(now, date) || m.Boss == "" || len(m.Managers) == 0 || !inWindow(m.ReportAt) {
+	if !m.on(now, date) || m.Boss == "" || len(m.People) == 0 || !inWindow(m.ReportAt) {
 		return
 	}
 	names := map[string]string{}
 	for _, p := range people {
 		names[strings.ToUpper(p.PersonCode)] = p.FullName
 	}
+	type plan struct {
+		code, name string
+		today      []Task
+		err        error
+	}
+	plans := make([]plan, 0, len(m.People))
+	for _, code := range m.People {
+		name := names[strings.ToUpper(code)]
+		if name == "" {
+			name = code
+		}
+		pl := plan{code: code, name: Clean(name, maxNameLen)}
+		if d, err := r.Client.Digest(ctx, code, date); err != nil {
+			pl.err = err
+		} else {
+			pl.today = d.Today
+		}
+		plans = append(plans, pl)
+	}
 	r.once(ctx, "task:morningplan:report:"+date, "task_morning_plan_report", m.Boss, func() string {
 		var b strings.Builder
-		fmt.Fprintf(&b, "📋 **Kế hoạch hôm nay của quản lý** (%s)", now.Format("02/01"))
-		for _, code := range m.Managers {
-			name := names[strings.ToUpper(code)]
-			if name == "" {
-				name = code
+		missing := 0
+		for _, pl := range plans {
+			if pl.err == nil && len(pl.today) == 0 {
+				missing++
 			}
-			fmt.Fprintf(&b, "\n\n**%s**", Clean(name, maxNameLen))
-			d, err := r.Client.Digest(ctx, code, date)
-			if err != nil {
+		}
+		fmt.Fprintf(&b, "📋 **Kế hoạch làm việc hôm nay** (%s) — %d/%d người đã gửi", now.Format("02/01"), len(plans)-missing, len(plans))
+		for _, pl := range plans {
+			fmt.Fprintf(&b, "\n\n**%s**", pl.name)
+			switch {
+			case pl.err != nil:
 				b.WriteString("\n{small}Em chưa đọc được sổ việc của người này.{/small}")
-				continue
+			case len(pl.today) == 0:
+				b.WriteString("\n{red}Chưa gửi kế hoạch — em đã nhắc riêng{/red}")
+			default:
+				writeTaskLines(&b, byPriority(pl.today))
 			}
-			if len(d.Today) == 0 {
-				b.WriteString("\n{red}Chưa lên việc cho hôm nay{/red}")
-				continue
-			}
-			writeTaskLines(&b, byPriority(d.Today))
 		}
 		return b.String()
 	})
+	for _, pl := range plans {
+		if pl.err != nil || len(pl.today) > 0 || strings.EqualFold(pl.code, m.Boss) {
+			continue
+		}
+		r.once(ctx, fmt.Sprintf("task:morningplan:late:%s:%s", pl.code, date), "task_morning_plan_late", pl.code, func() string {
+			return "⏰ Anh/chị **chưa gửi kế hoạch làm việc hôm nay** (hạn " + clockOf(m.ReportAt) + ").\n" +
+				"Nhắn em ngay các việc trong ngày, em ghi lên Ant CRM và báo anh Pháp."
+		})
+	}
+}
+
+// ddmm turns YYYY-MM-DD into dd/mm, and leaves anything else as it is.
+func ddmm(date string) string {
+	if len(date) != len("2006-01-02") {
+		return date
+	}
+	return date[8:10] + "/" + date[5:7]
 }
