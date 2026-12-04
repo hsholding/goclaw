@@ -184,3 +184,18 @@ func TestFindPhone(t *testing.T) {
 		}
 	}
 }
+
+func TestOneSalespersonPerCustomer(t *testing.T) {
+	seen := map[string]bool{}
+	for i := 0; i < 60; i++ {
+		id := "psid" + string(rune('a'+i%26)) + string(rune('0'+i/26))
+		p := PersonaFor(id)
+		if PersonaFor(id) != p {
+			t.Fatal("the salesperson changed for the same customer")
+		}
+		seen[p.Name] = true
+	}
+	if len(seen) != 3 {
+		t.Errorf("want all three names used, got %v", seen)
+	}
+}

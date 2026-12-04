@@ -185,7 +185,7 @@ func (ch *Channel) forwardToBot(psid, text, key, kind string) {
 	if ch.config.MessengerOptions.SessionTimeout != "" {
 		metadata["session_timeout"] = ch.config.MessengerOptions.SessionTimeout
 	}
-	ch.HandleMessage(psid, psid, text, nil, metadata, "direct")
+	ch.HandleMessage(psid, psid, fbsales.PersonaFor(psid).Header()+"\n"+text, nil, metadata, "direct")
 }
 
 func (ch *Channel) sendGreeting(psid string) {
@@ -193,7 +193,9 @@ func (ch *Channel) sendGreeting(psid string) {
 		ctx, cancel := context.WithTimeout(ch.stopCtx, 15*time.Second)
 		defer cancel()
 		ch.botSentAt.Store(psid, time.Now())
-		if _, err := ch.graphClient.SendMessage(ctx, psid, ch.config.Sales.Greeting); err != nil {
+		p := fbsales.PersonaFor(psid)
+		text := strings.NewReplacer("{ten}", p.Name, "{xung}", p.Address).Replace(ch.config.Sales.Greeting)
+		if _, err := ch.graphClient.SendMessage(ctx, psid, text); err != nil {
 			slog.Warn("facebook sales: greeting not sent", "psid", psid, "error", err)
 			ch.handleAPIError(err)
 		}

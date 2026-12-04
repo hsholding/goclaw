@@ -79,7 +79,7 @@ func TestSalesAPersonFirstThenTheBot(t *testing.T) {
 
 	ch.handleMessagingEvent(ctx, WebhookEntry{ID: "111"}, MessagingEvent{Sender: FBUser{ID: "u1"}, Recipient: FBUser{ID: "111"},
 		Timestamp: ms(t0), Message: &IncomingMessage{MID: "m1", Text: "Dự án ở đâu?"}})
-	if m, ok := nextInbound(t, mb); !ok || m.Content != "Dự án ở đâu?" {
+	if m, ok := nextInbound(t, mb); !ok || !strings.HasSuffix(m.Content, "Dự án ở đâu?") || !strings.HasPrefix(m.Content, "[Em là: ") {
 		t.Fatalf("first message should go to the bot at once, got %v %q", ok, m.Content)
 	}
 	// A person answers from the inbox (echo with another app id).
