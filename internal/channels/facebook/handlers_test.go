@@ -490,8 +490,8 @@ func TestSendFirstInbox_OnceThenSkipped(t *testing.T) {
 		PageAccessToken: "t", AppSecret: "s", VerifyToken: "v",
 	}, mb, nil)
 
-	ch.sendFirstInbox(t.Context(), "user-1")
-	ch.sendFirstInbox(t.Context(), "user-1") // second call skipped
+	ch.sendFirstInbox(t.Context(), "user-1", "123_456")
+	ch.sendFirstInbox(t.Context(), "user-1", "123_789") // second call skipped
 
 	if sends != 1 {
 		t.Errorf("sends = %d, want 1 (second call deduped)", sends)

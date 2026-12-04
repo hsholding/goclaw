@@ -53,6 +53,11 @@ type Channel struct {
 	// Used to distinguish bot replies from admin replies in Graph API checks.
 	botSentAt sync.Map // chatID(string) → time.Time
 
+	// Sales-mode private replies to comments (see comment_sales.go).
+	commentFor        sync.Map // commentID → *commentInfo, until the private reply goes out
+	privateSent       sync.Map // commentID → time.Time: the one private reply was sent
+	personPostReplied sync.Map // "userID:postID" → time.Time of the last private reply claim
+
 	// postFetcher caches post content to enrich comment context.
 	postFetcher *PostFetcher
 
@@ -213,6 +218,9 @@ func (ch *Channel) Send(ctx context.Context, msg bus.OutboundMessage) error {
 	mode := msg.Metadata["fb_mode"]
 
 	switch mode {
+	case "private_reply":
+		return ch.sendPrivateReply(ctx, msg)
+
 	case "messenger":
 		sb := ch.sales()
 		if sb == nil && ch.adminRepliedRecently(msg.ChatID, time.Now()) {
@@ -262,7 +270,7 @@ func (ch *Channel) Send(ctx context.Context, msg bus.OutboundMessage) error {
 		if ch.config.Features.FirstInbox {
 			senderID := msg.Metadata["sender_id"]
 			if senderID != "" {
-				ch.sendFirstInbox(ctx, senderID)
+				ch.sendFirstInbox(ctx, senderID, commentID)
 			}
 		}
 	}
@@ -294,7 +302,12 @@ func (ch *Channel) handleAPIError(err error) {
 }
 
 // sendFirstInbox sends a one-time private DM after a comment reply (best-effort).
-func (ch *Channel) sendFirstInbox(ctx context.Context, senderID string) {
+// The commenter's feed id is not a Messenger PSID, so the DM goes as Meta's
+// private reply to the comment (once per comment); senderID only dedupes.
+func (ch *Channel) sendFirstInbox(ctx context.Context, senderID, commentID string) {
+	if commentID == "" {
+		return
+	}
 	if _, alreadySent := ch.firstInboxSent.LoadOrStore(senderID, struct{}{}); alreadySent {
 		return
 	}
@@ -302,7 +315,7 @@ func (ch *Channel) sendFirstInbox(ctx context.Context, senderID string) {
 	if message == "" {
 		message = "Cảm ơn bạn đã comment! Mình có thể hỗ trợ thêm qua tin nhắn riêng."
 	}
-	if _, err := ch.graphClient.SendMessage(ctx, senderID, message); err != nil {
+	if _, _, err := ch.graphClient.SendPrivateReply(ctx, commentID, message); err != nil {
 		slog.Warn("facebook: first inbox send failed", "sender_id", senderID, "err", err)
 		ch.firstInboxSent.Delete(senderID) // allow retry on next comment
 	}
@@ -337,6 +350,7 @@ func (ch *Channel) runDedupCleaner() {
 				}
 				return true
 			})
+			ch.cleanPrivateReplies(now)
 		}
 	}
 }

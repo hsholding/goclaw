@@ -38,6 +38,13 @@ func (ch *Channel) handleCommentEvent(ctx context.Context, entry WebhookEntry, c
 		return
 	}
 
+	// Sales mode: a fixed public line plus the page's one private reply.
+	// Off the webhook goroutine: it calls the Graph API.
+	if sb := ch.sales(); sb != nil {
+		go ch.salesComment(sb, change)
+		return
+	}
+
 	// Build message content — optionally enriched with post + thread context.
 	// Use stopCtx so inflight Graph API calls are cancelled when the channel stops.
 	content := change.Message
