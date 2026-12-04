@@ -196,3 +196,23 @@ func TestTheSubscriptionKeepsLeadgen(t *testing.T) {
 		}
 	}
 }
+
+// Trial mode: with an allow list, everyone else is left to the staff.
+func TestSalesTrialModeAnswersOnlyTesters(t *testing.T) {
+	cfg := facebookInstanceConfig{AllowFrom: []string{"tester"}}
+	cfg.Sales.Enabled = true
+	ch := newTestChannel(t, "111", cfg)
+	SetSalesBackend(&SalesBackend{Store: fbsales.NewStore(&memKV{}), Rules: fbsales.DefaultRules(time.UTC)})
+	t.Cleanup(func() { SetSalesBackend(nil) })
+	ctx := context.Background()
+	ch.handleMessagingEvent(ctx, WebhookEntry{ID: "111"}, MessagingEvent{Sender: FBUser{ID: "stranger"}, Recipient: FBUser{ID: "111"},
+		Timestamp: ms(time.Now()), Message: &IncomingMessage{MID: "x1", Text: "giá?"}})
+	if _, ok := nextInbound(t, ch.Bus()); ok {
+		t.Fatalf("a customer outside the trial list reached the bot")
+	}
+	ch.handleMessagingEvent(ctx, WebhookEntry{ID: "111"}, MessagingEvent{Sender: FBUser{ID: "tester"}, Recipient: FBUser{ID: "111"},
+		Timestamp: ms(time.Now()), Message: &IncomingMessage{MID: "x2", Text: "giá?"}})
+	if _, ok := nextInbound(t, ch.Bus()); !ok {
+		t.Fatalf("the tester did not reach the bot")
+	}
+}

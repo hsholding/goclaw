@@ -74,6 +74,13 @@ func (ch *Channel) salesMessaging(ctx context.Context, sb *SalesBackend, event M
 		return
 	}
 	psid := event.Sender.ID
+	// Trial mode: with allow_from set, only those people get the bot; everyone
+	// else is left to the staff exactly as before. Their id is logged so a
+	// tester can be added.
+	if !ch.IsAllowed(psid) {
+		slog.Info("facebook sales: trial mode, customer left to staff", "psid", psid)
+		return
+	}
 
 	ref := event.Referral
 	if ref == nil && event.Message != nil {

@@ -33,3 +33,14 @@ func newAKCartTool() *tools.AKCartTool {
 	}
 	return tools.NewAKCartTool(base, key)
 }
+
+// newAKGiaTool builds the customer-facing price tool from the same cart
+// settings as ak_cart, or nil when the cart is not connected.
+func newAKGiaTool(workspace string) *tools.AKGiaTool {
+	base := strings.TrimSpace(os.Getenv(AKCartBaseURLEnv))
+	key := strings.TrimSpace(os.Getenv(AKCartAPIKeyEnv))
+	if base == "" || key == "" || !antcrm.SafeBaseURL(base) {
+		return nil
+	}
+	return tools.NewAKGiaTool(base, key, workspace)
+}

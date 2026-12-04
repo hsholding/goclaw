@@ -656,6 +656,14 @@ func wireExtras(
 		toolsReg.Register(t)
 		slog.Info("ak cart tool registered")
 	}
+	// Facebook sales agent: customer-safe A&K prices and approved documents.
+	// Both are safe for strangers; the sales agent's tool list is what keeps
+	// Khởi Tâm's staff tools away from Messenger customers.
+	if t := newAKGiaTool(workspace); t != nil {
+		toolsReg.Register(t)
+		slog.Info("ak_gia tool registered")
+	}
+	toolsReg.Register(tools.NewSendDocumentsTool(workspace, ""))
 	// The A&K document HS Studio pulls; the owner approves it each morning.
 	if t := newHSStudioDocTool(stores.SystemConfigs); t != nil {
 		toolsReg.Register(t)

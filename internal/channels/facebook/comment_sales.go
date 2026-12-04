@@ -53,6 +53,12 @@ func (ch *Channel) salesComment(sb *SalesBackend, change ChangeValue) {
 	defer cancel()
 
 	text := strings.TrimSpace(change.Message)
+	// Trial mode: only commenters on the allow list (their feed id, which is
+	// not their Messenger id) are answered; the id is logged to add a tester.
+	if change.From.ID != "" && !ch.IsAllowed(change.From.ID) {
+		slog.Info("facebook sales: trial mode, comment left to staff", "from_id", change.From.ID, "comment_id", change.CommentID)
+		return
+	}
 	if change.CommentID == "" || change.From.ID == "" || !commentWorthAnswering(text) {
 		slog.Debug("facebook sales: comment not worth a private reply", "comment_id", change.CommentID)
 		return

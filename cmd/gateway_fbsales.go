@@ -7,12 +7,14 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/nextlevelbuilder/goclaw/internal/antcrm"
 	"github.com/nextlevelbuilder/goclaw/internal/bus"
 	"github.com/nextlevelbuilder/goclaw/internal/channels"
 	"github.com/nextlevelbuilder/goclaw/internal/channels/facebook"
 	"github.com/nextlevelbuilder/goclaw/internal/fbsales"
+	"github.com/nextlevelbuilder/goclaw/internal/fbsales/knowledge"
 	"github.com/nextlevelbuilder/goclaw/internal/store"
 )
 
@@ -20,6 +22,15 @@ import (
 // as "<channel>:<group chat id>" — the Zalo group "Admin A&K Tower", where anh
 // Thành, anh Pháp or chị Mai hand the lead out (owner's decision, 04/12/2026).
 const FBSalesReportEnv = "GOCLAW_FB_SALES_REPORT"
+
+// FBSalesAgentEnv is the agent that answers the fan page (default
+// "tu-van-fb"). Its TOOLS.md is kept in step with the A&K knowledge: the
+// owner-approved daily document plus Khởi Tâm's project notes, with every
+// staff-only part removed.
+const FBSalesAgentEnv = "GOCLAW_FB_SALES_AGENT"
+
+// fbSalesKnowledgeFile is the context file the knowledge is written to.
+const fbSalesKnowledgeFile = "TOOLS.md"
 
 // fbSalesKV pins the config store to the master tenant and reads a missing key
 // as empty, like the lead hand-out's store.
@@ -51,7 +62,7 @@ func (k fbSalesKV) List(ctx context.Context) (map[string]string, error) {
 
 // startFBSales installs the selling rules for Facebook pages that turn them on
 // in their channel config. Pages without "sales.enabled" are unaffected.
-func startFBSales(pgStores *store.Stores, msgBus *bus.MessageBus, channelMgr *channels.Manager) {
+func startFBSales(ctx context.Context, pgStores *store.Stores, msgBus *bus.MessageBus, channelMgr *channels.Manager) {
 	if pgStores == nil || pgStores.SystemConfigs == nil || msgBus == nil || channelMgr == nil {
 		return
 	}
@@ -79,6 +90,37 @@ func startFBSales(pgStores *store.Stores, msgBus *bus.MessageBus, channelMgr *ch
 		},
 	})
 	slog.Info("fbsales: selling rules ready for Facebook pages", "report_to", reportTo)
+	startFBSalesKnowledge(ctx, pgStores)
+}
+
+// startFBSalesKnowledge rebuilds the sales agent's knowledge every 15 minutes
+// and writes it when it changed. The agent's context cache picks it up
+// within its own refresh time.
+func startFBSalesKnowledge(ctx context.Context, pgStores *store.Stores) {
+	agentKey := strings.TrimSpace(os.Getenv(FBSalesAgentEnv))
+	if agentKey == "" {
+		agentKey = "tu-van-fb"
+	}
+	if pgStores.Agents == nil || pgStores.Memory == nil {
+		return
+	}
+	src := knowledge.NewStoreSource(pgStores.SystemConfigs, pgStores.Memory, pgStores.Agents, store.MasterTenantID, "khoi-tam")
+	r := knowledge.NewRefresher(src, 15*time.Minute, func(p knowledge.Pack) {
+		wctx := store.WithTenantID(ctx, store.MasterTenantID)
+		ag, err := pgStores.Agents.GetByKey(wctx, agentKey)
+		if err != nil || ag == nil {
+			slog.Warn("fbsales: the sales agent is not set up; knowledge not written", "agent", agentKey, "error", err)
+			return
+		}
+		content := "# TRI THỨC A&K TOWER\n\n{small}Tự cập nhật từ tài liệu dự án đã duyệt lúc " +
+			p.BuiltAt.In(antcrm.Zone).Format("15:04 02/01/2006") + ". Không sửa tay — sửa ở kho tri thức của Khởi Tâm.{/small}\n\n" + p.Markdown
+		if err := pgStores.Agents.SetAgentContextFile(wctx, ag.ID, fbSalesKnowledgeFile, content); err != nil {
+			slog.Warn("fbsales: knowledge not written", "error", err)
+			return
+		}
+		slog.Info("fbsales: sales agent knowledge updated", "agent", agentKey, "chars", len(content), "sources", len(p.Sources), "notes", p.Notes)
+	})
+	go r.Run(ctx)
 }
 
 // composeFBLead is the message the team reads in the group.
