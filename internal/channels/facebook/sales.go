@@ -31,6 +31,26 @@ func SetSalesBackend(b *SalesBackend) { salesBackend.Store(b) }
 
 const salesTick = 20 * time.Second
 
+// SalesPage is a running page with the selling rules on.
+type SalesPage struct {
+	PageID string
+	Name   string // the channel instance name
+}
+
+// SalesPages lists the running pages with sales enabled, for jobs outside
+// the channel such as the daily report.
+func SalesPages() []SalesPage {
+	globalRouter.mu.RLock()
+	defer globalRouter.mu.RUnlock()
+	var out []SalesPage
+	for id, ch := range globalRouter.instances {
+		if ch.config.Sales.Enabled {
+			out = append(out, SalesPage{PageID: id, Name: ch.Name()})
+		}
+	}
+	return out
+}
+
 func (ch *Channel) sales() *SalesBackend {
 	if !ch.config.Sales.Enabled {
 		return nil

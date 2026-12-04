@@ -290,7 +290,7 @@ func cellValue(v any) any {
 		return nil
 	case string:
 		return truncateRunes(x, exportExcelMaxCellRunes)
-	case float64, bool:
+	case float64, bool, int, int64:
 		return x
 	case json.Number:
 		if f, err := x.Float64(); err == nil {
@@ -405,4 +405,47 @@ func uniqueSheetName(name string, index int, used map[string]bool) string {
 	}
 	used[strings.ToLower(candidate)] = true
 	return candidate
+}
+
+// ExcelMimeType is the media type of the .xlsx files written here.
+const ExcelMimeType = exportExcelMime
+
+// ExcelSheet is one sheet for WriteExcelFile. Cells may be strings (always
+// stored as text, so a phone number keeps its leading 0), numbers, bools or
+// nil.
+type ExcelSheet struct {
+	Name    string
+	Headers []string
+	Rows    [][]any
+}
+
+// WriteExcelFile writes the sheets as a new workbook in dir, named after name
+// (sanitised; "x (2).xlsx" when "x.xlsx" exists — never an overwrite), and
+// returns its path. It is the export_excel writer for background jobs that
+// have no tool call to hang the file on.
+func WriteExcelFile(dir, name string, sheets []ExcelSheet) (string, error) {
+	if len(sheets) == 0 {
+		return "", errors.New("no sheets")
+	}
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return "", err
+	}
+	used := map[string]bool{}
+	out := make([]exportSheet, 0, len(sheets))
+	for i, s := range sheets {
+		out = append(out, exportSheet{
+			name:    uniqueSheetName(sanitizeSheetName(s.Name), i+1, used),
+			headers: s.Headers,
+			rows:    s.Rows,
+		})
+	}
+	path, err := reserveExportPath(dir, sanitizeExportFilename(name))
+	if err != nil {
+		return "", err
+	}
+	if _, err := writeExcelWorkbook(path, out); err != nil {
+		_ = os.Remove(path)
+		return "", err
+	}
+	return path, nil
 }
