@@ -17,7 +17,7 @@ import (
 func TestRefresherCallsOnChangeOnlyOnNewHash(t *testing.T) {
 	src := newFake()
 	var got []Pack
-	r := NewRefresher(src, time.Hour, func(p Pack) { got = append(got, p) })
+	r := NewRefresher(src, time.Hour, func(p Pack) error { got = append(got, p); return nil })
 	ctx := context.Background()
 
 	for i, want := range []bool{true, false} {
@@ -48,7 +48,7 @@ func TestRefresherRunStopsOnCancel(t *testing.T) {
 	src := newFake()
 	var mu sync.Mutex
 	calls := 0
-	r := NewRefresher(src, 5*time.Millisecond, func(Pack) { mu.Lock(); calls++; mu.Unlock() })
+	r := NewRefresher(src, 5*time.Millisecond, func(Pack) error { mu.Lock(); calls++; mu.Unlock(); return nil })
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { r.Run(ctx); close(done) }()
@@ -168,5 +168,27 @@ func TestStoreSource(t *testing.T) {
 	src = NewStoreSource(fakeConfigs{"hsstudio.kienthuc.ak-tower": string(state)}, mem, agents, uuid.Nil, "nobody")
 	if _, err := Build(ctx, src); err == nil {
 		t.Fatalf("want error for unknown agent")
+	}
+}
+
+// A pack the sink could not take (the agent did not exist yet) is offered
+// again on the next run instead of being remembered as delivered.
+func TestAFailedHandOverIsRetried(t *testing.T) {
+	src := newFake()
+	fail := true
+	var delivered int
+	r := NewRefresher(src, time.Hour, func(Pack) error {
+		if fail {
+			return errors.New("agent not found")
+		}
+		delivered++
+		return nil
+	})
+	if _, err := r.Refresh(context.Background()); err == nil {
+		t.Fatal("the failed hand-over was not reported")
+	}
+	fail = false
+	if changed, err := r.Refresh(context.Background()); err != nil || !changed || delivered != 1 {
+		t.Fatalf("want the same pack delivered on the next run, changed=%v err=%v delivered=%d", changed, err, delivered)
 	}
 }

@@ -13,15 +13,18 @@ import (
 type Refresher struct {
 	src      Source
 	every    time.Duration
-	onChange func(Pack)
+	onChange func(Pack) error
 
 	mu   sync.Mutex
 	last Pack
 }
 
 // NewRefresher rebuilds from src every interval (an hour when every <= 0)
-// and calls onChange with each pack whose Hash differs from the last one.
-func NewRefresher(src Source, every time.Duration, onChange func(Pack)) *Refresher {
+// and calls onChange with each pack whose Hash differs from the last one
+// handed on successfully. A pack onChange fails to take is offered again on
+// the next run, so a sink that was not ready yet (the agent not created) is
+// filled once it is.
+func NewRefresher(src Source, every time.Duration, onChange func(Pack) error) *Refresher {
 	if every <= 0 {
 		every = time.Hour
 	}
@@ -37,14 +40,19 @@ func (r *Refresher) Refresh(ctx context.Context) (bool, error) {
 	}
 	r.mu.Lock()
 	changed := p.Hash != r.last.Hash
-	if changed {
-		r.last = p
-	}
 	r.mu.Unlock()
-	if changed && r.onChange != nil {
-		r.onChange(p)
+	if !changed {
+		return false, nil
 	}
-	return changed, nil
+	if r.onChange != nil {
+		if err := r.onChange(p); err != nil {
+			return false, err
+		}
+	}
+	r.mu.Lock()
+	r.last = p
+	r.mu.Unlock()
+	return true, nil
 }
 
 // Current is the last pack built, the zero Pack before the first.

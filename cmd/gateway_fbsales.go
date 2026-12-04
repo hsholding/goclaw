@@ -105,20 +105,19 @@ func startFBSalesKnowledge(ctx context.Context, pgStores *store.Stores) {
 		return
 	}
 	src := knowledge.NewStoreSource(pgStores.SystemConfigs, pgStores.Memory, pgStores.Agents, store.MasterTenantID, "khoi-tam")
-	r := knowledge.NewRefresher(src, 15*time.Minute, func(p knowledge.Pack) {
+	r := knowledge.NewRefresher(src, 15*time.Minute, func(p knowledge.Pack) error {
 		wctx := store.WithTenantID(ctx, store.MasterTenantID)
 		ag, err := pgStores.Agents.GetByKey(wctx, agentKey)
 		if err != nil || ag == nil {
-			slog.Warn("fbsales: the sales agent is not set up; knowledge not written", "agent", agentKey, "error", err)
-			return
+			return fmt.Errorf("the sales agent %q is not set up: %v", agentKey, err)
 		}
 		content := "# TRI THỨC A&K TOWER\n\n{small}Tự cập nhật từ tài liệu dự án đã duyệt lúc " +
 			p.BuiltAt.In(antcrm.Zone).Format("15:04 02/01/2006") + ". Không sửa tay — sửa ở kho tri thức của Khởi Tâm.{/small}\n\n" + p.Markdown
 		if err := pgStores.Agents.SetAgentContextFile(wctx, ag.ID, fbSalesKnowledgeFile, content); err != nil {
-			slog.Warn("fbsales: knowledge not written", "error", err)
-			return
+			return fmt.Errorf("knowledge not written: %w", err)
 		}
 		slog.Info("fbsales: sales agent knowledge updated", "agent", agentKey, "chars", len(content), "sources", len(p.Sources), "notes", p.Notes)
+		return nil
 	})
 	go r.Run(ctx)
 }
