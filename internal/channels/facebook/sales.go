@@ -194,7 +194,7 @@ func (ch *Channel) sendGreeting(psid string) {
 		defer cancel()
 		ch.botSentAt.Store(psid, time.Now())
 		p := fbsales.PersonaFor(psid)
-		text := strings.NewReplacer("{ten}", p.Name, "{xung}", p.Address).Replace(ch.config.Sales.Greeting)
+		text := strings.NewReplacer("{ten}", p.Name).Replace(ch.config.Sales.Greeting)
 		if _, err := ch.graphClient.SendMessage(ctx, psid, text); err != nil {
 			slog.Warn("facebook sales: greeting not sent", "psid", psid, "error", err)
 			ch.handleAPIError(err)

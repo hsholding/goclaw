@@ -388,10 +388,10 @@ func WantsNoMore(text string) bool {
 // (04/12/2026); one is chosen per customer and kept for the whole conversation.
 type Persona struct {
 	Name    string // Pháp, Mai or Thành
-	Address string // how a customer addresses them: "anh" or "chị"
+	Gender  string // "nam" or "nữ" — the bot still calls itself "em"
 }
 
-var personas = []Persona{{"Pháp", "anh"}, {"Mai", "chị"}, {"Thành", "anh"}}
+var personas = []Persona{{"Pháp", "nam"}, {"Mai", "nữ"}, {"Thành", "nam"}}
 
 // PersonaFor picks the salesperson for a customer, the same every time.
 func PersonaFor(psid string) Persona {
@@ -401,5 +401,5 @@ func PersonaFor(psid string) Persona {
 // Header is the line put before every message handed to the bot so it knows
 // which salesperson it is in this conversation.
 func (p Persona) Header() string {
-	return "[Em là: " + p.Name + " (" + p.Address + ")]"
+	return "[Em là: " + p.Name + ", nhân viên kinh doanh " + p.Gender + "]"
 }
