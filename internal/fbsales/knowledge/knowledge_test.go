@@ -207,6 +207,9 @@ func TestBuildNoApproved(t *testing.T) {
 }
 
 func TestBuildSizeCap(t *testing.T) {
+	old := MaxChars
+	MaxChars = 60_000 // the fixtures are sized for this cap
+	t.Cleanup(func() { MaxChars = old })
 	row := "| A-99 | 2PN | 68 m² | hướng Đông Nam, view hồ điều hòa, ban công rộng |\n"
 	src := newFake()
 	src.set(LayoutPath, fxLayout+strings.Repeat(row, 900))

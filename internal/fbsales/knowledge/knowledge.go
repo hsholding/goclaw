@@ -23,7 +23,7 @@ import (
 )
 
 // MaxChars caps the pack. Over it, the lowest-priority material goes first.
-const MaxChars = 60_000
+var MaxChars = 140_000 // about 45k tokens; gpt-6.2-sol answers in seconds at this size
 
 // RulesHeading is where the approved document's do-not-say list goes, at the
 // top of the pack.
