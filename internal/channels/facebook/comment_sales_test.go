@@ -15,7 +15,7 @@ import (
 	"github.com/nextlevelbuilder/goclaw/internal/fbsales"
 )
 
-type graphCall struct {
+type salesGraphCall struct {
 	method, path string
 	body         map[string]any
 }
@@ -23,7 +23,7 @@ type graphCall struct {
 // fakeSalesGraph records every Graph call and answers like Meta does.
 type fakeSalesGraph struct {
 	mu     sync.Mutex
-	calls  []graphCall
+	calls  []salesGraphCall
 	thread string // JSON for GET /{comment}/comments
 }
 
@@ -32,7 +32,7 @@ func (f *fakeSalesGraph) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
 	_ = json.Unmarshal(raw, &body)
 	f.mu.Lock()
-	f.calls = append(f.calls, graphCall{r.Method, r.URL.Path, body})
+	f.calls = append(f.calls, salesGraphCall{r.Method, r.URL.Path, body})
 	thread := f.thread
 	f.mu.Unlock()
 	switch {
@@ -50,10 +50,10 @@ func (f *fakeSalesGraph) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (f *fakeSalesGraph) find(method, suffix string) []graphCall {
+func (f *fakeSalesGraph) find(method, suffix string) []salesGraphCall {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	var out []graphCall
+	var out []salesGraphCall
 	for _, c := range f.calls {
 		if c.method == method && strings.HasSuffix(c.path, suffix) {
 			out = append(out, c)
@@ -331,7 +331,7 @@ func TestCommentWorthAnswering(t *testing.T) {
 }
 
 func TestGraphSendPrivateReplyShape(t *testing.T) {
-	var got graphCall
+	var got salesGraphCall
 	gc := newFakeGraph(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
 		got.method, got.path = r.Method, r.URL.Path
