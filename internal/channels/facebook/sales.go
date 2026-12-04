@@ -114,12 +114,19 @@ func (ch *Channel) salesMessaging(ctx context.Context, sb *SalesBackend, event M
 		return
 	}
 
-	var first bool
+	var first, fromComment bool
 	var decision fbsales.Decision
 	var newPhone bool
+	var earlier []string
 	conv, err := sb.Store.Update(ctx, ch.pageID, psid, func(c *fbsales.Conversation) error {
 		markSource(c, ref)
 		first = c.FirstCustomerAt.IsZero()
+		// Answering the page's private reply to a comment: the page already
+		// spoke, so no greeting, and the bot is told what was said.
+		fromComment = first && !c.PrivateReplyAt.IsZero()
+		if fromComment {
+			earlier = append(earlier, c.Transcript...)
+		}
 		had := c.Phone
 		decision = sb.Rules.OnCustomer(c, text, now)
 		newPhone = had == "" && c.Phone != "" && !c.Reported
@@ -130,7 +137,7 @@ func (ch *Channel) salesMessaging(ctx context.Context, sb *SalesBackend, event M
 		decision = fbsales.AnswerNow
 	}
 
-	if first && ch.config.Sales.Greeting != "" && decision != fbsales.Silent {
+	if first && !fromComment && ch.config.Sales.Greeting != "" && decision != fbsales.Silent {
 		ch.sendGreeting(psid)
 	}
 	if newPhone && conv != nil {
@@ -138,6 +145,9 @@ func (ch *Channel) salesMessaging(ctx context.Context, sb *SalesBackend, event M
 	}
 	switch decision {
 	case fbsales.AnswerNow:
+		if fromComment && len(earlier) > 0 {
+			text = commentOriginNote(earlier) + "\n\n" + text
+		}
 		ch.forwardToBot(psid, text, key, "")
 	case fbsales.AnswerLater:
 		slog.Info("facebook sales: a person is on this conversation; waiting before answering",

@@ -80,6 +80,14 @@ func (s *Store) List(ctx context.Context, pageID string, now time.Time) ([]*Conv
 	var out []*Conversation
 	var errs []error
 	for k, raw := range all {
+		if strings.HasPrefix(k, replyPrefix+pageID+".") {
+			// Comment-reply claims: Meta's private-reply window is 7 days, so
+			// older claims can go.
+			if at, err := time.Parse(time.RFC3339, raw); err != nil || now.Sub(at) > replyKeep {
+				_ = s.kv.Delete(ctx, k)
+			}
+			continue
+		}
 		if !strings.HasPrefix(k, prefix) {
 			continue
 		}
@@ -99,4 +107,65 @@ func (s *Store) List(ctx context.Context, pageID string, now time.Time) ([]*Conv
 		out = append(out, c)
 	}
 	return out, errors.Join(errs...)
+}
+
+// Private replies to comments. Meta lets the page write privately once per
+// comment; the owner wants at most one per person per post a day. These
+// claims are kept apart from conversations because the commenter's PSID is
+// only known once the private reply has gone out.
+const (
+	replyPrefix = "fbsales.pr."
+	replyKeep   = 8 * 24 * time.Hour
+)
+
+func commentKey(pageID, commentID string) string {
+	return replyPrefix + pageID + ".c." + commentID
+}
+
+func personPostKey(pageID, userID, postID string) string {
+	return replyPrefix + pageID + ".u." + userID + "." + postID
+}
+
+// ClaimComment reserves the private reply to a comment. It is false when the
+// comment was already claimed, or when the same person (userID is the
+// commenter's id as the feed reports it) was claimed on the same post less
+// than `within` ago.
+func (s *Store) ClaimComment(ctx context.Context, pageID, commentID, userID, postID string, now time.Time, within time.Duration) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ck := commentKey(pageID, commentID)
+	raw, err := s.kv.Get(ctx, ck)
+	if err != nil {
+		return false, err
+	}
+	if raw != "" {
+		return false, nil
+	}
+	uk := ""
+	if userID != "" && postID != "" {
+		uk = personPostKey(pageID, userID, postID)
+		prev, err := s.kv.Get(ctx, uk)
+		if err != nil {
+			return false, err
+		}
+		if at, err := time.Parse(time.RFC3339, prev); err == nil && now.Sub(at) < within {
+			return false, nil
+		}
+	}
+	stamp := now.UTC().Format(time.RFC3339)
+	if err := s.kv.Set(ctx, ck, stamp); err != nil {
+		return false, err
+	}
+	if uk != "" {
+		if err := s.kv.Set(ctx, uk, stamp); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// CommentClaimed reports whether the page already took a comment.
+func (s *Store) CommentClaimed(ctx context.Context, pageID, commentID string) (bool, error) {
+	raw, err := s.kv.Get(ctx, commentKey(pageID, commentID))
+	return raw != "", err
 }

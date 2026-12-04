@@ -43,6 +43,10 @@ type salesConfig struct {
 	// Greeting goes out the moment a new customer writes, before the bot's
 	// own answer, so nobody waits on the model for the first word.
 	Greeting string `json:"greeting"`
+	// CommentReply is the short public line posted under a comment when the
+	// page answers it privately. Empty means defaultCommentReply. It is fixed
+	// text — no AI, no prices or phone numbers in public.
+	CommentReply string `json:"comment_reply,omitempty"`
 }
 
 // --- Webhook payloads ---

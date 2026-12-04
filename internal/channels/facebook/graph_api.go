@@ -174,6 +174,33 @@ func (g *GraphClient) SendMessage(ctx context.Context, recipientID, message stri
 	return result.MessageID, nil
 }
 
+// SendPrivateReply sends the page's one private Messenger message to the
+// author of a comment (Meta's "private reply"): recipient is the comment, not
+// a person. Meta allows one per comment, within 7 days of it. It returns the
+// PSID Meta assigns the commenter and the message ID; further messages need
+// the person to write back first.
+func (g *GraphClient) SendPrivateReply(ctx context.Context, commentID, message string) (recipientID, messageID string, err error) {
+	if err := validateFBID(commentID); err != nil {
+		return "", "", fmt.Errorf("facebook: private reply: %w", err)
+	}
+	body := map[string]any{
+		"recipient": map[string]string{"comment_id": commentID},
+		"message":   map[string]string{"text": message},
+	}
+	data, err := g.doRequest(ctx, http.MethodPost, "/me/messages", body)
+	if err != nil {
+		return "", "", err
+	}
+	var result struct {
+		RecipientID string `json:"recipient_id"`
+		MessageID   string `json:"message_id"`
+	}
+	if err := json.Unmarshal(data, &result); err != nil {
+		return "", "", fmt.Errorf("facebook: parse private reply result: %w", err)
+	}
+	return result.RecipientID, result.MessageID, nil
+}
+
 // GetUserName returns a Messenger user's name as the page sees it.
 func (g *GraphClient) GetUserName(ctx context.Context, psid string) (string, error) {
 	if err := validateFBID(psid); err != nil {

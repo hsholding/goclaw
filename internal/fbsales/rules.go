@@ -73,6 +73,12 @@ type Conversation struct {
 	Source string `json:"source"`
 	AdID   string `json:"ad_id,omitempty"`
 	PostID string `json:"post_id,omitempty"`
+	// CommentID and PrivateReplyAt are set when the page opened the
+	// conversation with its one private reply to a comment. Until the person
+	// writes back in Messenger, LastCustomerAt stays zero: Meta allows no
+	// further message, so nothing is chased and CanWrite says no.
+	CommentID      string    `json:"comment_id,omitempty"`
+	PrivateReplyAt time.Time `json:"private_reply_at,omitzero"`
 
 	FirstCustomerAt time.Time `json:"first_customer_at"`
 	// AdStartAt is the customer's first message after clicking an ad; Meta's
@@ -206,9 +212,26 @@ func (r Rules) CanWrite(c *Conversation, now time.Time) (ok, marketing bool) {
 	return false, false
 }
 
-// Chasing reports whether the customer is still someone to chase at all.
+// Chasing reports whether the customer is still someone to chase at all. A
+// conversation the page opened with a private reply to a comment is not, until
+// the person writes back: LastCustomerAt is zero until then.
 func (r Rules) Chasing(c *Conversation) bool {
 	return c.Phone == "" && !c.Stopped && !c.LastCustomerAt.IsZero()
+}
+
+// OnPrivateReply records the page's private reply to a comment, sent to the
+// commenter's PSID. The customer has not written in Messenger yet, so no
+// window opens and no chase starts.
+func (r Rules) OnPrivateReply(c *Conversation, postID, commentID string, now time.Time) {
+	if c.FirstCustomerAt.IsZero() && c.Source != "ad" {
+		c.Source = "comment"
+		if postID != "" {
+			c.PostID = postID
+		}
+	}
+	c.CommentID = commentID
+	c.PrivateReplyAt = now
+	c.LastBotAt = now
 }
 
 // NextChase is the next time to chase, or zero when there is none. It does
