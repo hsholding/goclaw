@@ -1018,6 +1018,26 @@ The bot app must have the `imbot` scope granted. The `disk` scope is **not** req
 
 ---
 
+## 17. Facebook Fan-Page Sales Mode
+
+A Facebook channel instance with `"sales": {"enabled": true}` runs the selling rules of `internal/fbsales` on Messenger (person-first hand-over, the chase, phone capture). Wiring is in `cmd/gateway_fbsales.go`; conversations are kept in `system_configs` (master tenant) under `fbsales.conv.<page>.<psid>`.
+
+| Env | Default | Meaning |
+|-----|---------|---------|
+| `GOCLAW_FB_SALES_REPORT` | — | `<channel>:<chatID>` of the group that hears about phone numbers and gets the daily report |
+| `GOCLAW_FB_SALES_AGENT` | `tu-van-fb` | Agent answering the page; its `TOOLS.md` is refreshed from the A&K knowledge |
+| `GOCLAW_FB_SALES_CATALOG` | `<workspace>/tu-van-fb/fb-hsholding/tai-lieu-gui-khach.json` | Documents the sales agent may send |
+| `GOCLAW_FB_SALES_DAILY_AT` | `08:00` | Company time (`antcrm.Zone`) the daily Excel report goes out; `off` disables |
+| `GOCLAW_FB_SALES_CRM` | off | `on` also enters a captured phone number into Ant CRM (option B) |
+| `GOCLAW_FB_SALES_CRM_SOURCE` | `Facebook Messenger` | Ant CRM source category for those customers |
+| `GOCLAW_FB_SALES_CRM_ACTOR` | — | HS person code the CRM records as entering the customer; required when `GOCLAW_FB_SALES_CRM=on` (missing → entry skipped and logged) |
+
+**Daily report.** Once a day per sales page (claim `fbsales.daily.<date>.<page>` in `system_configs`, so a restart never sends it twice; a gateway down at the set time still sends it up to 4 hours late), the gateway writes `<workspace>/exports/khach-facebook-<page>-<date>.xlsx` and posts it to the report group with a caption counting customers per status. Sheet "Khách hàng": one row per conversation — name, status (Đã có số / Bot đang bám đuổi / Chờ sale trả lời / Khách không muốn nhận tin / Hết khung Meta), phone (text), source, persona, first/last timestamps, chase count and next chase, Meta window, whether the number was reported, the customer's last 3 lines. Sheet "Tổng hợp": counts and the rules in plain Vietnamese. Pages with no conversations send nothing. If the file cannot be written or the send queue is full, the claim is released and the next minute retries.
+
+**Ant CRM entry (option B, off by default).** When on and Ant CRM is connected (`GOCLAW_ANTCRM_BASE_URL` / `GOCLAW_ANTCRM_API_KEY`), the phone report first calls `enter-by-phone` (Facebook name, source category in the profile) as the acting person, files a note (Facebook name, source + ad id, first contact, last transcript lines), records `crm_customer_id` / `crm_link` on the conversation so the customer is entered only once, and adds the CRM link to the group message. The CRM call is bounded to 20 s and any error is logged — the group report always goes out.
+
+---
+
 ## File Reference
 
 | Module | Path | Purpose |

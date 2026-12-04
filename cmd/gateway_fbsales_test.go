@@ -1,0 +1,149 @@
+package cmd
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/nextlevelbuilder/goclaw/internal/antcrm"
+	"github.com/nextlevelbuilder/goclaw/internal/bus"
+	"github.com/nextlevelbuilder/goclaw/internal/channels/facebook"
+	"github.com/nextlevelbuilder/goclaw/internal/fbsales"
+)
+
+type fbTestKV struct {
+	mu sync.Mutex
+	m  map[string]string
+}
+
+func (k *fbTestKV) Get(_ context.Context, key string) (string, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.m[key], nil
+}
+func (k *fbTestKV) Set(_ context.Context, key, v string) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.m == nil {
+		k.m = map[string]string{}
+	}
+	k.m[key] = v
+	return nil
+}
+func (k *fbTestKV) Delete(_ context.Context, key string) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	delete(k.m, key)
+	return nil
+}
+func (k *fbTestKV) List(_ context.Context) (map[string]string, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	out := map[string]string{}
+	for a, b := range k.m {
+		out[a] = b
+	}
+	return out, nil
+}
+
+func TestFBSalesCRMEntryIsOffByDefault(t *testing.T) {
+	client := antcrm.NewClient("https://crm.example.vn", "k")
+	t.Setenv(FBSalesCRMEnv, "")
+	t.Setenv(FBSalesCRMActorEnv, "HS0001")
+	if e := fbSalesCRMEntry(client); e != nil {
+		t.Fatal("the CRM entry must be off unless turned on")
+	}
+	if link := fbSalesEnterCRM(context.Background(), nil, nil, &fbsales.Conversation{Phone: "0912345678"}); link != "" {
+		t.Fatalf("off must not enter: %q", link)
+	}
+
+	t.Setenv(FBSalesCRMEnv, "on")
+	e := fbSalesCRMEntry(client)
+	if e == nil || e.Actor != "HS0001" || e.Source != "Facebook Messenger" {
+		t.Fatalf("on: %+v", e)
+	}
+	t.Setenv(FBSalesCRMSourceEnv, "FB Ads")
+	t.Setenv(FBSalesCRMActorEnv, "")
+	if e := fbSalesCRMEntry(client); e == nil || e.Source != "FB Ads" || e.Actor != "" {
+		t.Fatalf("source/actor from env: %+v", e)
+	}
+	if e := fbSalesCRMEntry(nil); e != nil {
+		t.Fatal("no CRM connection: the entry stays off")
+	}
+}
+
+func TestComposeFBLeadCarriesTheCRMLink(t *testing.T) {
+	c := &fbsales.Conversation{PSID: "p", Name: "An", Phone: "0912345678", Source: "inbox", FirstCustomerAt: time.Now()}
+	if strings.Contains(composeFBLead(c, ""), "Ant CRM") {
+		t.Fatal("no link when not entered")
+	}
+	if msg := composeFBLead(c, "https://crm.example.vn/k/1"); !strings.Contains(msg, "Đã vào Ant CRM: https://crm.example.vn/k/1") {
+		t.Fatalf("link missing:\n%s", msg)
+	}
+}
+
+func TestFBSalesDailyRunSendsTheWorkbookOnce(t *testing.T) {
+	ctx := context.Background()
+	zone := time.FixedZone("ICT", 7*3600)
+	rules := fbsales.DefaultRules(zone)
+	st := fbsales.NewStore(&fbTestKV{})
+	ws := t.TempDir()
+	page := facebook.SalesPage{PageID: "page1", Name: "HS Holding"}
+	at := func(s string) time.Time {
+		tm, _ := time.ParseInLocation("2006-01-02 15:04", s, zone)
+		return tm
+	}
+	var sent []bus.OutboundMessage
+	send := func(m bus.OutboundMessage) bool { sent = append(sent, m); return true }
+	run := func(now time.Time) bool {
+		return fbSalesDailyRun(ctx, st, rules, page, now, 8, 0, "zalo_personal", "g1", ws, send)
+	}
+
+	// No conversations: nothing goes out.
+	if run(at("2026-12-04 08:00")) || len(sent) != 0 {
+		t.Fatal("an empty page must send nothing")
+	}
+	if _, err := st.Update(ctx, "page1", "u1", func(c *fbsales.Conversation) error {
+		c.Name = "Lan"
+		rules.OnCustomer(c, "giá sao em, 0912345678", at("2026-12-04 20:00"))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if run(at("2026-12-05 07:59")) {
+		t.Fatal("sent before 08:00")
+	}
+	if !run(at("2026-12-05 08:00")) || len(sent) != 1 {
+		t.Fatalf("not sent at 08:00: %d", len(sent))
+	}
+	m := sent[0]
+	if m.Channel != "zalo_personal" || m.ChatID != "g1" || m.Metadata["group_id"] != "g1" {
+		t.Errorf("target = %+v", m)
+	}
+	if !strings.Contains(m.Content, "Tổng 1 khách") || !strings.Contains(m.Content, fbsales.StatusPhone+": 1") {
+		t.Errorf("caption = %s", m.Content)
+	}
+	if len(m.Media) != 1 || filepath.Dir(m.Media[0].URL) != filepath.Join(ws, "exports") ||
+		!strings.HasSuffix(m.Media[0].URL, ".xlsx") {
+		t.Fatalf("media = %+v", m.Media)
+	}
+	if _, err := os.Stat(m.Media[0].URL); err != nil {
+		t.Fatal(err)
+	}
+	if run(at("2026-12-05 08:01")) || run(at("2026-12-05 10:00")) || len(sent) != 1 {
+		t.Fatal("sent twice the same day")
+	}
+
+	// The queue is full: the claim is given back and the file removed.
+	full := func(bus.OutboundMessage) bool { return false }
+	if fbSalesDailyRun(ctx, st, rules, page, at("2026-12-06 08:00"), 8, 0, "zalo_personal", "g1", ws, full) {
+		t.Fatal("reported sent on a full queue")
+	}
+	if !run(at("2026-12-06 08:01")) || len(sent) != 2 {
+		t.Fatal("not retried after a full queue")
+	}
+}

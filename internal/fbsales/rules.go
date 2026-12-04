@@ -102,6 +102,14 @@ type Conversation struct {
 	PhoneAt time.Time `json:"phone_at,omitzero"`
 	Stopped bool      `json:"stopped,omitempty"` // the customer asked not to be written to
 
+	// Ant CRM entry (GOCLAW_FB_SALES_CRM=on): set once the phone number has
+	// been entered, so a later capture or a retried report never enters it
+	// again. CRMClaimAt marks an entry in progress.
+	CRMCustomerID string    `json:"crm_customer_id,omitempty"`
+	CRMLink       string    `json:"crm_link,omitempty"`
+	CRMEnteredAt  time.Time `json:"crm_entered_at,omitzero"`
+	CRMClaimAt    time.Time `json:"crm_claim_at,omitzero"`
+
 	// Chase bookkeeping.
 	Chases      int            `json:"chases,omitempty"`
 	LastChaseAt time.Time      `json:"last_chase_at,omitzero"`

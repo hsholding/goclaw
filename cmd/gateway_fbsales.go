@@ -19,6 +19,7 @@ import (
 	"github.com/nextlevelbuilder/goclaw/internal/fbsales/knowledge"
 	httpapi "github.com/nextlevelbuilder/goclaw/internal/http"
 	"github.com/nextlevelbuilder/goclaw/internal/store"
+	"github.com/nextlevelbuilder/goclaw/internal/tools"
 )
 
 // FBSalesReportEnv is where a Facebook customer's phone number is reported,
@@ -123,37 +124,208 @@ func fbSalesPages(instances store.ChannelInstanceStore) func(ctx context.Context
 	}
 }
 
+// FBSalesDailyAtEnv is when the daily Excel report of every sales page goes to
+// the report group, company time: "HH:MM", default "08:00"; "off" turns it
+// off (owner approved 04/12/2026). Sent once a day even across restarts
+// (claim "fbsales.daily.<date>.<page>" in system_configs); a gateway that was
+// down at that time still sends it up to 4 hours late, never later. Pages
+// with no conversations send nothing.
+const FBSalesDailyAtEnv = "GOCLAW_FB_SALES_DAILY_AT"
+
+// Option B (built 04/12/2026, OFF until the owner turns it on): also enter a
+// customer who leaves a phone number into Ant CRM.
+//
+//   - GOCLAW_FB_SALES_CRM: "on" enters the number; anything else (default)
+//     leaves Ant CRM alone and only the group report goes out.
+//   - GOCLAW_FB_SALES_CRM_SOURCE: the CRM source category, default
+//     "Facebook Messenger".
+//   - GOCLAW_FB_SALES_CRM_ACTOR: the HS person code the CRM records as entering
+//     the customer. Required when on; without it the entry is skipped and
+//     logged.
+//
+// The entry files a note (Facebook name, source and ad id, first contact,
+// the last transcript lines), is made once per customer (CRMCustomerID on
+// the conversation) and puts the CRM link in the group report. A CRM error
+// never stops the group report.
+const (
+	FBSalesCRMEnv       = "GOCLAW_FB_SALES_CRM"
+	FBSalesCRMSourceEnv = "GOCLAW_FB_SALES_CRM_SOURCE"
+	FBSalesCRMActorEnv  = "GOCLAW_FB_SALES_CRM_ACTOR"
+)
+
+// fbSalesCRMTimeout bounds the CRM entry so the group report is never held
+// up for long.
+const fbSalesCRMTimeout = 20 * time.Second
+
+// fbSalesCRMEntry builds the Ant CRM entry from the environment, or nil when
+// it is off. client is the gateway's CRM client (nil: not connected).
+func fbSalesCRMEntry(client *antcrm.Client) *fbsales.CRMEntry {
+	if !strings.EqualFold(strings.TrimSpace(os.Getenv(FBSalesCRMEnv)), "on") {
+		return nil
+	}
+	if client == nil {
+		slog.Warn("fbsales: Ant CRM entry is on but the gateway has no CRM connection; skipped", "env", FBSalesCRMEnv)
+		return nil
+	}
+	src := strings.TrimSpace(os.Getenv(FBSalesCRMSourceEnv))
+	if src == "" {
+		src = "Facebook Messenger"
+	}
+	actor := strings.TrimSpace(os.Getenv(FBSalesCRMActorEnv))
+	if actor == "" {
+		slog.Warn("fbsales: Ant CRM entry is on but no acting person is set; numbers will not be entered", "env", FBSalesCRMActorEnv)
+	}
+	return &fbsales.CRMEntry{Client: client, Actor: actor, Source: src, Zone: antcrm.Zone}
+}
+
 // startFBSales installs the selling rules for Facebook pages that turn them on
 // in their channel config. Pages without "sales.enabled" are unaffected.
-func startFBSales(ctx context.Context, pgStores *store.Stores, salesStore *fbsales.Store, msgBus *bus.MessageBus, channelMgr *channels.Manager) {
+func startFBSales(ctx context.Context, pgStores *store.Stores, salesStore *fbsales.Store, msgBus *bus.MessageBus, channelMgr *channels.Manager, workspace string) {
 	if salesStore == nil || msgBus == nil || channelMgr == nil {
 		return
 	}
 	reportTo := strings.TrimSpace(os.Getenv(FBSalesReportEnv))
 	channel, chatID, _ := strings.Cut(reportTo, ":")
+	st := salesStore
+	rules := fbSalesRules()
+	crm := fbSalesCRMEntry(newAntCRMClient())
 	facebook.SetSalesBackend(&facebook.SalesBackend{
-		Store: salesStore,
-		Rules: fbSalesRules(),
+		Store: st,
+		Rules: rules,
 		ReportPhone: func(ctx context.Context, pageName string, c *fbsales.Conversation) error {
 			if channel == "" || chatID == "" {
 				return fmt.Errorf("no report group set (%s)", FBSalesReportEnv)
 			}
+			link := fbSalesEnterCRM(ctx, crm, st, c)
 			tenantID, _ := channelMgr.ChannelTenantID(channel)
 			if !msgBus.TryPublishOutbound(bus.OutboundMessage{
 				Channel:  channel,
 				ChatID:   chatID,
-				Content:  composeFBLead(c),
+				Content:  composeFBLead(c, link),
 				TenantID: tenantID,
 				Metadata: map[string]string{"group_id": chatID},
 			}) {
 				return fmt.Errorf("the send queue is full")
 			}
-			slog.Info("fbsales: phone number reported", "page", pageName, "psid", c.PSID)
+			slog.Info("fbsales: phone number reported", "page", pageName, "psid", c.PSID, "crm", link != "")
 			return nil
 		},
 	})
-	slog.Info("fbsales: selling rules ready for Facebook pages", "report_to", reportTo)
+	slog.Info("fbsales: selling rules ready for Facebook pages", "report_to", reportTo, "crm_entry", crm != nil)
 	startFBSalesKnowledge(ctx, pgStores)
+	startFBSalesDaily(ctx, st, rules, msgBus, channelMgr, channel, chatID, workspace)
+}
+
+// fbSalesEnterCRM enters the customer into Ant CRM when that is on, and
+// returns the CRM link for the group report ("" when off or failed). It
+// never fails the report: errors are logged.
+func fbSalesEnterCRM(ctx context.Context, crm *fbsales.CRMEntry, st *fbsales.Store, c *fbsales.Conversation) string {
+	if crm == nil {
+		return ""
+	}
+	cctx, cancel := context.WithTimeout(ctx, fbSalesCRMTimeout)
+	defer cancel()
+	link, err := crm.Enter(cctx, st, c)
+	switch {
+	case errors.Is(err, fbsales.ErrNoCRMActor):
+		slog.Warn("fbsales: number not entered in Ant CRM: no acting person", "env", FBSalesCRMActorEnv, "psid", c.PSID)
+	case err != nil:
+		slog.Warn("fbsales: Ant CRM entry failed; the group report goes out anyway", "psid", c.PSID, "error", err)
+	case link != "":
+		slog.Info("fbsales: customer entered in Ant CRM", "psid", c.PSID, "customer", c.CRMCustomerID)
+	}
+	return link
+}
+
+// fbSalesDailyTick is how often the daily report checks whether it is due.
+const fbSalesDailyTick = time.Minute
+
+// startFBSalesDaily posts, once a day, an Excel file of every conversation of
+// each sales page to the report group.
+func startFBSalesDaily(ctx context.Context, st *fbsales.Store, rules fbsales.Rules, msgBus *bus.MessageBus,
+	channelMgr *channels.Manager, channel, chatID, workspace string) {
+	hour, minute, on, err := fbsales.ParseDailyAt(os.Getenv(FBSalesDailyAtEnv))
+	if err != nil {
+		slog.Warn("fbsales: daily report time not understood; report off", "env", FBSalesDailyAtEnv, "error", err)
+		return
+	}
+	if !on || channel == "" || chatID == "" || workspace == "" {
+		return
+	}
+	send := func(msg bus.OutboundMessage) bool {
+		msg.TenantID, _ = channelMgr.ChannelTenantID(channel)
+		return msgBus.TryPublishOutbound(msg)
+	}
+	go func() {
+		t := time.NewTicker(fbSalesDailyTick)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case now := <-t.C:
+				for _, p := range facebook.SalesPages() {
+					fbSalesDailyRun(ctx, st, rules, p, now, hour, minute, channel, chatID, workspace, send)
+				}
+			}
+		}
+	}()
+	slog.Info("fbsales: daily Excel report on", "at", fmt.Sprintf("%02d:%02d", hour, minute), "to", channel+":"+chatID)
+}
+
+// fbSalesDailyRun sends one page's daily report when it is due and not yet
+// sent today. It reports whether a file was queued.
+func fbSalesDailyRun(ctx context.Context, st *fbsales.Store, rules fbsales.Rules, p facebook.SalesPage, now time.Time,
+	hour, minute int, channel, chatID, workspace string, send func(bus.OutboundMessage) bool) bool {
+	date, due := fbsales.DailyDue(now, hour, minute, rules.Zone)
+	if !due {
+		return false
+	}
+	ctx = store.WithTenantID(ctx, store.MasterTenantID)
+	ok, err := st.ClaimDaily(ctx, date, p.PageID, now)
+	if err != nil {
+		slog.Warn("fbsales: daily report claim failed", "page", p.Name, "error", err)
+		return false
+	}
+	if !ok {
+		return false
+	}
+	st.PruneDaily(ctx, now)
+	convs, err := st.List(ctx, p.PageID, now)
+	if err != nil && len(convs) == 0 {
+		slog.Warn("fbsales: daily report: cannot read conversations", "page", p.Name, "error", err)
+		_ = st.ReleaseDaily(ctx, date, p.PageID)
+		return false
+	}
+	if len(convs) == 0 {
+		slog.Info("fbsales: daily report skipped, no conversations", "page", p.Name, "date", date)
+		return false // the claim stays: nothing to send today
+	}
+	sheets := rules.DailyReport(p.Name, convs, now)
+	xs := make([]tools.ExcelSheet, 0, len(sheets))
+	for _, s := range sheets {
+		xs = append(xs, tools.ExcelSheet{Name: s.Name, Headers: s.Headers, Rows: s.Rows})
+	}
+	path, err := tools.WriteExcelFile(filepath.Join(workspace, "exports"), "khach-facebook-"+p.Name+"-"+date, xs)
+	if err != nil {
+		slog.Warn("fbsales: daily report file not written", "page", p.Name, "error", err)
+		_ = st.ReleaseDaily(ctx, date, p.PageID)
+		return false
+	}
+	if !send(bus.OutboundMessage{
+		Channel:  channel,
+		ChatID:   chatID,
+		Content:  rules.DailyCaption(p.Name, convs, now),
+		Media:    []bus.MediaAttachment{{URL: path, ContentType: tools.ExcelMimeType}},
+		Metadata: map[string]string{"group_id": chatID},
+	}) {
+		slog.Warn("fbsales: daily report not queued (send queue full); retrying next minute", "page", p.Name)
+		_ = os.Remove(path)
+		_ = st.ReleaseDaily(ctx, date, p.PageID)
+		return false
+	}
+	slog.Info("fbsales: daily report sent", "page", p.Name, "date", date, "customers", len(convs), "file", path)
+	return true
 }
 
 // startFBSalesKnowledge rebuilds the sales agent's knowledge every 15 minutes
@@ -185,8 +357,9 @@ func startFBSalesKnowledge(ctx context.Context, pgStores *store.Stores) {
 	go r.Run(ctx)
 }
 
-// composeFBLead is the message the team reads in the group.
-func composeFBLead(c *fbsales.Conversation) string {
+// composeFBLead is the message the team reads in the group. crmLink is the
+// customer's Ant CRM page when option B entered them ("" otherwise).
+func composeFBLead(c *fbsales.Conversation, crmLink string) string {
 	var b strings.Builder
 	b.WriteString("📞 **Khách Facebook để lại số**")
 	name := c.Name
@@ -207,6 +380,9 @@ func composeFBLead(c *fbsales.Conversation) string {
 		b.WriteString("\n• Nguồn: nhắn trang")
 	}
 	fmt.Fprintf(&b, "\n• Nhắn lần đầu: %s", c.FirstCustomerAt.In(antcrm.Zone).Format("15:04 02/01"))
+	if crmLink != "" {
+		fmt.Fprintf(&b, "\n• Đã vào Ant CRM: %s", crmLink)
+	}
 	if len(c.Transcript) > 0 {
 		b.WriteString("\n\n**Trò chuyện gần nhất:**")
 		for _, line := range c.Transcript {

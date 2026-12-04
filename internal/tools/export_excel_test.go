@@ -111,3 +111,36 @@ func TestExportExcelRejectsBadInput(t *testing.T) {
 		})
 	}
 }
+
+func TestWriteExcelFileKeepsPhoneAsText(t *testing.T) {
+	dir := t.TempDir()
+	sheets := []ExcelSheet{
+		{Name: "Khách", Headers: []string{"Tên", "SĐT", "Số lần"}, Rows: [][]any{{"An", "0912345678", 3}}},
+		{Name: "Tổng hợp", Headers: []string{"Mục", "Giá trị"}, Rows: [][]any{{"Tổng", 1}}},
+	}
+	p1, err := WriteExcelFile(dir, "fb khach 04/12", sheets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p2, err := WriteExcelFile(dir, "fb khach 04/12", sheets)
+	if err != nil || p1 == p2 {
+		t.Fatalf("second write must get a new name: %s %s %v", p1, p2, err)
+	}
+	f, err := excelize.OpenFile(p1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	if got := f.GetSheetList(); len(got) != 2 || got[0] != "Khách" || got[1] != "Tổng hợp" {
+		t.Fatalf("sheets = %v", got)
+	}
+	if v, _ := f.GetCellValue("Khách", "B2"); v != "0912345678" {
+		t.Fatalf("phone = %q", v)
+	}
+	if typ, _ := f.GetCellType("Khách", "B2"); typ == excelize.CellTypeNumber {
+		t.Fatal("phone must be stored as text")
+	}
+	if v, _ := f.GetCellValue("Khách", "C2"); v != "3" {
+		t.Fatalf("count = %q", v)
+	}
+}

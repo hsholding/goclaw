@@ -1104,7 +1104,7 @@ func runGateway() {
 	startAntCRMTaskReminder(ctx, pgStores, msgBus, channelMgr)
 	startMotivation(ctx, pgStores, msgBus, channelMgr)
 	startLeads(ctx, pgStores, msgBus, channelMgr)
-	startFBSales(ctx, pgStores, fbSalesStore, msgBus, channelMgr)
+	startFBSales(ctx, pgStores, fbSalesStore, msgBus, channelMgr, workspace)
 	startCareAsk(ctx, pgStores, msgBus, channelMgr)
 	startHSStudioDoc(ctx, pgStores, msgBus, channelMgr)
 	startAntCRMMaintenance(ctx, deps.antCRMWebhook)
