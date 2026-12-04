@@ -1,0 +1,68 @@
+[
+  {
+    "key": "mat-bang-studio",
+    "title": "Mặt bằng căn Studio A.18.08 (42,5 m² thông thủy)",
+    "kind": "image",
+    "path": "dulieu/drive/CĂN DIEN HINH/STUDIO_AKIRA 01.png",
+    "when": "Khách hỏi căn studio, căn nhỏ, căn cho thuê hoặc muốn xem mặt bằng studio",
+    "tags": ["mat-bang", "studio"]
+  },
+  {
+    "key": "mat-bang-1pn",
+    "title": "Mặt bằng căn 1 phòng ngủ",
+    "kind": "image",
+    "path": "dulieu/drive/CĂN DIEN HINH/1PN_A-05.15.png",
+    "when": "Khách hỏi căn 1 phòng ngủ hoặc muốn xem mặt bằng 1PN",
+    "tags": ["mat-bang", "1pn"],
+    "_ghi_chu": "Tên tệp chưa xác nhận — kiểm tra thư mục CĂN DIEN HINH trên máy chủ và sửa lại trước khi dùng"
+  },
+  {
+    "key": "mat-bang-2pn",
+    "title": "Mặt bằng căn 2 phòng ngủ",
+    "kind": "image",
+    "path": "dulieu/drive/CĂN DIEN HINH/2PN_A-05.16.png",
+    "when": "Khách hỏi căn 2 phòng ngủ hoặc muốn xem mặt bằng 2PN",
+    "tags": ["mat-bang", "2pn"],
+    "_ghi_chu": "Tên tệp chưa xác nhận — kiểm tra thư mục CĂN DIEN HINH trên máy chủ và sửa lại trước khi dùng"
+  },
+  {
+    "key": "mat-bang-3pn",
+    "title": "Mặt bằng căn 3 phòng ngủ B.05.17",
+    "kind": "image",
+    "path": "dulieu/drive/CĂN DIEN HINH/3PN.png",
+    "when": "Khách hỏi căn 3 phòng ngủ, căn lớn cho gia đình hoặc muốn xem mặt bằng 3PN",
+    "tags": ["mat-bang", "3pn"]
+  },
+  {
+    "key": "gpxd",
+    "title": "Giấy phép xây dựng số 2294 (22/05/2025)",
+    "kind": "file",
+    "path": "tai-lieu/du-an/DA-001-ak-tower/01-phap-ly/DA-001_01-phap-ly_gpxd-2294-giay-phep-xay-dung_2025-05-22_v1.pdf",
+    "when": "Khách hỏi pháp lý, giấy phép xây dựng hoặc dự án có được phép xây chưa",
+    "tags": ["phap-ly"]
+  },
+  {
+    "key": "du-dieu-kien-ban-dot-1",
+    "title": "Thông báo 20623 — nhà ở đủ điều kiện bán đợt 1 (18/12/2025)",
+    "kind": "file",
+    "path": "tai-lieu/du-an/DA-001-ak-tower/01-phap-ly/DA-001_01-phap-ly_tb-20623-du-dieu-kien-ban-dot-1_2025-12-18_v1.pdf",
+    "when": "Khách hỏi dự án đã đủ điều kiện mở bán / được bán chưa (đợt 1)",
+    "tags": ["phap-ly", "mo-ban"]
+  },
+  {
+    "key": "du-dieu-kien-ban-dot-2",
+    "title": "Thông báo 25059 — nhà ở đủ điều kiện bán đợt 2 (13/07/2026)",
+    "kind": "file",
+    "path": "tai-lieu/du-an/DA-001-ak-tower/01-phap-ly/DA-001_01-phap-ly_tb-25059-du-dieu-kien-ban-dot-2_2026-07-13_v1.pdf",
+    "when": "Khách hỏi đủ điều kiện bán của các căn đợt 2",
+    "tags": ["phap-ly", "mo-ban"]
+  },
+  {
+    "key": "bao-lanh-agribank",
+    "title": "Cam kết bảo lãnh ngân hàng Agribank số 4318 (04/11/2025)",
+    "kind": "file",
+    "path": "tai-lieu/du-an/DA-001-ak-tower/01-phap-ly/DA-001_01-phap-ly_cam-ket-bao-lanh-agribank-4318_2025-11-04_v1.pdf",
+    "when": "Khách lo tiền đặt cọc / thanh toán có được ngân hàng bảo lãnh không",
+    "tags": ["phap-ly", "ngan-hang"]
+  }
+]

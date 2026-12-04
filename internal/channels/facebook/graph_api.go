@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"sync"
 	"time"
 )
 
@@ -33,6 +34,11 @@ type GraphClient struct {
 	httpClient      *http.Client
 	pageAccessToken string
 	pageID          string
+
+	// attachments caches Messenger attachment ids of uploaded files so the
+	// same brochure is uploaded once per process. Ids belong to the page,
+	// which is why the cache lives on the per-page client.
+	attachments sync.Map // attachmentCacheKey(string) → attachment id(string)
 }
 
 // NewGraphClient creates a new GraphClient for the given page.
@@ -211,6 +217,22 @@ var graphBackoffBase = 1 * time.Second
 // doRequest executes a Graph API call with retries on transient errors.
 // The page access token is passed via Authorization header (never in the URL).
 func (g *GraphClient) doRequest(ctx context.Context, method, path string, body any) ([]byte, error) {
+	var payload []byte
+	contentType := ""
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return nil, fmt.Errorf("facebook: marshal request: %w", err)
+		}
+		payload, contentType = b, "application/json"
+	}
+	return g.doRequestBody(ctx, g.httpClient, method, path, payload, contentType)
+}
+
+// doRequestBody is doRequest with an already-encoded body (JSON or
+// multipart). The same bytes are re-sent on each retry. A nil payload sends
+// no body.
+func (g *GraphClient) doRequestBody(ctx context.Context, client *http.Client, method, path string, payload []byte, contentType string) ([]byte, error) {
 	apiURL := fmt.Sprintf("%s/%s%s", graphAPIBase, graphAPIVersion, path)
 
 	for attempt := range maxRetries {
@@ -224,12 +246,8 @@ func (g *GraphClient) doRequest(ctx context.Context, method, path string, body a
 		}
 
 		var reqBody io.Reader
-		if body != nil {
-			b, err := json.Marshal(body)
-			if err != nil {
-				return nil, fmt.Errorf("facebook: marshal request: %w", err)
-			}
-			reqBody = bytes.NewReader(b)
+		if payload != nil {
+			reqBody = bytes.NewReader(payload)
 		}
 
 		req, err := http.NewRequestWithContext(ctx, method, apiURL, reqBody)
@@ -238,11 +256,11 @@ func (g *GraphClient) doRequest(ctx context.Context, method, path string, body a
 		}
 		// Pass token via header to avoid URL logging exposure.
 		req.Header.Set("Authorization", "Bearer "+g.pageAccessToken)
-		if body != nil {
-			req.Header.Set("Content-Type", "application/json")
+		if contentType != "" {
+			req.Header.Set("Content-Type", contentType)
 		}
 
-		resp, err := g.httpClient.Do(req)
+		resp, err := client.Do(req)
 		if err != nil {
 			if attempt < maxRetries-1 {
 				slog.Warn("facebook: api request error, retrying", "attempt", attempt+1, "err", err)

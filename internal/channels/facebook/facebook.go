@@ -3,9 +3,13 @@ package facebook
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"path"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -221,26 +225,40 @@ func (ch *Channel) Send(ctx context.Context, msg bus.OutboundMessage) error {
 			return nil
 		}
 
-		text := FormatForMessenger(msg.Content)
-		parts := splitMessage(text, messengerMaxChars)
 		sentAt := time.Now()
 		ch.botSentAt.Store(msg.ChatID, sentAt)
 		sentAny := false
-		for _, part := range parts {
-			if _, err := ch.graphClient.SendMessage(ctx, msg.ChatID, part); err != nil {
-				if !sentAny {
-					ch.botSentAt.Delete(msg.ChatID)
+		if strings.TrimSpace(msg.Content) != "" {
+			text := FormatForMessenger(msg.Content)
+			for _, part := range splitMessage(text, messengerMaxChars) {
+				if _, err := ch.graphClient.SendMessage(ctx, msg.ChatID, part); err != nil {
+					if !sentAny {
+						ch.botSentAt.Delete(msg.ChatID)
+					}
+					ch.handleAPIError(err)
+					return err
 				}
-				ch.handleAPIError(err)
-				return err
+				sentAny = true
+				ch.botSentAt.Store(msg.ChatID, time.Now())
 			}
-			sentAny = true
-			ch.botSentAt.Store(msg.ChatID, time.Now())
 		}
-		if sb != nil {
+		sentMedia, mediaErr := ch.sendMessengerMedia(ctx, msg.ChatID, msg.Media)
+		if len(sentMedia) > 0 {
+			sentAny = true
+		}
+		if !sentAny {
+			ch.botSentAt.Delete(msg.ChatID)
+			if mediaErr != nil {
+				return mediaErr
+			}
+		}
+		if sb != nil && sentAny {
 			if _, err := sb.Store.Update(ctx, ch.pageID, msg.ChatID, func(c *fbsales.Conversation) error {
 				sb.Rules.OnBot(c, time.Now())
 				c.Note("Bot", msg.Content)
+				for _, note := range sentMedia {
+					c.Note("Bot", note)
+				}
 				return nil
 			}); err != nil {
 				slog.Warn("facebook sales: cannot record a bot message", "error", err)
@@ -268,6 +286,66 @@ func (ch *Channel) Send(ctx context.Context, msg bus.OutboundMessage) error {
 	}
 
 	return nil
+}
+
+// sendMessengerMedia sends each file in order, its caption (if any) as a text
+// message just before it. A failed item is logged and skipped. It returns a
+// transcript note per file sent ("[gửi ảnh x.png]") and the last error.
+func (ch *Channel) sendMessengerMedia(ctx context.Context, psid string, media []bus.MediaAttachment) ([]string, error) {
+	var notes []string
+	var lastErr error
+	for _, m := range media {
+		if m.URL == "" {
+			continue
+		}
+		remote := strings.HasPrefix(m.URL, "https://") || strings.HasPrefix(m.URL, "http://")
+		name := filepath.Base(m.URL)
+		if remote {
+			name = path.Base(strings.SplitN(m.URL, "?", 2)[0])
+		}
+		if caption := strings.TrimSpace(m.Caption); caption != "" {
+			if _, err := ch.graphClient.SendMessage(ctx, psid, FormatForMessenger(caption)); err != nil {
+				slog.Warn("facebook: media caption not sent", "chat_id", psid, "file", name, "err", err)
+				ch.handleAPIError(err)
+				lastErr = err
+			} else {
+				ch.botSentAt.Store(psid, time.Now())
+			}
+		}
+		kind := AttachmentKind(mimeFor(m.ContentType, name))
+		var err error
+		if remote {
+			_, err = ch.graphClient.SendAttachmentURL(ctx, psid, kind, m.URL)
+		} else {
+			_, err = ch.graphClient.SendFile(ctx, psid, m.URL, name, m.ContentType)
+		}
+		if err != nil {
+			slog.Warn("facebook: media not sent", "chat_id", psid, "file", name, "err", err)
+			var ge *graphAPIError
+			if errors.As(err, &ge) {
+				ch.handleAPIError(err) // a missing or oversized file is not a page problem
+			}
+			lastErr = err
+			continue
+		}
+		ch.botSentAt.Store(psid, time.Now())
+		slog.Info("facebook: media sent", "chat_id", psid, "file", name, "kind", kind)
+		notes = append(notes, "[gửi "+attachmentWord(kind)+" "+name+"]")
+	}
+	return notes, lastErr
+}
+
+func attachmentWord(kind string) string {
+	switch kind {
+	case AttachmentImage:
+		return "ảnh"
+	case AttachmentVideo:
+		return "video"
+	case AttachmentAudio:
+		return "ghi âm"
+	default:
+		return "tệp"
+	}
 }
 
 // WebhookHandler returns the shared webhook path and the global router as handler.
