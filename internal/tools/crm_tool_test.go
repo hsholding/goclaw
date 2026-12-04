@@ -447,3 +447,25 @@ func TestACustomerCarriesTheCRMsShortLink(t *testing.T) {
 		t.Errorf("the reply does not carry the short link: %s", res.ForLLM)
 	}
 }
+
+// A long list is read page by page with the same filters, not by guessing at
+// phone prefixes: page 2 asks the CRM for the next fifteen.
+func TestALongListIsReadPageByPage(t *testing.T) {
+	s := newCRMServer(t)
+	s.body = `{"items":[{"id":"c1","fullName":"Khách A"}],"pagination":{"total":40,"hasMore":true}}`
+
+	res := crmTool(s).Execute(crmCtx("HS0006"), map[string]any{"action": "list", "page": float64(2)})
+	if res.IsError {
+		t.Fatalf("list failed: %s", res.ForLLM)
+	}
+	if !strings.Contains(s.lastQuery, "offset=15") {
+		t.Errorf("page 2 should ask for offset 15, sent %q", s.lastQuery)
+	}
+	if !strings.Contains(res.ForLLM, "page 3") {
+		t.Errorf("the result should point at the next page: %s", res.ForLLM)
+	}
+	crmTool(s).Execute(crmCtx("HS0006"), map[string]any{"action": "list"})
+	if strings.Contains(s.lastQuery, "offset") {
+		t.Errorf("the first page should send no offset, sent %q", s.lastQuery)
+	}
+}

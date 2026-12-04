@@ -73,6 +73,12 @@ func (t *CRMTool) Parameters() map[string]any {
 					"enter_by_phone: bring a phone number into the CRM. " +
 					"enter: bring a customer who has LEFT the CRM back into it, by id — only after asking them.",
 			},
+			"page": map[string]any{
+				"type": "integer",
+				"description": "For list: which page of results, 1 first. A list stops at " + fmt.Sprint(crmListLimit) +
+					" customers; when the result says more exist, ask for page 2, 3… with the same filters to read them all " +
+					"(for an export, a count per salesperson, anything that needs the whole list). Never split a list by phone prefix.",
+			},
 			"stage": map[string]any{
 				"type":        "string",
 				"description": "For set_stage: the pipeline step by name, for example \"đã báo giá\". Checked against the real list.",
@@ -212,6 +218,8 @@ func (t *CRMTool) list(ctx context.Context, person string, args map[string]any) 
 		Search: asString(args["search"]),
 		Limit:  crmListLimit,
 	}
+	pageNo := max(intArg(args, "page", 1), 1)
+	q.Offset = (pageNo - 1) * crmListLimit
 
 	// A colleague's name is resolved against the CRM staff list, and a name
 	// that matches two people is refused rather than guessed at — filing work
@@ -294,7 +302,11 @@ func (t *CRMTool) list(ctx context.Context, person string, args map[string]any) 
 	}
 	if page.Pagination.HasMore {
 		resp["shown"] = len(items)
-		resp["note"] = "only the first page is shown"
+		resp["page"] = pageNo
+		resp["note"] = fmt.Sprintf("page %d of the list; call list again with page %d and the same filters for the next %d", pageNo, pageNo+1, crmListLimit)
+	} else if pageNo > 1 {
+		resp["page"] = pageNo
+		resp["note"] = "last page"
 	}
 	if exited {
 		resp["say"] = "Tìm bình thường không ra vì những khách này ĐÃ RA khỏi CRM. " +

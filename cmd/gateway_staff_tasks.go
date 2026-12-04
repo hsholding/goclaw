@@ -410,6 +410,11 @@ func startAntCRMTaskReminder(ctx context.Context, pgStores *store.Stores, msgBus
 	if m, ok := clockEnv(TaskNudgeEveningEnv); ok {
 		reminder.Evening = m
 	}
+	// Looked at every minute, so the nudge at a deadline lands on the minute
+	// rather than up to five minutes late. Every other message is claimed in
+	// the ledger, so looking more often never repeats one.
+	reminder.Every = time.Minute
+	reminder.MorningPlan = morningPlanFromEnv()
 	go reminder.Run(ctx)
 }
 
@@ -564,4 +569,46 @@ func antCRMAsker(msgBus *bus.MessageBus, channelMgr *channels.Manager, contacts 
 		}
 		return nil
 	}
+}
+
+// Morning plan trial (owner approved 04/12/2026, item CD-2611-0819): every
+// morning Monday to Saturday each person is asked for the day's plan, and
+// the boss gets the managers' plans. It runs until _UNTIL and is off when
+// _AT or _UNTIL is unset.
+const (
+	TaskMorningPlanAtEnv       = "GOCLAW_TASK_MORNING_PLAN_AT"
+	TaskMorningPlanReportAtEnv = "GOCLAW_TASK_MORNING_PLAN_REPORT_AT"
+	TaskMorningPlanFromEnv     = "GOCLAW_TASK_MORNING_PLAN_FROM"
+	TaskMorningPlanUntilEnv    = "GOCLAW_TASK_MORNING_PLAN_UNTIL"
+	TaskMorningPlanAskOnEnv    = "GOCLAW_TASK_MORNING_PLAN_ASK_ON"
+	TaskMorningPlanBossEnv     = "GOCLAW_TASK_MORNING_PLAN_BOSS"
+	TaskMorningPlanManagersEnv = "GOCLAW_TASK_MORNING_PLAN_MANAGERS"
+	TaskMorningPlanOwnerEnv    = "GOCLAW_TASK_MORNING_PLAN_OWNER"
+)
+
+func morningPlanFromEnv() *antcrm.MorningPlan {
+	at, ok := clockEnv(TaskMorningPlanAtEnv)
+	until := strings.TrimSpace(os.Getenv(TaskMorningPlanUntilEnv))
+	if !ok || len(until) != len("2006-01-02") {
+		return nil
+	}
+	m := &antcrm.MorningPlan{
+		At:    at,
+		From:  strings.TrimSpace(os.Getenv(TaskMorningPlanFromEnv)),
+		Until: until,
+		AskOn: strings.TrimSpace(os.Getenv(TaskMorningPlanAskOnEnv)),
+		Boss:  strings.TrimSpace(os.Getenv(TaskMorningPlanBossEnv)),
+		Owner: strings.TrimSpace(os.Getenv(TaskMorningPlanOwnerEnv)),
+	}
+	m.ReportAt = at + 90
+	if r, ok := clockEnv(TaskMorningPlanReportAtEnv); ok {
+		m.ReportAt = r
+	}
+	for code := range strings.SplitSeq(os.Getenv(TaskMorningPlanManagersEnv), ",") {
+		if code = strings.TrimSpace(code); code != "" {
+			m.Managers = append(m.Managers, code)
+		}
+	}
+	slog.Info("antcrm task reminder: morning plan on", "at", at, "from", m.From, "until", until, "boss", m.Boss, "managers", m.Managers)
+	return m
 }

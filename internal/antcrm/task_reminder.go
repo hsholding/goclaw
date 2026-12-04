@@ -55,6 +55,10 @@ type TaskReminder struct {
 	// that was down at 14:00 should catch up at 14:20, not at 19:00.
 	Window time.Duration
 
+	// MorningPlan, when set, asks people for the day's plan each morning.
+	// Nil leaves it off.
+	MorningPlan *MorningPlan
+
 	now           func() time.Time
 	lastWarn      time.Time
 	lastNoManager time.Time
@@ -148,9 +152,13 @@ func (r *TaskReminder) Sweep(ctx context.Context) {
 			return digest
 		}
 
-		if p.DueSoonCount > 0 {
+		// Today's list is read too: a timed task whose hour has just come
+		// moves out of "due soon" and into today's, marked overdue, and the
+		// nudge at the deadline itself has to find it there.
+		if p.DueSoonCount > 0 || p.TodayCount > 0 {
 			r.dueSoon(ctx, p.PersonCode, load(), now)
 		}
+		r.morningPlan(ctx, p, now, date, inWindow)
 		// A clock left running for four hours: ask whether they are still
 		// at it. Asked from here rather than from the CRM's event, so one
 		// lost delivery does not cost somebody their afternoon's hours.
@@ -189,6 +197,7 @@ func (r *TaskReminder) Sweep(ctx context.Context) {
 			r.evening(ctx, p.PersonCode, date, load())
 		}
 	}
+	r.morningPlanReport(ctx, all.People, now, date, inWindow)
 }
 
 // deadlinesOnly is what is left when the CRM's day summary cannot be read —
@@ -221,16 +230,31 @@ func (r *TaskReminder) deadlinesOnly(ctx context.Context, now time.Time) {
 	}
 }
 
-// dueSoon nudges ahead of each timed deadline. The deadline is part of the
-// key, so moving a task earns a fresh nudge and leaving it alone never
-// nudges twice.
+// dueSoon nudges twice for each timed deadline: once ahead of it, and once
+// when the hour itself comes, marked important. The deadline is part of
+// each key, so moving a task earns fresh nudges and leaving it alone never
+// repeats one.
 func (r *TaskReminder) dueSoon(ctx context.Context, person string, d *TaskDigest, now time.Time) {
-	for _, t := range d.DueSoon {
-		if t.DueAt == nil || t.Closed() {
+	seen := map[string]bool{}
+	for _, t := range append(append([]Task{}, d.DueSoon...), d.Today...) {
+		if t.DueAt == nil || !t.HasTime || t.Closed() || seen[t.ID] {
 			continue
 		}
+		seen[t.ID] = true
 		left := t.DueAt.Sub(now)
-		if left > r.Lead || left < -r.Every {
+		if left <= 0 && left > -r.Every {
+			r.once(ctx, fmt.Sprintf("task:duenow:%s:%d", t.ID, t.DueAt.Unix()), "task_due_now", person, func() string {
+				var b strings.Builder
+				fmt.Fprintf(&b, "🔴 **QUAN TRỌNG — ĐẾN HẠN** việc %s (%s)", taskLabel(t), t.DueAt.In(Zone).Format("15:04"))
+				if t.AssignedBy != nil && t.AssignedBy.FullName != "" {
+					fmt.Fprintf(&b, "\n{small}%s giao{/small}", Clean(t.AssignedBy.FullName, maxNameLen))
+				}
+				b.WriteString("\n{small}Xong thì nhắn em \"việc " + taskNo(t) + " xong\"; cần thêm thời gian thì nhắn em dời hạn.{/small}")
+				return b.String()
+			})
+			continue
+		}
+		if left > r.Lead || left <= 0 {
 			continue
 		}
 		r.once(ctx, fmt.Sprintf("task:due:%s:%d", t.ID, t.DueAt.Unix()), "task_due_soon", person, func() string {
@@ -656,3 +680,100 @@ func parseClock(s string) (int, bool) {
 }
 
 func clockOf(minutes int) string { return fmt.Sprintf("%02d:%02d", minutes/60, minutes%60) }
+
+// MorningPlan asks people every morning, Monday to Saturday, to send the
+// day's plan, and gives the boss the managers' plans an hour later. The owner
+// approved it as a trial: it stops by itself after Until, and on AskOn the
+// owner is asked whether to keep it.
+type MorningPlan struct {
+	At       int      // minutes past midnight, company time
+	ReportAt int      // when the boss hears the managers' plans
+	From     string   // first day it runs, YYYY-MM-DD; empty means already on
+	Until    string   // last day it runs, YYYY-MM-DD
+	AskOn    string   // the day the owner is asked whether to keep it
+	Boss     string   // person code who receives the managers' plans
+	Managers []string // person codes who report to the boss
+	Owner    string   // person code asked on AskOn
+}
+
+func (m *MorningPlan) on(now time.Time, date string) bool {
+	return m != nil && now.Weekday() != time.Sunday && date >= m.From && date <= m.Until
+}
+
+func (m *MorningPlan) isManager(person string) bool {
+	for _, code := range m.Managers {
+		if strings.EqualFold(code, person) {
+			return true
+		}
+	}
+	return false
+}
+
+// morningPlan asks one person for the day's plan, once.
+func (r *TaskReminder) morningPlan(ctx context.Context, p PersonFlags, now time.Time, date string, inWindow func(int) bool) {
+	m := r.MorningPlan
+	if !m.on(now, date) || !inWindow(m.At) || strings.EqualFold(p.PersonCode, m.Boss) {
+		return
+	}
+	r.once(ctx, fmt.Sprintf("task:morningplan:%s:%s", p.PersonCode, date), "task_morning_plan", p.PersonCode, func() string {
+		return composeMorningPlan(p, m.isManager(p.PersonCode), clockOf(m.ReportAt))
+	})
+}
+
+func composeMorningPlan(p PersonFlags, manager bool, reportAt string) string {
+	var b strings.Builder
+	b.WriteString("☀️ Chào buổi sáng! Anh/chị nhắn em **kế hoạch làm việc hôm nay** nhé, em ghi lên Ant CRM ngay.")
+	b.WriteString("\nVí dụ: \"9h gọi lại khách A, 14h đưa khách B xem nhà mẫu, 16h gửi báo giá căn 2PN\".")
+	if manager {
+		fmt.Fprintf(&b, "\n{small}Kế hoạch của quản lý em tổng hợp gửi anh Pháp lúc %s để anh giao việc.{/small}", reportAt)
+	}
+	if p.OverdueCount > 0 {
+		fmt.Fprintf(&b, "\n{small}Đang có %d việc trễ từ trước — nhắn /viectre để xem.{/small}", p.OverdueCount)
+	}
+	return b.String()
+}
+
+// morningPlanReport sends the boss the managers' plans, and on AskOn asks
+// the owner whether the trial goes on.
+func (r *TaskReminder) morningPlanReport(ctx context.Context, people []PersonFlags, now time.Time, date string, inWindow func(int) bool) {
+	m := r.MorningPlan
+	if m == nil {
+		return
+	}
+	if date == m.AskOn && m.Owner != "" && inWindow(8*60) {
+		r.once(ctx, "task:morningplan:ask:"+date, "task_morning_plan_ask", m.Owner, func() string {
+			return "🗳️ **Hết 7 ngày thử** nhắc kế hoạch làm việc lúc " + clockOf(m.At) +
+				" (mục CD-2611-0819 anh Pháp đề xuất).\nAnh muốn **áp dụng tiếp** hay **dừng**? Anh trả lời em, em ghi vào danh sách chờ duyệt để kỹ thuật bật lại." +
+				"\n{small}Từ ngày " + m.Until[8:10] + "/" + m.Until[5:7] + " lịch này đã tự dừng.{/small}"
+		})
+	}
+	if !m.on(now, date) || m.Boss == "" || len(m.Managers) == 0 || !inWindow(m.ReportAt) {
+		return
+	}
+	names := map[string]string{}
+	for _, p := range people {
+		names[strings.ToUpper(p.PersonCode)] = p.FullName
+	}
+	r.once(ctx, "task:morningplan:report:"+date, "task_morning_plan_report", m.Boss, func() string {
+		var b strings.Builder
+		fmt.Fprintf(&b, "📋 **Kế hoạch hôm nay của quản lý** (%s)", now.Format("02/01"))
+		for _, code := range m.Managers {
+			name := names[strings.ToUpper(code)]
+			if name == "" {
+				name = code
+			}
+			fmt.Fprintf(&b, "\n\n**%s**", Clean(name, maxNameLen))
+			d, err := r.Client.Digest(ctx, code, date)
+			if err != nil {
+				b.WriteString("\n{small}Em chưa đọc được sổ việc của người này.{/small}")
+				continue
+			}
+			if len(d.Today) == 0 {
+				b.WriteString("\n{red}Chưa lên việc cho hôm nay{/red}")
+				continue
+			}
+			writeTaskLines(&b, byPriority(d.Today))
+		}
+		return b.String()
+	})
+}
