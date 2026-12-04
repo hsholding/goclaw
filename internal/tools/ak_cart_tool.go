@@ -248,7 +248,14 @@ const akCartFooter = "\nPrices are the developer's list prices and do NOT includ
 	"Quote the before-VAT price and say so. \"Internal\" lines are for staff only — never pass them to a customer.\n"
 
 func (t *AKCartTool) fetch(ctx context.Context, q url.Values) (*akCartResponse, *Result) {
-	endpoint := t.baseURL + "/api/v1/cart"
+	return fetchAKCart(ctx, t.client, t.baseURL, t.apiKey, q)
+}
+
+// fetchAKCart reads GET <base>/api/v1/cart with the gateway's key. It is
+// shared by ak_cart (staff) and ak_gia (customers); the error results are
+// written for the model and never carry the key.
+func fetchAKCart(ctx context.Context, client *http.Client, baseURL, apiKey string, q url.Values) (*akCartResponse, *Result) {
+	endpoint := baseURL + "/api/v1/cart"
 	if enc := q.Encode(); enc != "" {
 		endpoint += "?" + enc
 	}
@@ -256,10 +263,10 @@ func (t *AKCartTool) fetch(ctx context.Context, q url.Values) (*akCartResponse, 
 	if err != nil {
 		return nil, ErrorResult("ak_cart: could not build the request")
 	}
-	req.Header.Set("Authorization", "Bearer "+t.apiKey)
+	req.Header.Set("Authorization", "Bearer "+apiKey)
 	req.Header.Set("Accept", "application/json")
 
-	resp, err := t.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		// The error text can carry the URL but never the key (it is a header).
 		slog.Warn("ak_cart: request failed", "error", err)
@@ -293,15 +300,9 @@ func (t *AKCartTool) writeHeader(b *strings.Builder, cart *akCartResponse) {
 		project = "A&K TOWER"
 	}
 	fmt.Fprintf(b, "%s — live cart.", project)
-	stale := cart.Source.Closed || !cart.Source.OK
-	if synced, err := time.Parse(time.RFC3339, cart.SyncedAt); err == nil {
-		age := t.now().Sub(synced)
+	synced, hasSync, stale := akCartFreshness(cart, t.now())
+	if hasSync {
 		fmt.Fprintf(b, " Data from the developer's CRM as of %s.", synced.In(time.Local).Format("15:04 02/01/2006"))
-		if age > akCartStaleAfter {
-			stale = true
-		}
-	} else {
-		stale = true
 	}
 	if stale {
 		b.WriteString("\nWARNING: this data may be out of date (the developer's cart is closed or the last sync is old). " +
@@ -315,6 +316,21 @@ func (t *AKCartTool) writeHeader(b *strings.Builder, cart *akCartResponse) {
 		fmt.Fprintf(b, "; %s %d/%d open", tw.Name, tw.Available, tw.Total)
 	}
 	b.WriteString(".\n")
+}
+
+// akCartFreshness reads when the cart was last synced and whether its
+// figures may have moved: the developer's cart is closed or unreachable, the
+// sync time is missing, or it is older than akCartStaleAfter.
+func akCartFreshness(cart *akCartResponse, now time.Time) (synced time.Time, hasSync, stale bool) {
+	stale = cart.Source.Closed || !cart.Source.OK
+	synced, err := time.Parse(time.RFC3339, cart.SyncedAt)
+	if err != nil {
+		return time.Time{}, false, true
+	}
+	if now.Sub(synced) > akCartStaleAfter {
+		stale = true
+	}
+	return synced, true, stale
 }
 
 // filterAKUnits applies the filters the API does not have. Unless every

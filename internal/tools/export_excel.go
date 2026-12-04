@@ -358,10 +358,15 @@ func sanitizeExportFilename(name string) string {
 // reserveExportPath picks a free name — "x.xlsx", then "x (2).xlsx"… — and
 // creates it exclusively so two runs cannot claim the same file.
 func reserveExportPath(dir, base string) (string, error) {
+	return reserveExportPathExt(dir, base, ".xlsx")
+}
+
+// reserveExportPathExt is reserveExportPath for any extension (".png"…).
+func reserveExportPathExt(dir, base, ext string) (string, error) {
 	for n := 1; n <= 100; n++ {
-		name := base + ".xlsx"
+		name := base + ext
 		if n > 1 {
-			name = fmt.Sprintf("%s (%d).xlsx", base, n)
+			name = fmt.Sprintf("%s (%d)%s", base, n, ext)
 		}
 		path := filepath.Join(dir, name)
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
