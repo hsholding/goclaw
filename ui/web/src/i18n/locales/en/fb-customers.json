@@ -1,0 +1,64 @@
+{
+  "title": "Facebook customers",
+  "description": "Fan-page customers the Facebook sales bot is talking to, with their status and chase schedule.",
+  "searchPlaceholder": "Search name, phone, PSID, ad…",
+  "choosePage": "Choose a page",
+  "status": {
+    "all": "All",
+    "has_phone": "Left a phone",
+    "chasing": "Chasing",
+    "waiting_staff": "Waiting for staff",
+    "stopped": "Asked to stop",
+    "out_of_window": "Out of window"
+  },
+  "columns": {
+    "name": "Name",
+    "status": "Status",
+    "phone": "Phone",
+    "source": "Source",
+    "persona": "Persona",
+    "firstContact": "First contact",
+    "lastCustomer": "Last customer msg",
+    "lastStaff": "Last staff msg",
+    "chases": "Chases",
+    "nextChase": "Next chase",
+    "inWindow": "In window"
+  },
+  "source": {
+    "ad": "Messenger ad",
+    "comment": "Post comment",
+    "inbox": "Page inbox"
+  },
+  "speaker": {
+    "customer": "Customer",
+    "bot": "Bot",
+    "staff": "Staff",
+    "viaComment": "(comment)"
+  },
+  "detail": {
+    "persona": "Talks to: {{name}}",
+    "ad": "ad {{id}}",
+    "reported": "Reported to the group",
+    "lastBot": "Last bot msg",
+    "lastChase": "last {{at}}",
+    "windowEnds": "until {{at}}",
+    "marketing": "Marketing opt-in",
+    "answerAt": "Bot answers at",
+    "transcript": "Conversation",
+    "noTranscript": "No messages kept yet.",
+    "pending": "Waiting for an answer",
+    "transcriptNote": "Only the last 12 lines are kept."
+  },
+  "copyPhone": "Copy phone number",
+  "unknownName": "(no name yet)",
+  "yes": "Yes",
+  "no": "No",
+  "loading": "Loading…",
+  "partial": "Some records could not be read and are not shown.",
+  "emptyTitle": "No customers yet",
+  "emptyDescription": "Customers appear here once they message the page.",
+  "noMatchTitle": "No matching customers",
+  "noMatchDescription": "Try another status or search.",
+  "noPageTitle": "No page sells on Facebook",
+  "noPageDescription": "Turn on sales (sales.enabled) on a Facebook channel to see its customers here."
+}

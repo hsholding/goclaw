@@ -760,6 +760,12 @@ func runGateway() {
 	// Register all RPC methods
 	server.SetLogTee(logTee)
 	server.SetRuntimeLogsHandler(httpapi.NewRuntimeLogsHandler(logTee))
+	// Facebook sales: one conversation store shared by the dashboard's
+	// customer list and the selling rules started below.
+	fbSalesStore := newFBSalesStore(pgStores)
+	if fbSalesStore != nil {
+		server.AddFBSalesHandler(httpapi.NewFBSalesHandler(fbSalesStore, fbSalesRules(), fbSalesPages(pgStores.ChannelInstances)))
+	}
 	pairingMethods, heartbeatMethods, chatMethods, cfgPermsMethods := registerAllMethods(server, agentRouter, pgStores.Sessions, pgStores.Tracing, pgStores.RunTimeline, pgStores.Cron, pgStores.Pairing, cfg, cfgPath, workspace, dataDir, msgBus, execApprovalMgr, pgStores.Agents, pgStores.Skills, pgStores.ConfigSecrets, pgStores.Teams, pgStores.AgentLinks, contextFileInterceptor, logTee, pgStores.Heartbeats, pgStores.ConfigPermissions, pgStores.SystemConfigs, pgStores.Tenants, pgStores.SkillTenantCfgs, audioMgr, usageCapSvc, providerRegistry, teamWorkEmbedder)
 
 	// Phase 3: Agent hooks RPC methods (hooks.list/create/update/delete/toggle/test/history).
@@ -1098,7 +1104,7 @@ func runGateway() {
 	startAntCRMTaskReminder(ctx, pgStores, msgBus, channelMgr)
 	startMotivation(ctx, pgStores, msgBus, channelMgr)
 	startLeads(ctx, pgStores, msgBus, channelMgr)
-	startFBSales(ctx, pgStores, msgBus, channelMgr)
+	startFBSales(ctx, pgStores, fbSalesStore, msgBus, channelMgr)
 	startCareAsk(ctx, pgStores, msgBus, channelMgr)
 	startHSStudioDoc(ctx, pgStores, msgBus, channelMgr)
 	startAntCRMMaintenance(ctx, deps.antCRMWebhook)

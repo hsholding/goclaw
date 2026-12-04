@@ -1,0 +1,188 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { MessagesSquare, RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { PageHeader } from "@/components/shared/page-header";
+import { EmptyState } from "@/components/shared/empty-state";
+import { SearchInput } from "@/components/shared/search-input";
+import { TableSkeleton } from "@/components/shared/loading-skeleton";
+import { useMinLoading } from "@/hooks/use-min-loading";
+import { useDeferredLoading } from "@/hooks/use-deferred-loading";
+import { cn } from "@/lib/utils";
+import { FB_STATUSES, useFbCustomers, useFbSalesPages, type FbCustomer } from "./hooks/use-fb-customers";
+import { CopyPhone, FbStatusBadge, useFbTime } from "./fb-customer-parts";
+import { FbCustomerDialog } from "./fb-customer-dialog";
+
+const TH = "px-3 py-2.5 text-left font-medium text-xs uppercase tracking-wide text-muted-foreground whitespace-nowrap";
+const TD = "px-3 py-2.5 whitespace-nowrap";
+
+export function FbCustomersPage() {
+  const { t } = useTranslation("fb-customers");
+  const { t: tc } = useTranslation("common");
+  const fmt = useFbTime();
+
+  const { pages, loading: pagesLoading } = useFbSalesPages();
+  const [chosenPage, setChosenPage] = useState("");
+  const pageId = chosenPage || pages[0]?.page_id;
+  const [status, setStatus] = useState("");
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<FbCustomer | null>(null);
+
+  const { customers, counts, partial, loading, fetching, error, refresh } = useFbCustomers({
+    pageId,
+    status: status || undefined,
+    q: search.trim() || undefined,
+  });
+  const spinning = useMinLoading(fetching);
+  const showSkeleton = useDeferredLoading((pagesLoading || loading) && customers.length === 0);
+
+  const chips = ["", ...FB_STATUSES] as const;
+
+  return (
+    <div className="p-4 sm:p-6 pb-10">
+      <PageHeader
+        title={t("title")}
+        description={t("description")}
+        actions={
+          <Button variant="outline" size="sm" onClick={refresh} disabled={spinning || !pageId} className="gap-1">
+            <RefreshCw className={"h-3.5 w-3.5" + (spinning ? " animate-spin" : "")} /> {tc("refresh")}
+          </Button>
+        }
+      />
+
+      {!pagesLoading && pages.length === 0 ? (
+        <div className="mt-6">
+          <EmptyState icon={MessagesSquare} title={t("noPageTitle")} description={t("noPageDescription")} />
+        </div>
+      ) : (
+        <>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            {pages.length > 1 && (
+              <Select value={pageId ?? ""} onValueChange={setChosenPage}>
+                <SelectTrigger className="w-full sm:w-[220px] text-base md:text-sm">
+                  <SelectValue placeholder={t("choosePage")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {pages.map((p) => (
+                    <SelectItem key={p.page_id} value={p.page_id}>
+                      {p.name || p.page_id}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder={t("searchPlaceholder")}
+              className="w-full sm:w-72"
+            />
+          </div>
+
+          <div className="mt-3 flex flex-wrap gap-1.5" role="tablist" aria-label={t("columns.status")}>
+            {chips.map((s) => {
+              const active = status === s;
+              const n = counts?.[s || "all"];
+              return (
+                <button
+                  key={s || "all"}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setStatus(s)}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                    active ? "border-primary bg-primary text-primary-foreground" : "hover:bg-accent",
+                  )}
+                >
+                  {s ? t(`status.${s}`) : t("status.all")}
+                  {n !== undefined && (
+                    <span className={cn("tabular-nums", active ? "opacity-90" : "text-muted-foreground")}>{n}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {partial && <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">{t("partial")}</p>}
+
+          <div className="mt-3">
+            {showSkeleton ? (
+              <TableSkeleton rows={8} />
+            ) : error ? (
+              <p className="text-sm text-destructive">{error instanceof Error ? error.message : String(error)}</p>
+            ) : customers.length === 0 ? (
+              <EmptyState
+                icon={MessagesSquare}
+                title={status || search ? t("noMatchTitle") : t("emptyTitle")}
+                description={status || search ? t("noMatchDescription") : t("emptyDescription")}
+              />
+            ) : (
+              <div className="overflow-x-auto rounded-md border">
+                <table className="w-full min-w-[600px] text-sm">
+                  <thead>
+                    <tr className="border-b bg-muted/50">
+                      <th className={TH}>{t("columns.name")}</th>
+                      <th className={TH}>{t("columns.status")}</th>
+                      <th className={TH}>{t("columns.phone")}</th>
+                      <th className={TH}>{t("columns.source")}</th>
+                      <th className={TH}>{t("columns.persona")}</th>
+                      <th className={TH}>{t("columns.firstContact")}</th>
+                      <th className={TH}>{t("columns.lastCustomer")}</th>
+                      <th className={TH}>{t("columns.lastStaff")}</th>
+                      <th className={cn(TH, "text-right")}>{t("columns.chases")}</th>
+                      <th className={TH}>{t("columns.nextChase")}</th>
+                      <th className={TH}>{t("columns.inWindow")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {customers.map((c) => (
+                      <tr
+                        key={c.psid}
+                        className="cursor-pointer border-b last:border-0 hover:bg-muted/40"
+                        onClick={() => setSelected(c)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setSelected(c);
+                          }
+                        }}
+                        tabIndex={0}
+                      >
+                        <td className={cn(TD, "font-medium max-w-[220px] truncate")}>
+                          {c.name || <span className="text-muted-foreground">{t("unknownName")}</span>}
+                        </td>
+                        <td className={TD}><FbStatusBadge status={c.status} /></td>
+                        <td className={TD}>{c.phone ? <CopyPhone phone={c.phone} /> : <span className="text-muted-foreground">—</span>}</td>
+                        <td className={TD}>
+                          {t(`source.${c.source}`, c.source)}
+                          {c.ad_id && <span className="ml-1 text-xs text-muted-foreground">#{c.ad_id}</span>}
+                        </td>
+                        <td className={TD}>{c.persona}</td>
+                        <td className={cn(TD, "text-muted-foreground")}>{fmt(c.first_customer_at)}</td>
+                        <td className={TD}>{fmt(c.last_customer_at)}</td>
+                        <td className={cn(TD, "text-muted-foreground")}>{fmt(c.last_human_at)}</td>
+                        <td className={cn(TD, "text-right tabular-nums")}>{c.chases}</td>
+                        <td className={TD}>{fmt(c.next_chase_at)}</td>
+                        <td className={TD}>
+                          {c.in_window ? (
+                            <span className="text-emerald-600 dark:text-emerald-400">{t("yes")}</span>
+                          ) : (
+                            <span className="text-muted-foreground">{t("no")}</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      <FbCustomerDialog pageId={pageId} row={selected} onOpenChange={(open) => !open && setSelected(null)} />
+    </div>
+  );
+}

@@ -18,6 +18,7 @@
     "channels": "Channel",
     "webhooks": "Webhook",
     "contacts": "Liên hệ",
+    "fbCustomers": "Khách Facebook",
     "skills": "Skill",
     "cron": "Tác vụ định kỳ",
     "hooks": "Hooks",

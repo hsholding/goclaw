@@ -1,0 +1,64 @@
+{
+  "title": "Клиенты Facebook",
+  "description": "Клиенты страницы, с которыми общается бот продаж Facebook: статус и график напоминаний.",
+  "searchPlaceholder": "Поиск по имени, телефону, PSID, рекламе…",
+  "choosePage": "Выберите страницу",
+  "status": {
+    "all": "Все",
+    "has_phone": "Оставил телефон",
+    "chasing": "Напоминания",
+    "waiting_staff": "Ждёт сотрудника",
+    "stopped": "Просил не писать",
+    "out_of_window": "Окно закрыто"
+  },
+  "columns": {
+    "name": "Имя",
+    "status": "Статус",
+    "phone": "Телефон",
+    "source": "Источник",
+    "persona": "Консультант",
+    "firstContact": "Первый контакт",
+    "lastCustomer": "Последнее от клиента",
+    "lastStaff": "Последнее от сотрудника",
+    "chases": "Напоминаний",
+    "nextChase": "Следующее",
+    "inWindow": "Можно писать"
+  },
+  "source": {
+    "ad": "Реклама в Messenger",
+    "comment": "Комментарий к посту",
+    "inbox": "Сообщение странице"
+  },
+  "speaker": {
+    "customer": "Клиент",
+    "bot": "Бот",
+    "staff": "Сотрудник",
+    "viaComment": "(комментарий)"
+  },
+  "detail": {
+    "persona": "Консультант: {{name}}",
+    "ad": "реклама {{id}}",
+    "reported": "Передан в группу",
+    "lastBot": "Последнее от бота",
+    "lastChase": "последнее {{at}}",
+    "windowEnds": "до {{at}}",
+    "marketing": "Согласие на рассылку",
+    "answerAt": "Бот ответит в",
+    "transcript": "Переписка",
+    "noTranscript": "Сообщений пока нет.",
+    "pending": "Ждёт ответа",
+    "transcriptNote": "Хранятся только последние 12 строк."
+  },
+  "copyPhone": "Скопировать телефон",
+  "unknownName": "(имя неизвестно)",
+  "yes": "Да",
+  "no": "Нет",
+  "loading": "Загрузка…",
+  "partial": "Некоторые записи не прочитаны и не показаны.",
+  "emptyTitle": "Клиентов пока нет",
+  "emptyDescription": "Клиенты появятся здесь, когда напишут странице.",
+  "noMatchTitle": "Нет подходящих клиентов",
+  "noMatchDescription": "Попробуйте другой статус или запрос.",
+  "noPageTitle": "Нет страниц с продажами",
+  "noPageDescription": "Включите продажи (sales.enabled) для канала Facebook, чтобы видеть клиентов здесь."
+}

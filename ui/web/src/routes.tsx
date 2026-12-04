@@ -93,6 +93,9 @@ const KnowledgeGraphPage = lazyWithRetry(() =>
 const ContactsPage = lazyWithRetry(() =>
   import("@/pages/contacts/contacts-page").then((m) => ({ default: m.ContactsPage })),
 );
+const FbCustomersPage = lazyWithRetry(() =>
+  import("@/pages/fb-customers/fb-customers-page").then((m) => ({ default: m.FbCustomersPage })),
+);
 const ActivityPage = lazyWithRetry(() =>
   import("@/pages/activity/activity-page").then((m) => ({ default: m.ActivityPage })),
 );
@@ -207,6 +210,7 @@ export function AppRoutes() {
           <Route path={ROUTES.USAGE} element={<Navigate to={ROUTES.OVERVIEW} replace />} />
           <Route path={ROUTES.ACTIVITY} element={<ActivityPage />} />
           <Route path={ROUTES.CONTACTS} element={<ContactsPage />} />
+          <Route path={ROUTES.FB_CUSTOMERS} element={<RequireAdmin><FbCustomersPage /></RequireAdmin>} />
           <Route path={ROUTES.APPROVALS} element={<ApprovalsPage />} />
           <Route path={ROUTES.PENDING_MESSAGES} element={<PendingMessagesPage />} />
           <Route path={ROUTES.MEMORY} element={<MemoryPage />} />
