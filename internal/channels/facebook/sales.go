@@ -76,7 +76,8 @@ func (ch *Channel) salesMessaging(ctx context.Context, sb *SalesBackend, event M
 		byBot := ch.config.Sales.AppID != "" && strconv.FormatInt(event.Message.AppID, 10) == ch.config.Sales.AppID
 		if _, err := sb.Store.Update(ctx, ch.pageID, psid, func(c *fbsales.Conversation) error {
 			if byBot {
-				sb.Rules.OnBot(c, now)
+				// Counted when Send delivered it; the echo only confirms.
+				c.LastBotAt = now
 			} else {
 				sb.Rules.OnHuman(c, now)
 				c.Note("Nhân viên", event.Message.Text)
@@ -179,6 +180,9 @@ func (ch *Channel) salesMessaging(ctx context.Context, sb *SalesBackend, event M
 	if first && !fromComment && ch.config.Sales.Greeting != "" && decision != fbsales.Silent {
 		ch.sendGreeting(psid)
 	}
+	if conv != nil && conv.Name == "" {
+		ch.learnName(sb, psid)
+	}
 	if newPhone && conv != nil {
 		ch.reportPhone(sb, conv)
 	}
@@ -192,6 +196,43 @@ func (ch *Channel) salesMessaging(ctx context.Context, sb *SalesBackend, event M
 		slog.Info("facebook sales: a person is on this conversation; waiting before answering",
 			"psid", psid, "until", conv.AnswerAt)
 	}
+}
+
+// customerLine tells the bot who it is talking to and how to address them.
+func customerLine(c *fbsales.Conversation) string {
+	if c.Name == "" && c.Gender == "" {
+		return ""
+	}
+	line := "\n[Khách: "
+	if c.Name != "" {
+		line += c.Name + " — "
+	}
+	line += "gọi là \"" + c.CallName() + "\""
+	if c.Gender != "" {
+		line += ", " + c.Gender + " (theo " + c.GenderSource + ")"
+	} else {
+		line += ", chưa rõ giới tính"
+	}
+	return line + "]"
+}
+
+// learnName looks the customer's name up once and records what it tells.
+func (ch *Channel) learnName(sb *SalesBackend, psid string) {
+	go func() {
+		ctx, cancel := context.WithTimeout(ch.stopCtx, 20*time.Second)
+		defer cancel()
+		name, err := ch.graphClient.GetUserName(ctx, psid)
+		if err != nil || name == "" {
+			slog.Debug("facebook sales: customer name not found", "psid", psid, "error", err)
+			return
+		}
+		if _, err := sb.Store.Update(store.WithTenantID(ctx, ch.TenantID()), ch.pageID, psid, func(c *fbsales.Conversation) error {
+			c.SetName(name)
+			return nil
+		}); err != nil {
+			slog.Warn("facebook sales: cannot record a customer name", "error", err)
+		}
+	}()
 }
 
 func markSource(c *fbsales.Conversation, ref *Referral) {
@@ -235,12 +276,14 @@ func (ch *Channel) forwardToBot(psid, text, key, kind string, media ...string) {
 		metadata["session_timeout"] = ch.config.MessengerOptions.SessionTimeout
 	}
 	persona := fbsales.PersonaFor(psid)
+	header := ""
 	if sb := ch.sales(); sb != nil {
 		if c, err := sb.Store.Get(context.Background(), ch.pageID, psid); err == nil && c != nil {
 			persona = fbsales.PersonaOf(c)
+			header = customerLine(c)
 		}
 	}
-	ch.HandleMessage(psid, psid, persona.Header()+"\n"+text, media, metadata, "direct")
+	ch.HandleMessage(psid, psid, persona.Header()+header+"\n"+text, media, metadata, "direct")
 }
 
 func (ch *Channel) sendGreeting(psid string) {
@@ -266,9 +309,9 @@ func (ch *Channel) reportPhone(sb *SalesBackend, conv *fbsales.Conversation) {
 		defer cancel()
 		if conv.Name == "" {
 			if name, err := ch.graphClient.GetUserName(ctx, conv.PSID); err == nil && name != "" {
-				conv.Name = name
+				conv.SetName(name)
 				_, _ = sb.Store.Update(ctx, ch.pageID, conv.PSID, func(c *fbsales.Conversation) error {
-					c.Name = name
+					c.SetName(name)
 					return nil
 				})
 			}

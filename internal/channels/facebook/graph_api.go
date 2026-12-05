@@ -207,22 +207,36 @@ func (g *GraphClient) SendPrivateReply(ctx context.Context, commentID, message s
 	return result.RecipientID, result.MessageID, nil
 }
 
-// GetUserName returns a Messenger user's name as the page sees it.
+// GetUserName returns a Messenger user's name as the page sees it. The user
+// profile endpoint is closed to this app, so the name is read from the
+// page's conversation with that person.
 func (g *GraphClient) GetUserName(ctx context.Context, psid string) (string, error) {
 	if err := validateFBID(psid); err != nil {
 		return "", err
 	}
-	data, err := g.doRequest(ctx, http.MethodGet, "/"+psid+"?fields=name", nil)
+	data, err := g.doRequest(ctx, http.MethodGet,
+		fmt.Sprintf("/%s/conversations?platform=messenger&user_id=%s&fields=participants", g.pageID, psid), nil)
 	if err != nil {
 		return "", err
 	}
 	var out struct {
-		Name string `json:"name"`
+		Data []struct {
+			Participants struct {
+				Data []FBUser `json:"data"`
+			} `json:"participants"`
+		} `json:"data"`
 	}
 	if err := json.Unmarshal(data, &out); err != nil {
 		return "", err
 	}
-	return out.Name, nil
+	for _, c := range out.Data {
+		for _, p := range c.Participants.Data {
+			if p.ID == psid {
+				return p.Name, nil
+			}
+		}
+	}
+	return "", nil
 }
 
 // SendTypingOn sends a typing indicator to the recipient (auto-off after 3s).

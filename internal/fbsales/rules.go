@@ -72,6 +72,17 @@ type Conversation struct {
 	// Persona is the salesperson's name when it was fixed before the PSID was
 	// known (a comment answered by private reply); empty means PersonaFor(PSID).
 	Persona string `json:"persona,omitempty"`
+	// GivenName is the name to call the customer by ("Tuấn"); Gender is
+	// "nam", "nữ" or ""; GenderSource says how it was learnt ("tên" from the
+	// display name, "khách tự xưng" when the customer said "anh"/"chị").
+	GivenName    string `json:"given_name,omitempty"`
+	Gender       string `json:"gender,omitempty"`
+	GenderSource string `json:"gender_source,omitempty"`
+	// Message counts: what the customer sent, and what the page sent — by the
+	// bot and by staff.
+	CustomerMsgs int `json:"customer_msgs,omitempty"`
+	BotMsgs      int `json:"bot_msgs,omitempty"`
+	StaffMsgs    int `json:"staff_msgs,omitempty"`
 	// Source is how the conversation began: "ad", "comment" or "inbox".
 	Source string `json:"source"`
 	AdID   string `json:"ad_id,omitempty"`
@@ -144,6 +155,10 @@ func (r Rules) OnCustomer(c *Conversation, text string, now time.Time) Decision 
 		c.AdStartAt = now
 	}
 	c.LastCustomerAt = now
+	c.CustomerMsgs++
+	if g := SelfGender(text); g != "" {
+		c.Gender, c.GenderSource = g, "khách tự xưng"
+	}
 	c.Note("Khách", text)
 	// A new message from the customer restarts the chase from scratch.
 	c.NextChaseAt = time.Time{}
@@ -173,6 +188,7 @@ func (r Rules) OnCustomer(c *Conversation, text string, now time.Time) Decision 
 // waiting to say is dropped: the person has taken the conversation.
 func (r Rules) OnHuman(c *Conversation, now time.Time) {
 	c.LastHumanAt = now
+	c.StaffMsgs++
 	c.AnswerAt = time.Time{}
 	c.Pending = ""
 	c.PendingMedia = nil
@@ -182,6 +198,7 @@ func (r Rules) OnHuman(c *Conversation, now time.Time) {
 // OnBot records a message the bot sent.
 func (r Rules) OnBot(c *Conversation, now time.Time) {
 	c.LastBotAt = now
+	c.BotMsgs++
 }
 
 // transcriptLines is how many lines a report carries.

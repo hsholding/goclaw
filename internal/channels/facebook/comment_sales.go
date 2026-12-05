@@ -252,7 +252,7 @@ func (ch *Channel) sendPrivateReply(ctx context.Context, msg bus.OutboundMessage
 	if _, err := sb.Store.Update(ctx, ch.pageID, psid, func(c *fbsales.Conversation) error {
 		if info != nil {
 			if c.Name == "" {
-				c.Name = info.name
+				c.SetName(info.name)
 			}
 			if postID == "" {
 				postID = info.postID
