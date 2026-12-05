@@ -90,12 +90,10 @@ func (ch *Channel) salesComment(sb *SalesBackend, change ChangeValue) {
 	}
 	ch.personPostReplied.Store(pp, now)
 
-	// Public: fixed text, instant, nothing a competitor could copy.
-	if _, err := ch.graphClient.ReplyToComment(ctx, change.CommentID, ch.commentReplyText()); err != nil {
-		slog.Warn("facebook sales: public comment reply failed", "comment_id", change.CommentID, "error", err)
-		ch.handleAPIError(err)
-	}
-
+	// Public and private answers are both written by the bot in one turn
+	// (labelled [CÔNG KHAI] / [RIÊNG]) and posted by sendPrivateReply; the
+	// salesperson's name is fixed now from the commenter's id and kept on the
+	// conversation once Meta returns the Messenger id.
 	// Private: written by the bot, sent by Send under fb_mode private_reply.
 	var postText string
 	if ch.config.CommentReplyOptions.IncludePostContext && change.PostID != "" {
@@ -118,7 +116,9 @@ func (ch *Channel) salesComment(sb *SalesBackend, change ChangeValue) {
 		"message_id":          "comment:" + change.CommentID,
 	}
 	chatID := fmt.Sprintf("%s:%s", change.PostID, senderID)
-	ch.HandleMessage(senderID, chatID, privateReplyInstruction(change.From.Name, text, postText), nil, metadata, "direct")
+	persona := fbsales.PersonaFor(senderID)
+	metadata["fb_persona"] = persona.Name
+	ch.HandleMessage(senderID, chatID, persona.Header()+"\n"+privateReplyInstruction(change.From.Name, text, postText), nil, metadata, "direct")
 }
 
 // threadAnswered reports whether the page already answered in the thread of
@@ -152,16 +152,34 @@ func privateReplyInstruction(name, comment, post string) string {
 		who = name
 	}
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "[Hệ thống — không phải lời khách] Đây là tin nhắn riêng DUY NHẤT em được gửi cho %s, "+
-		"người vừa bình luận %q dưới bài đăng của trang. Meta chỉ cho trang gửi MỘT tin riêng cho bình luận này; "+
-		"sau đó phải đợi khách nhắn lại mới được viết tiếp. Viết MỘT tin ngắn (2–4 câu), thân thiện, xưng em, "+
-		"trả lời đúng điều khách hỏi nếu có, và kết thúc bằng một câu hỏi dễ trả lời để khách nhắn lại "+
-		"(nhu cầu, hoặc xin số điện thoại để tư vấn kỹ hơn). Không gửi ảnh hay tệp — tin riêng này chỉ có chữ.", who, comment)
+	fmt.Fprintf(&sb, "[Hệ thống — không phải lời khách] %s vừa bình luận %q dưới bài đăng của trang. "+
+		"Trả lời theo ĐÚNG 2 phần có nhãn:\n"+
+		"[CÔNG KHAI]\n1–2 câu đăng công khai dưới bình luận: tư vấn ngắn gọn đúng điều khách hỏi về A&K Tower "+
+		"(không nêu giá con số, không số điện thoại), và báo em <tên mình> bên HS Holding đã inbox, nhờ khách check tin nhắn.\n"+
+		"[RIÊNG]\nTin nhắn riêng DUY NHẤT Meta cho phép gửi (sau đó phải đợi khách nhắn lại): chào bằng tên mình, "+
+		"trả lời chi tiết điều khách bình luận (hỏi giá thì nêu giá kèm cách thanh toán nhẹ nhàng), kết thúc bằng một câu hỏi dễ trả lời "+
+		"hoặc lời mời để lại số. Chỉ chữ, không ảnh hay tệp.", who, comment)
 	if post != "" {
 		fmt.Fprintf(&sb, "\n\n[Bài đăng] %s", post)
 	}
 	fmt.Fprintf(&sb, "\n\n[Bình luận] %s", comment)
 	return sb.String()
+}
+
+// splitCommentAnswer separates the bot's [CÔNG KHAI] and [RIÊNG] parts. An
+// answer without labels is all private.
+func splitCommentAnswer(s string) (public, private string) {
+	pi := strings.Index(s, "[CÔNG KHAI]")
+	ri := strings.Index(s, "[RIÊNG]")
+	switch {
+	case pi >= 0 && ri > pi:
+		return strings.TrimSpace(s[pi+len("[CÔNG KHAI]") : ri]), strings.TrimSpace(s[ri+len("[RIÊNG]"):])
+	case ri >= 0 && pi > ri:
+		return strings.TrimSpace(s[pi+len("[CÔNG KHAI]"):]), strings.TrimSpace(s[ri+len("[RIÊNG]") : pi])
+	case ri >= 0:
+		return "", strings.TrimSpace(s[ri+len("[RIÊNG]"):])
+	}
+	return "", strings.TrimSpace(s)
 }
 
 // commentOriginNote tells the bot, on the person's first Messenger message
@@ -182,15 +200,28 @@ func (ch *Channel) sendPrivateReply(ctx context.Context, msg bus.OutboundMessage
 		slog.Info("facebook: a private reply carries text only; media dropped",
 			"comment_id", commentID, "media", len(msg.Media))
 	}
-	text := truncateRunes(FormatForMessenger(msg.Content), messengerMaxChars)
+	public, private := splitCommentAnswer(msg.Content)
+	text := truncateRunes(FormatForMessenger(private), messengerMaxChars)
 	if text == "" {
 		return nil
 	}
+	personaName := msg.Metadata["fb_persona"]
 	now := time.Now()
 	if _, loaded := ch.privateSent.LoadOrStore(commentID, now); loaded {
 		slog.Warn("facebook: private reply already sent for this comment; extra message dropped",
 			"comment_id", commentID)
 		return nil
+	}
+	// The public line first: it tells the person to check their inbox, so it
+	// should be there by the time the private message notifies them.
+	if public == "" {
+		public = ch.commentReplyText()
+		if strings.TrimSpace(ch.config.Sales.CommentReply) == "" && personaName != "" {
+			public = "Dạ em " + personaName + " bên HS Holding đã inbox anh/chị thông tin chi tiết, anh/chị check tin nhắn giúp em nhé 💌"
+		}
+	}
+	if _, err := ch.graphClient.ReplyToComment(ctx, commentID, FormatForComment(public)); err != nil {
+		slog.Warn("facebook sales: public comment reply failed", "comment_id", commentID, "error", err)
 	}
 	psid, _, err := ch.graphClient.SendPrivateReply(ctx, commentID, text)
 	if err != nil {
@@ -229,6 +260,10 @@ func (ch *Channel) sendPrivateReply(ctx context.Context, msg bus.OutboundMessage
 			c.Note("Khách (bình luận)", info.text)
 		}
 		sb.Rules.OnPrivateReply(c, postID, commentID, now)
+		if personaName != "" {
+			c.Persona = personaName
+		}
+		c.Note("Bot (công khai)", public)
 		c.Note("Bot", text)
 		return nil
 	}); err != nil {

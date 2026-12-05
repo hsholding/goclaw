@@ -234,7 +234,13 @@ func (ch *Channel) forwardToBot(psid, text, key, kind string, media ...string) {
 	if ch.config.MessengerOptions.SessionTimeout != "" {
 		metadata["session_timeout"] = ch.config.MessengerOptions.SessionTimeout
 	}
-	ch.HandleMessage(psid, psid, fbsales.PersonaFor(psid).Header()+"\n"+text, media, metadata, "direct")
+	persona := fbsales.PersonaFor(psid)
+	if sb := ch.sales(); sb != nil {
+		if c, err := sb.Store.Get(context.Background(), ch.pageID, psid); err == nil && c != nil {
+			persona = fbsales.PersonaOf(c)
+		}
+	}
+	ch.HandleMessage(psid, psid, persona.Header()+"\n"+text, media, metadata, "direct")
 }
 
 func (ch *Channel) sendGreeting(psid string) {

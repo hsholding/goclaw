@@ -36,13 +36,14 @@ const (
 	akSheetRowH     = 62
 	akSheetFootLine = 40
 	akSheetTitle    = "BẢNG GIÁ THAM KHẢO A&K TOWER"
-	akSheetFoot1    = "Giá niêm yết của CĐT, chưa trừ ưu đãi."
-	akSheetFoot2    = "Liên hệ chuyên viên để nhận giá chính xác."
+	akSheetFoot1    = "Giá niêm yết của CĐT, chưa trừ ưu đãi. Liên hệ chuyên viên để nhận giá chính xác."
+	akSheetFoot2    = "Thanh toán nhẹ: cọc 50 triệu, 0 đồng đến khi nhận nhà* · hoặc 25% đến khi nhận nhà* · hoặc 1%/tháng theo tiến độ."
+	akSheetFoot3    = "* Giới hạn 25 suất, cần đủ điều kiện vay. Nhận nhà dự kiến Quý I/2028."
 )
 
 // akSheetHeight is the image height for n rows.
 func akSheetHeight(n int) int {
-	return akSheetBandH + akSheetGap + akSheetHeadH + n*akSheetRowH + akSheetGap + 2*akSheetFootLine + akSheetGap
+	return akSheetBandH + akSheetGap + akSheetHeadH + n*akSheetRowH + akSheetGap + 3*akSheetFootLine + akSheetGap
 }
 
 type akSheetCol struct {
@@ -202,7 +203,8 @@ func renderAKPriceSheet(info akSheetInfo) (_ *image.RGBA, err error) {
 	// Footer.
 	y += akSheetGap
 	akText(img, sub, akSheetFoot1, akSheetMargin, y+28, akSheetWidth-2*akSheetMargin, false, akMuted)
-	akText(img, sub, akSheetFoot2, akSheetMargin, y+28+akSheetFootLine, akSheetWidth-2*akSheetMargin, false, akMuted)
+	akText(img, sub, akSheetFoot2, akSheetMargin, y+28+akSheetFootLine, akSheetWidth-2*akSheetMargin, false, akInk)
+	akText(img, sub, akSheetFoot3, akSheetMargin, y+28+2*akSheetFootLine, akSheetWidth-2*akSheetMargin, false, akMuted)
 	return img, nil
 }
 

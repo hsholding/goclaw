@@ -373,7 +373,9 @@ func writeAKGiaUnit(b *strings.Builder, u *akCartUnit, withPrice bool) {
 func writeAKGiaFooter(b *strings.Builder, synced time.Time, hasSync, stale bool) {
 	b.WriteString("\n---\nFor you, not to paste: these are the developer's list prices (\"giá niêm yết\") BEFORE HS Holding's own " +
 		"discounts and policy deductions. Quote them as \"giá niêm yết\", and invite the customer to leave a phone number " +
-		"so a specialist can send the exact price after discounts.")
+		"so a specialist can send the exact price after discounts. ALWAYS pair a price with one or two easy ways to pay from your " +
+		"knowledge, written gently — e.g. cọc 50 triệu và 0 đồng đến khi nhận nhà (gói 0 đồng, 25 suất), chỉ đóng 25% đến khi nhận nhà, " +
+		"or 1%/tháng theo tiến độ (say roughly what 1% of this unit is) — so the customer sees what they pay now and monthly, not only the total.")
 	if hasSync {
 		fmt.Fprintf(b, " Tell them the data is as of %s.", synced.In(akVietnam).Format("15:04 ngày 02/01/2006"))
 	}

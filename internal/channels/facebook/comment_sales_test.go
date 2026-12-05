@@ -3,6 +3,7 @@ package facebook
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -97,7 +98,7 @@ func comment(id, from, post, parent, text string) ChangeValue {
 // would send back: only routing metadata survives.
 func outboundFor(in bus.InboundMessage, content string) bus.OutboundMessage {
 	meta := map[string]string{}
-	for _, k := range []string{"fb_mode", "sender_id", "page_id", "reply_to_comment_id", "post_id"} {
+	for _, k := range []string{"fb_mode", "sender_id", "page_id", "reply_to_comment_id", "post_id", "fb_persona"} {
 		if v := in.Metadata[k]; v != "" {
 			meta[k] = v
 		}
@@ -105,9 +106,10 @@ func outboundFor(in bus.InboundMessage, content string) bus.OutboundMessage {
 	return bus.OutboundMessage{Channel: in.Channel, ChatID: in.ChatID, Content: content, Metadata: meta}
 }
 
-// A comment gets the fixed public line at once and the bot is asked for the
-// one private reply; that reply goes out by comment id, and the commenter is
-// recorded under the PSID Meta returns, with nothing to chase.
+// A comment asks the bot for a public line and the one private reply in one
+// turn; both go out when the bot answers (public under the comment, private by
+// comment id), and the commenter is recorded under the PSID Meta returns, with
+// the salesperson's name kept and nothing to chase.
 func TestSalesCommentPublicLineThenPrivateReply(t *testing.T) {
 	ch, sb, fg := salesCommentChannel(t)
 	mb := ch.Bus()
@@ -115,9 +117,8 @@ func TestSalesCommentPublicLineThenPrivateReply(t *testing.T) {
 
 	ch.salesComment(sb, comment("222_333", "u-feed-1", "111_222", "111_222", "Căn 2PN giá bao nhiêu ạ"))
 
-	pub := fg.find(http.MethodPost, "/222_333/comments")
-	if len(pub) != 1 || pub[0].body["message"] != defaultCommentReply {
-		t.Fatalf("public reply = %+v, want the default line", pub)
+	if pub := fg.find(http.MethodPost, "/222_333/comments"); len(pub) != 0 {
+		t.Fatalf("public reply posted before the bot wrote it: %+v", pub)
 	}
 	in, ok := nextInbound(t, mb)
 	if !ok {
@@ -128,16 +129,20 @@ func TestSalesCommentPublicLineThenPrivateReply(t *testing.T) {
 		in.Metadata["sender_id"] != "u-feed-1" {
 		t.Fatalf("metadata = %v", in.Metadata)
 	}
-	for _, want := range []string{"DUY NHẤT", `"Căn 2PN giá bao nhiêu ạ"`, "A&K Tower mở bán đợt 2"} {
+	for _, want := range []string{"DUY NHẤT", "[CÔNG KHAI]", "[RIÊNG]", "[Em là: ", `"Căn 2PN giá bao nhiêu ạ"`, "A&K Tower mở bán đợt 2"} {
 		if !strings.Contains(in.Content, want) {
 			t.Errorf("instruction lacks %q: %s", want, in.Content)
 		}
 	}
 
-	out := outboundFor(in, "Dạ chào chị Lan Anh, căn 2PN bên em từ 2,1 tỷ ạ.\n\nChị cho em xin số để gửi bảng giá nhé?")
+	out := outboundFor(in, "[CÔNG KHAI]\nDạ căn 2PN A&K Tower đang mở bán ạ, em "+in.Metadata["fb_persona"]+" đã inbox chị chi tiết.\n[RIÊNG]\nDạ chào chị Lan Anh, căn 2PN bên em từ 2,1 tỷ ạ.\n\nChị cho em xin số để gửi bảng giá nhé?")
 	out.Media = []bus.MediaAttachment{{URL: "/tmp/a.jpg"}}
 	if err := ch.Send(ctx, out); err != nil {
 		t.Fatalf("Send: %v", err)
+	}
+	pub := fg.find(http.MethodPost, "/222_333/comments")
+	if len(pub) != 1 || !strings.Contains(fmt.Sprint(pub[0].body["message"]), "đã inbox chị") || strings.Contains(fmt.Sprint(pub[0].body["message"]), "2,1 tỷ") {
+		t.Fatalf("public reply = %+v, want the bot's public part only", pub)
 	}
 	msgs := fg.find(http.MethodPost, "/me/messages")
 	if len(msgs) != 1 {
@@ -148,13 +153,16 @@ func TestSalesCommentPublicLineThenPrivateReply(t *testing.T) {
 	if rcpt["comment_id"] != "222_333" || rcpt["id"] != nil {
 		t.Fatalf("recipient = %v, want comment_id only", rcpt)
 	}
-	if text, _ := msg["text"].(string); !strings.Contains(text, "2,1 tỷ") || !strings.Contains(text, "bảng giá") || msg["attachment"] != nil {
+	if text, _ := msg["text"].(string); !strings.Contains(text, "2,1 tỷ") || !strings.Contains(text, "bảng giá") || strings.Contains(text, "[RIÊNG]") || strings.Contains(text, "đã inbox chị") || msg["attachment"] != nil {
 		t.Fatalf("message = %v", msg)
 	}
 
 	c, _ := sb.Store.Get(ctx, "111", "psid-77")
 	if c == nil {
 		t.Fatal("the commenter was not recorded under the returned PSID")
+	}
+	if c.Persona != in.Metadata["fb_persona"] || c.Persona == "" {
+		t.Errorf("persona not kept: %q vs %q", c.Persona, in.Metadata["fb_persona"])
 	}
 	if c.Source != "comment" || c.PostID != "111_222" || c.CommentID != "222_333" || c.Name != "Lan Anh" ||
 		!c.LastCustomerAt.IsZero() || c.PrivateReplyAt.IsZero() {
@@ -202,6 +210,10 @@ func TestSalesCommentReplyIsConfigurable(t *testing.T) {
 	ch, sb, fg := salesCommentChannel(t)
 	ch.config.Sales.CommentReply = "Em inbox anh/chị rồi ạ"
 	ch.salesComment(sb, comment("222_9", "u1", "111_222", "111_222", "ib"))
+	in, _ := nextInbound(t, ch.Bus())
+	if err := ch.Send(context.Background(), outboundFor(in, "Dạ chào anh, em gửi thông tin ạ")); err != nil {
+		t.Fatal(err)
+	}
 	pub := fg.find(http.MethodPost, "/222_9/comments")
 	if len(pub) != 1 || pub[0].body["message"] != "Em inbox anh/chị rồi ạ" {
 		t.Fatalf("public reply = %+v", pub)
@@ -211,17 +223,12 @@ func TestSalesCommentReplyIsConfigurable(t *testing.T) {
 // One private reply per comment; one per person per post per day — also
 // across a restart (the store remembers).
 func TestSalesCommentDedupe(t *testing.T) {
-	ch, sb, fg := salesCommentChannel(t)
+	ch, sb, _ := salesCommentChannel(t)
 	mb := ch.Bus()
 	answered := func(c ChangeValue) bool {
 		t.Helper()
-		before := len(fg.find(http.MethodPost, "/"+c.CommentID+"/comments"))
 		ch.salesComment(sb, c)
 		_, got := nextInbound(t, mb)
-		pub := len(fg.find(http.MethodPost, "/"+c.CommentID+"/comments")) > before
-		if got != pub {
-			t.Fatalf("public reply %v but private %v", pub, got)
-		}
 		return got
 	}
 	if !answered(comment("222_1", "u1", "111_A", "111_A", "giá?")) {

@@ -69,6 +69,9 @@ type Conversation struct {
 	PageID string `json:"page_id"`
 	PSID   string `json:"psid"`
 	Name   string `json:"name,omitempty"`
+	// Persona is the salesperson's name when it was fixed before the PSID was
+	// known (a comment answered by private reply); empty means PersonaFor(PSID).
+	Persona string `json:"persona,omitempty"`
 	// Source is how the conversation began: "ad", "comment" or "inbox".
 	Source string `json:"source"`
 	AdID   string `json:"ad_id,omitempty"`
@@ -430,6 +433,22 @@ var personas = []Persona{{"Pháp", "nam"}, {"Mai", "nữ"}, {"Thành", "nam"}}
 // PersonaFor picks the salesperson for a customer, the same every time.
 func PersonaFor(psid string) Persona {
 	return personas[seed(psid)%uint64(len(personas))]
+}
+
+// PersonaOf is the salesperson of a conversation: the one fixed on it, or the
+// one its PSID picks.
+func PersonaOf(c *Conversation) Persona {
+	if c != nil && c.Persona != "" {
+		for _, p := range personas {
+			if p.Name == c.Persona {
+				return p
+			}
+		}
+	}
+	if c == nil {
+		return personas[0]
+	}
+	return PersonaFor(c.PSID)
 }
 
 // Header is the line put before every message handed to the bot so it knows
