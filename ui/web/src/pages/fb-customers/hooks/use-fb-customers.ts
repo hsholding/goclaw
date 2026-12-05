@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useHttp } from "@/hooks/use-ws";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -55,6 +55,14 @@ export interface FbCustomer {
   persona: string;
   last_activity_at?: string;
   transcript_lines: number;
+  /** The page's Business Suite inbox (search the customer by name there). */
+  inbox_url?: string;
+  /** The link staff pasted, and what was read from it. Meta's API only
+   * gives the PSID, so the direct chat link exists only after that. */
+  fb_link?: string;
+  fb_user_id?: string;
+  chat_url?: string;
+  profile_url?: string;
   /** Detail endpoint only. */
   transcript?: string[];
   pending?: string;
@@ -126,4 +134,21 @@ export function useFbCustomer(pageId: string | undefined, psid: string | undefin
     staleTime: 15_000,
   });
   return { customer: data, loading: isLoading, error };
+}
+
+/** Saves (or, with an empty link, clears) the Facebook link of a customer. */
+export function useSetFbLink(pageId: string | undefined, psid: string | undefined) {
+  const http = useHttp();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (link: string) =>
+      http.put<FbCustomer>(`/v1/fbsales/customers/${encodeURIComponent(psid!)}/fb-link`, {
+        page_id: pageId,
+        link,
+      }),
+    onSuccess: (customer) => {
+      queryClient.setQueryData(queryKeys.fbCustomers.detail(pageId ?? "", psid ?? ""), customer);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.fbCustomers.all });
+    },
+  });
 }

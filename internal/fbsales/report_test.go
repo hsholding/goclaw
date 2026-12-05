@@ -8,7 +8,7 @@ import (
 )
 
 func reportFixture(now time.Time) []*Conversation {
-	chasing := &Conversation{PSID: "chase", Name: "Lan", GivenName: "Lan", Gender: "nữ", GenderSource: "tên",
+	chasing := &Conversation{PageID: "310948635434048", PSID: "chase", Name: "Lan", GivenName: "Lan", Gender: "nữ", GenderSource: "tên",
 		CustomerMsgs: 4, BotMsgs: 3, StaffMsgs: 1, Source: "comment",
 		FirstCustomerAt: now.Add(-3 * time.Hour), LastCustomerAt: now.Add(-3 * time.Hour), LastBotAt: now.Add(-170 * time.Minute)}
 	for _, l := range []string{"Khách: một", "Bot: chào", "Khách: hai", "Khách (bình luận): ba", "Nhân viên: dạ", "Khách: bốn"} {
@@ -18,7 +18,7 @@ func reportFixture(now time.Time) []*Conversation {
 		{PSID: "closed", Name: "Cũ", Source: "inbox",
 			FirstCustomerAt: now.Add(-72 * time.Hour), LastCustomerAt: now.Add(-72 * time.Hour)},
 		chasing,
-		{PSID: "phone", Name: "Hùng", GivenName: "Hùng", Gender: "nam", GenderSource: "khách tự xưng", Source: "ad", AdID: "123", Phone: "0912345678", Reported: true,
+		{PageID: "310948635434048", FBUserID: "100006033552285", PSID: "phone", Name: "Hùng", GivenName: "Hùng", Gender: "nam", GenderSource: "khách tự xưng", Source: "ad", AdID: "123", Phone: "0912345678", Reported: true,
 			FirstCustomerAt: now.Add(-time.Hour), AdStartAt: now.Add(-time.Hour), LastCustomerAt: now.Add(-time.Hour)},
 		{PSID: "wait", Source: "inbox", FirstCustomerAt: now.Add(-10 * time.Minute), LastCustomerAt: now.Add(-time.Minute),
 			LastHumanAt: now.Add(-5 * time.Minute), AnswerAt: now.Add(4 * time.Minute), Pending: "còn không"},
@@ -38,7 +38,7 @@ func TestDailyReportStatusesAndColumns(t *testing.T) {
 		t.Fatalf("sheets = %+v", sheets)
 	}
 	cust := sheets[0]
-	if len(cust.Headers) != 19 || cust.Headers[1] != "Gọi là" || cust.Headers[2] != "Giới tính" || cust.Headers[4] != "SĐT" ||
+	if len(cust.Headers) != 21 || cust.Headers[19] != "Link chat" || cust.Headers[20] != "Trang cá nhân" || cust.Headers[1] != "Gọi là" || cust.Headers[2] != "Giới tính" || cust.Headers[4] != "SĐT" ||
 		cust.Headers[11] != "Tin khách gửi" || cust.Headers[12] != "Tin trang gửi (bot)" ||
 		cust.Headers[13] != "Tin trang gửi (nhân viên)" || cust.Headers[18] != "3 câu khách gần nhất" {
 		t.Fatalf("headers = %v", cust.Headers)
@@ -85,6 +85,12 @@ func TestDailyReportStatusesAndColumns(t *testing.T) {
 	}
 	if !strings.HasPrefix(lan[16].(string), "Còn") {
 		t.Errorf("window = %v", lan[16])
+	}
+	if hung[19] != ChatURL("310948635434048", "100006033552285") || hung[20] != "https://www.facebook.com/100006033552285" {
+		t.Errorf("links with a known id = %v / %v", hung[19], hung[20])
+	}
+	if lan[19] != InboxURL("310948635434048") || lan[20] != "" {
+		t.Errorf("links without an id = %v / %v", lan[19], lan[20])
 	}
 	if lan[18] != "hai\nba\nbốn" {
 		t.Errorf("last customer lines = %q", lan[18])

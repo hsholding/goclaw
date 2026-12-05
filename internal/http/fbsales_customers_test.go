@@ -339,3 +339,118 @@ func TestFBSalesCustomers_Auth(t *testing.T) {
 		}
 	}
 }
+
+func fbAdminPut(t *testing.T, mux *http.ServeMux, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	setupTestCache(t, nil)
+	setupTestToken(t, "gw-token")
+	r := httptest.NewRequest(http.MethodPut, path, strings.NewReader(body))
+	r.Header.Set("Authorization", "Bearer gw-token")
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+	return w
+}
+
+func TestFBSalesCustomers_FBLink(t *testing.T) {
+	h, mux := newFBTestHandler(t)
+	inbox := fbsales.InboxURL("111")
+
+	// Before a link: only the inbox.
+	var c fbCustomer
+	w := fbAdminGet(t, mux, "/v1/fbsales/customers/p-chase")
+	_ = json.Unmarshal(w.Body.Bytes(), &c)
+	if c.InboxURL != inbox || c.ChatURL != "" || c.ProfileURL != "" || c.FBUserID != "" {
+		t.Fatalf("before: %+v", c)
+	}
+
+	link := "https://business.facebook.com/latest/inbox/all?asset_id=111&business_id=9&mailbox_id=111&selected_item_id=100006033552285&thread_type=FB_MESSAGE"
+	w = fbAdminPut(t, mux, "/v1/fbsales/customers/p-chase/fb-link", `{"page_id":"111","link":"`+link+`"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("set: %d %s", w.Code, w.Body.String())
+	}
+	c = fbCustomer{}
+	_ = json.Unmarshal(w.Body.Bytes(), &c)
+	if c.FBUserID != "100006033552285" || c.FBLink != link ||
+		c.ChatURL != fbsales.ChatURL("111", "100006033552285") || c.ProfileURL != "https://www.facebook.com/100006033552285" {
+		t.Fatalf("after set: %+v", c)
+	}
+	// Only the two fields changed; everything else is kept.
+	got, _ := h.store.Get(context.Background(), "111", "p-chase")
+	if got.AdID != "ad-42" || got.Name != "Trần Thị Lan" || len(got.Transcript) != 2 || got.FBUserID != "100006033552285" {
+		t.Fatalf("record after set: %+v", got)
+	}
+	// The list shows it too.
+	var body fbListBody
+	_ = json.Unmarshal(fbAdminGet(t, mux, "/v1/fbsales/customers?q=Lan").Body.Bytes(), &body)
+	if len(body.Customers) != 1 || body.Customers[0].ChatURL == "" || body.Customers[0].InboxURL != inbox {
+		t.Fatalf("list: %+v", body.Customers)
+	}
+
+	// Invalid links are refused and nothing changes.
+	for _, bad := range []string{"https://evil.example.com/100006033552285", "https://www.facebook.com/some.name", "not a link"} {
+		w = fbAdminPut(t, mux, "/v1/fbsales/customers/p-chase/fb-link", `{"link":"`+bad+`"}`)
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("bad link %q: %d", bad, w.Code)
+		}
+	}
+	if got, _ := h.store.Get(context.Background(), "111", "p-chase"); got.FBLink != link {
+		t.Fatalf("a refused link changed the record: %+v", got)
+	}
+	if w = fbAdminPut(t, mux, "/v1/fbsales/customers/p-chase/fb-link", `{`); w.Code != http.StatusBadRequest {
+		t.Errorf("bad JSON: %d", w.Code)
+	}
+
+	// Empty clears (page from the default).
+	w = fbAdminPut(t, mux, "/v1/fbsales/customers/p-chase/fb-link", `{"link":""}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("clear: %d %s", w.Code, w.Body.String())
+	}
+	if got, _ := h.store.Get(context.Background(), "111", "p-chase"); got.FBLink != "" || got.FBUserID != "" {
+		t.Fatalf("not cleared: %+v", got)
+	}
+
+	// A customer that does not exist is not created.
+	w = fbAdminPut(t, mux, "/v1/fbsales/customers/nobody/fb-link", `{"page_id":"111","link":"https://www.facebook.com/100006033552285"}`)
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("missing customer: %d", w.Code)
+	}
+	if got, _ := h.store.Get(context.Background(), "111", "nobody"); got != nil {
+		t.Fatalf("a record was created: %+v", got)
+	}
+	if w = fbAdminPut(t, mux, "/v1/fbsales/customers/p-chase/fb-link", `{"page_id":"bad page","link":""}`); w.Code != http.StatusBadRequest {
+		t.Errorf("bad page id: %d", w.Code)
+	}
+}
+
+func TestFBSalesCustomers_FBLinkAuth(t *testing.T) {
+	h, mux := newFBTestHandler(t)
+	setupTestToken(t, "gw-token")
+	tenantID := uuid.New()
+	setupTestCache(t, map[string]*store.APIKeyData{
+		crypto.HashAPIKey("viewer-key"):       {ID: uuid.New(), Scopes: []string{"operator.read"}},
+		crypto.HashAPIKey("tenant-admin-key"): {ID: uuid.New(), Scopes: []string{"operator.admin"}, TenantID: tenantID},
+	})
+	for _, tc := range []struct {
+		name, bearer string
+		want         int
+	}{
+		{"no token", "", http.StatusUnauthorized},
+		{"viewer", "viewer-key", http.StatusForbidden},
+		{"tenant admin", "tenant-admin-key", http.StatusForbidden},
+	} {
+		r := httptest.NewRequest(http.MethodPut, "/v1/fbsales/customers/p-chase/fb-link",
+			strings.NewReader(`{"page_id":"111","link":"https://www.facebook.com/100006033552285"}`))
+		if tc.bearer != "" {
+			r.Header.Set("Authorization", "Bearer "+tc.bearer)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != tc.want {
+			t.Errorf("%s: %d, want %d", tc.name, w.Code, tc.want)
+		}
+	}
+	if got, _ := h.store.Get(context.Background(), "111", "p-chase"); got.FBUserID != "" {
+		t.Fatalf("an unauthorised write went through: %+v", got)
+	}
+}

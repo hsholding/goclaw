@@ -77,5 +77,17 @@
     "unknown": "성별을 몰라 봇이 \"anh/chị\"라고 부름"
   },
   "pageMsgsSplit": "봇 {{bot}} · 직원 {{staff}}",
-  "pageMsgsSplitLong": "봇 {{bot}}개, 직원 {{staff}}개 발송"
+  "pageMsgsSplitLong": "봇 {{bot}}개, 직원 {{staff}}개 발송",
+  "link": {
+    "title": "Facebook 링크",
+    "openChat": "채팅 열기",
+    "chat": "대화 열기",
+    "inbox": "받은편지함 열기",
+    "profile": "프로필",
+    "searchName": "이름 검색: {{name}}",
+    "placeholder": "Business Suite 대화 링크 또는 프로필 링크를 붙여넣으세요",
+    "save": "저장",
+    "clear": "링크 지우기",
+    "help": "받은편지함을 열고 고객 이름을 검색해 대화를 연 다음, 주소창의 링크를 여기에 붙여넣으세요."
+  }
 }

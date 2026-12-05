@@ -2,6 +2,8 @@ package http
 
 import (
 	"context"
+	"encoding/json"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"slices"
@@ -22,7 +24,8 @@ type FBSalesPage struct {
 // FBSalesHandler lists the fan-page customers the Facebook sales bot knows,
 // for the dashboard page "Khách Facebook". The records live in system_configs
 // pinned to the master tenant, so every route is admin + master scope.
-// It only reads: nothing here changes a conversation.
+// It only reads, except for one write: PUT .../fb-link stores the Facebook
+// link staff pasted for a customer (FBLink + FBUserID), nothing else.
 type FBSalesHandler struct {
 	store *fbsales.Store
 	rules fbsales.Rules
@@ -40,6 +43,7 @@ func (h *FBSalesHandler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/fbsales/pages", requireAuth(permissions.RoleAdmin, h.handlePages))
 	mux.HandleFunc("GET /v1/fbsales/customers", requireAuth(permissions.RoleAdmin, h.handleList))
 	mux.HandleFunc("GET /v1/fbsales/customers/{psid}", requireAuth(permissions.RoleAdmin, h.handleGet))
+	mux.HandleFunc("PUT /v1/fbsales/customers/{psid}/fb-link", requireAuth(permissions.RoleAdmin, h.handleSetFBLink))
 }
 
 // Customer statuses, in the order they win when several apply.
@@ -96,6 +100,14 @@ type fbCustomer struct {
 	Persona         string     `json:"persona"`
 	LastActivityAt  *time.Time `json:"last_activity_at,omitempty"`
 	TranscriptLines int        `json:"transcript_lines"`
+	// Facebook links. InboxURL is the page inbox in Business Suite (always,
+	// to search the customer by name); the rest are known once staff pasted
+	// the conversation's link (Meta's API only gives the PSID).
+	InboxURL   string `json:"inbox_url,omitempty"`
+	FBLink     string `json:"fb_link,omitempty"`
+	FBUserID   string `json:"fb_user_id,omitempty"`
+	ChatURL    string `json:"chat_url,omitempty"`
+	ProfileURL string `json:"profile_url,omitempty"`
 	// Detail only.
 	Transcript []string `json:"transcript,omitempty"`
 	Pending    string   `json:"pending,omitempty"`
@@ -177,6 +189,11 @@ func (h *FBSalesHandler) view(c *fbsales.Conversation, now time.Time, detail boo
 		Persona:         fbsales.PersonaFor(c.PSID).Name,
 		LastActivityAt:  fbTime(last),
 		TranscriptLines: len(c.Transcript),
+		InboxURL:        fbsales.InboxURL(c.PageID),
+		FBLink:          c.FBLink,
+		FBUserID:        c.FBUserID,
+		ChatURL:         fbsales.ChatURL(c.PageID, c.FBUserID),
+		ProfileURL:      fbsales.ProfileURL(c.FBUserID),
 	}
 	if detail {
 		out.Transcript = c.Transcript
@@ -357,5 +374,74 @@ func (h *FBSalesHandler) handleGet(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "customer not found"})
 		return
 	}
+	writeJSON(w, http.StatusOK, h.view(c, h.now(), true))
+}
+
+// fbLinkRequest is the body of PUT /v1/fbsales/customers/{psid}/fb-link.
+type fbLinkRequest struct {
+	PageID string `json:"page_id"`
+	Link   string `json:"link"`
+}
+
+// handleSetFBLink stores the Business Suite or profile link staff pasted for
+// a customer, so everyone gets a direct chat link. An empty link clears it.
+// Only FBLink and FBUserID change; the customer must already exist.
+func (h *FBSalesHandler) handleSetFBLink(w http.ResponseWriter, r *http.Request) {
+	if !requireMasterScope(w, r) {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
+	var req fbLinkRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
+		return
+	}
+	var page string
+	if p := strings.TrimSpace(req.PageID); p != "" {
+		if !fbIDRe.MatchString(p) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid page_id"})
+			return
+		}
+		page = p
+	} else {
+		var ok bool
+		if page, ok = h.pageID(w, r); !ok {
+			return
+		}
+	}
+	psid := r.PathValue("psid")
+	if !fbIDRe.MatchString(psid) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid psid"})
+		return
+	}
+	link := strings.TrimSpace(req.Link)
+	var userID string
+	if link != "" {
+		id, ok := fbsales.ParseFBLink(link)
+		if !ok {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid Facebook link: paste the Business Suite chat link (with selected_item_id) or the customer's profile link (facebook.com/<number>)"})
+			return
+		}
+		userID = id
+	}
+	ctx := r.Context()
+	existing, err := h.store.Get(ctx, page, psid)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "cannot read the customer"})
+		return
+	}
+	if existing == nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "customer not found"})
+		return
+	}
+	c, err := h.store.Update(ctx, page, psid, func(c *fbsales.Conversation) error {
+		c.FBLink, c.FBUserID = link, userID
+		return nil
+	})
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "cannot save the link"})
+		return
+	}
+	slog.Info("fbsales: customer Facebook link set", "page", page, "psid", psid, "cleared", link == "")
 	writeJSON(w, http.StatusOK, h.view(c, h.now(), true))
 }

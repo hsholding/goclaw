@@ -118,6 +118,13 @@ type Conversation struct {
 	PhoneAt time.Time `json:"phone_at,omitzero"`
 	Stopped bool      `json:"stopped,omitempty"` // the customer asked not to be written to
 
+	// FBLink is the Business Suite or profile link staff pasted for this
+	// customer; FBUserID the real Facebook user ID read from it (Meta's API
+	// only gives the page-scoped PSID). Set from the dashboard; see
+	// ParseFBLink.
+	FBLink   string `json:"fb_link,omitempty"`
+	FBUserID string `json:"fb_user_id,omitempty"`
+
 	// Ant CRM entry (GOCLAW_FB_SALES_CRM=on): set once the phone number has
 	// been entered, so a later capture or a retried report never enters it
 	// again. CRMClaimAt marks an entry in progress.

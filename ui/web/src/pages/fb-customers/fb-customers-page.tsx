@@ -12,7 +12,7 @@ import { useMinLoading } from "@/hooks/use-min-loading";
 import { useDeferredLoading } from "@/hooks/use-deferred-loading";
 import { cn } from "@/lib/utils";
 import { FB_GENDERS, FB_STATUSES, useFbCustomers, useFbSalesPages, type FbCustomer } from "./hooks/use-fb-customers";
-import { CopyPhone, FbCallName, FbPageMsgs, FbStatusBadge, useFbTime } from "./fb-customer-parts";
+import { CopyPhone, FbCallName, FbChatLink, FbPageMsgs, FbStatusBadge, useFbTime } from "./fb-customer-parts";
 import { FbCustomerDialog } from "./fb-customer-dialog";
 
 const TH = "px-3 py-2.5 text-left font-medium text-xs uppercase tracking-wide text-muted-foreground whitespace-nowrap";
@@ -170,8 +170,11 @@ export function FbCustomersPage() {
                           }}
                           tabIndex={0}
                         >
-                          <td className={cn(TD, "font-medium max-w-[220px] truncate")}>
-                            {c.name || <span className="text-muted-foreground">{t("unknownName")}</span>}
+                          <td className={cn(TD, "font-medium max-w-[220px]")}>
+                            <div className="truncate">
+                              {c.name || <span className="text-muted-foreground">{t("unknownName")}</span>}
+                            </div>
+                            <FbChatLink c={c} />
                           </td>
                           <td className={TD}><FbCallName c={c} /></td>
                           <td className={TD}><FbStatusBadge status={c.status} /></td>

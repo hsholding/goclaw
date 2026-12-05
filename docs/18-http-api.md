@@ -1916,14 +1916,16 @@ Exposes GoClaw tools to Claude CLI via streamable HTTP at `/mcp/bridge`. Only li
 
 ## 38. Facebook Sales Customers
 
-Read-only list of the fan-page customers the Facebook sales bot knows (pages whose Facebook channel config has `sales.enabled`). Backs the dashboard page **Khách Facebook** (`/fb-customers`). Records come from `internal/fbsales` (system_configs keys `fbsales.conv.<page>.<psid>`, master tenant). All routes need **admin role + master scope** (a tenant-scoped admin gets 403). Handler: `internal/http/fbsales_customers.go`.
+List of the fan-page customers the Facebook sales bot knows (pages whose Facebook channel config has `sales.enabled`). Backs the dashboard page **Khách Facebook** (`/fb-customers`). Records come from `internal/fbsales` (system_configs keys `fbsales.conv.<page>.<psid>`, master tenant). All routes need **admin role + master scope** (a tenant-scoped admin gets 403). Handler: `internal/http/fbsales_customers.go`. Everything is read-only except the Facebook link of a customer.
 
 | Method | Path | Description |
 |--------|------|-------------|
 | `GET` | `/v1/fbsales/pages` | Pages with sales on: `{"pages":[{"page_id","name"}]}` |
 | `GET` | `/v1/fbsales/customers?page_id=&status=&gender=&q=` | Customer list, newest activity first, plus counts per status |
 | `GET` | `/v1/fbsales/customers/{psid}?page_id=` | One customer with `transcript` (last 12 lines, `Khách:` / `Bot:` / `Nhân viên:`) and `pending` |
+| `PUT` | `/v1/fbsales/customers/{psid}/fb-link` | Body `{"page_id":"…","link":"…"}`: store the customer's Facebook link; empty `link` clears it. Returns the customer (detail view) |
 
+- Facebook links per customer: Meta's API only gives the page-scoped PSID, never the real Facebook user ID that Business Suite opens a chat by. So every customer carries `inbox_url` (the page's Business Suite inbox, to search by name), and once staff pasted a link with `PUT …/fb-link` also `fb_link` (as pasted), `fb_user_id`, `chat_url` (inbox + `selected_item_id=<fb_user_id>`) and `profile_url` (`https://www.facebook.com/<fb_user_id>`). Accepted links (`fbsales.ParseFBLink`): `business.facebook.com` / `www.facebook.com` / `facebook.com` / `m.facebook.com` URLs with a numeric `selected_item_id`, or a profile `facebook.com/<digits>` / `profile.php?id=<digits>`; anything else is 400. `page_id` in the body may be omitted like the query parameter. 404 when the customer does not exist (nothing is created). Only `fb_link` and `fb_user_id` change, under the store lock.
 - `page_id` may be omitted when exactly one page has sales on; otherwise the call returns 400 with the `pages` list.
 - `status` is one of `has_phone`, `chasing`, `waiting_staff`, `stopped`, `out_of_window` (or `all`). A customer has one status, decided in that precedence: phone left → `has_phone`; asked to stop → `stopped`; a bot answer is waiting for staff (`answer_at` set) → `waiting_staff`; still chaseable and Meta lets the page write → `chasing`; otherwise `out_of_window`.
 - `q` matches name, PSID, phone (digits, spaces ignored), ad id or persona name. `counts` reflect `q` but not `status`, so the status chips keep their numbers.

@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { useFbCustomer, type FbCustomer } from "./hooks/use-fb-customers";
+import { FbLinkSection } from "./fb-customer-link";
 import { CopyPhone, FbGenderBadge, FbStatusBadge, splitLine, useFbTime, useGenderSource } from "./fb-customer-parts";
 
 interface Props {
@@ -27,7 +28,7 @@ export function FbCustomerDialog({ pageId, row, onOpenChange }: Props) {
 
   return (
     <Dialog open={!!row} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl max-h-dvh sm:max-h-[85vh] flex flex-col overflow-hidden">
+      <DialogContent className="sm:max-w-2xl max-h-dvh sm:max-h-[85vh] flex flex-col overflow-y-auto overscroll-contain">
         {c && (
           <>
             <DialogHeader>
@@ -79,7 +80,9 @@ export function FbCustomerDialog({ pageId, row, onOpenChange }: Props) {
               <Field label="PSID"><span className="font-mono text-xs break-all">{c.psid}</span></Field>
             </dl>
 
-            <div className="flex min-h-0 flex-1 flex-col">
+            <FbLinkSection pageId={pageId} c={c} />
+
+            <div className="flex min-h-[10rem] flex-1 flex-col">
               <h3 className="mb-2 text-sm font-medium">{t("detail.transcript")}</h3>
               <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain rounded-md border p-3">
                 {loading && !customer ? (

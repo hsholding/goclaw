@@ -86,6 +86,19 @@ func TestComposeFBLeadCarriesTheCRMLink(t *testing.T) {
 	}
 }
 
+func TestComposeFBLeadCarriesTheChatLink(t *testing.T) {
+	c := &fbsales.Conversation{PageID: "310948635434048", PSID: "p", Name: "An Nguyễn", Phone: "0912345678", Source: "inbox", FirstCustomerAt: time.Now()}
+	msg := composeFBLead(c, "")
+	if !strings.Contains(msg, "• Hộp thư: "+fbsales.InboxURL("310948635434048")+" (tìm tên: An Nguyễn)") || strings.Contains(msg, "• Chat:") {
+		t.Fatalf("inbox line missing:\n%s", msg)
+	}
+	c.FBUserID = "100006033552285"
+	msg = composeFBLead(c, "")
+	if !strings.Contains(msg, "• Chat: "+fbsales.ChatURL("310948635434048", "100006033552285")) || strings.Contains(msg, "Hộp thư") {
+		t.Fatalf("chat line missing:\n%s", msg)
+	}
+}
+
 func TestFBSalesDailyRunSendsTheWorkbookOnce(t *testing.T) {
 	ctx := context.Background()
 	zone := time.FixedZone("ICT", 7*3600)

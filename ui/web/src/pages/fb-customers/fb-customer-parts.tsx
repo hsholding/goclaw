@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, ExternalLink } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useClipboard } from "@/hooks/use-clipboard";
@@ -65,6 +65,37 @@ export function FbCallName({ c }: { c: FbCustomer }) {
         </span>
       </TooltipTrigger>
       <TooltipContent>{source(c)}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/**
+ * "Mở chat": the direct Business Suite chat when the customer's real Facebook
+ * ID is known, else the page inbox with a hint of the name to search for.
+ * Must sit inside a TooltipProvider.
+ */
+export function FbChatLink({ c }: { c: FbCustomer }) {
+  const { t } = useTranslation("fb-customers");
+  const href = c.chat_url || c.inbox_url;
+  if (!href) return null;
+  const link = (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+      className="inline-flex items-center gap-1 text-xs font-normal text-primary hover:underline"
+    >
+      <ExternalLink className="h-3 w-3" />
+      {t("link.openChat")}
+    </a>
+  );
+  if (c.chat_url) return link;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{link}</TooltipTrigger>
+      <TooltipContent>{t("link.searchName", { name: c.name || t("unknownName") })}</TooltipContent>
     </Tooltip>
   );
 }

@@ -77,5 +77,17 @@
     "unknown": "Chưa biết giới tính nên bot gọi \"anh/chị\""
   },
   "pageMsgsSplit": "bot {{bot}} · NV {{staff}}",
-  "pageMsgsSplitLong": "Bot gửi {{bot}}, nhân viên gửi {{staff}}"
+  "pageMsgsSplitLong": "Bot gửi {{bot}}, nhân viên gửi {{staff}}",
+  "link": {
+    "title": "Link Facebook",
+    "openChat": "Mở chat",
+    "chat": "Mở cuộc chat",
+    "inbox": "Mở hộp thư",
+    "profile": "Trang cá nhân",
+    "searchName": "Tìm tên: {{name}}",
+    "placeholder": "Dán link cuộc chat Business Suite hoặc link trang cá nhân",
+    "save": "Lưu",
+    "clear": "Xoá link",
+    "help": "Mở hộp thư, tìm tên khách, mở cuộc chat rồi dán link trên thanh địa chỉ vào đây."
+  }
 }

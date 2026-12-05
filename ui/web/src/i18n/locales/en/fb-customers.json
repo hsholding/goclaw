@@ -77,5 +77,17 @@
     "unknown": "Gender unknown, so the bot says \"anh/chị\""
   },
   "pageMsgsSplit": "bot {{bot}} · staff {{staff}}",
-  "pageMsgsSplitLong": "Bot sent {{bot}}, staff sent {{staff}}"
+  "pageMsgsSplitLong": "Bot sent {{bot}}, staff sent {{staff}}",
+  "link": {
+    "title": "Facebook link",
+    "openChat": "Open chat",
+    "chat": "Open the chat",
+    "inbox": "Open the inbox",
+    "profile": "Profile",
+    "searchName": "Search name: {{name}}",
+    "placeholder": "Paste the Business Suite chat link or profile link",
+    "save": "Save",
+    "clear": "Clear link",
+    "help": "Open the inbox, search the customer's name, open the chat, then paste the link from the address bar here."
+  }
 }

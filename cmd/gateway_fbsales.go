@@ -380,6 +380,14 @@ func composeFBLead(c *fbsales.Conversation, crmLink string) string {
 		b.WriteString("\n• Nguồn: nhắn trang")
 	}
 	fmt.Fprintf(&b, "\n• Nhắn lần đầu: %s", c.FirstCustomerAt.In(antcrm.Zone).Format("15:04 02/01"))
+	// Meta gives only the PSID, so the direct chat link exists once staff
+	// pasted the conversation's link on the dashboard; until then, the inbox
+	// and the name to search for.
+	if chat := fbsales.ChatURL(c.PageID, c.FBUserID); chat != "" {
+		fmt.Fprintf(&b, "\n• Chat: %s", chat)
+	} else if inbox := fbsales.InboxURL(c.PageID); inbox != "" {
+		fmt.Fprintf(&b, "\n• Hộp thư: %s (tìm tên: %s)", inbox, name)
+	}
 	if crmLink != "" {
 		fmt.Fprintf(&b, "\n• Đã vào Ant CRM: %s", crmLink)
 	}
