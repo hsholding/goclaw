@@ -22,7 +22,10 @@
     "lastStaff": "Last staff msg",
     "chases": "Chases",
     "nextChase": "Next chase",
-    "inWindow": "In window"
+    "inWindow": "In window",
+    "callName": "Called",
+    "customerMsgs": "Customer msgs",
+    "pageMsgs": "Page msgs"
   },
   "source": {
     "ad": "Messenger ad",
@@ -60,5 +63,19 @@
   "noMatchTitle": "No matching customers",
   "noMatchDescription": "Try another status or search.",
   "noPageTitle": "No page sells on Facebook",
-  "noPageDescription": "Turn on sales (sales.enabled) on a Facebook channel to see its customers here."
+  "noPageDescription": "Turn on sales (sales.enabled) on a Facebook channel to see its customers here.",
+  "gender": {
+    "label": "Gender",
+    "all": "Any gender",
+    "nam": "Male",
+    "nu": "Female",
+    "unknown": "Unknown"
+  },
+  "genderSource": {
+    "name": "Guessed from the Facebook name",
+    "self": "Customer said so (anh/chị)",
+    "unknown": "Gender unknown, so the bot says \"anh/chị\""
+  },
+  "pageMsgsSplit": "bot {{bot}} · staff {{staff}}",
+  "pageMsgsSplitLong": "Bot sent {{bot}}, staff sent {{staff}}"
 }

@@ -6,6 +6,9 @@ import { queryKeys } from "@/lib/query-keys";
 export const FB_STATUSES = ["has_phone", "chasing", "waiting_staff", "stopped", "out_of_window"] as const;
 export type FbStatus = (typeof FB_STATUSES)[number];
 
+export const FB_GENDERS = ["nam", "nu", "unknown"] as const;
+export type FbGenderFilter = (typeof FB_GENDERS)[number];
+
 export interface FbSalesPage {
   page_id: string;
   name: string;
@@ -16,6 +19,18 @@ export interface FbCustomer {
   page_id: string;
   psid: string;
   name?: string;
+  /** Name the bot calls the customer by ("Tuấn"). */
+  given_name?: string;
+  gender?: "nam" | "nữ" | "";
+  /** How the gender was learnt: "tên" (from the name) or "khách tự xưng". */
+  gender_source?: string;
+  /** Form of address the bot uses: "anh Tuấn", "chị Lan", "anh/chị". */
+  call_name: string;
+  customer_msgs: number;
+  bot_msgs: number;
+  staff_msgs: number;
+  /** bot_msgs + staff_msgs */
+  page_msgs: number;
   source: "ad" | "comment" | "inbox" | string;
   ad_id?: string;
   post_id?: string;
@@ -65,16 +80,17 @@ export function useFbSalesPages() {
   return { pages: data ?? [], loading: isLoading };
 }
 
-export function useFbCustomers(filters: { pageId?: string; status?: string; q?: string }) {
+export function useFbCustomers(filters: { pageId?: string; status?: string; gender?: string; q?: string }) {
   const http = useHttp();
   const queryClient = useQueryClient();
-  const { pageId, status, q } = filters;
+  const { pageId, status, gender, q } = filters;
 
   const { data, isLoading, isFetching, error } = useQuery({
-    queryKey: queryKeys.fbCustomers.list({ pageId, status, q }),
+    queryKey: queryKeys.fbCustomers.list({ pageId, status, gender, q }),
     queryFn: async () => {
       const params: Record<string, string> = { page_id: pageId! };
       if (status) params.status = status;
+      if (gender) params.gender = gender;
       if (q) params.q = q;
       return http.get<ListResponse>("/v1/fbsales/customers", params);
     },

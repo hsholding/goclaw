@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -69,12 +70,12 @@ func newFBTestHandler(t *testing.T) (*FBSalesHandler, *http.ServeMux) {
 	}
 	hour := time.Hour
 	put("p-phone", func(c *fbsales.Conversation) {
-		c.Name = "Nguyễn Văn A"
+		c.SetName("Nguyễn Văn Tuấn")
 		rules.OnCustomer(c, "số em 0901 234 567", fbTestNow.Add(-3*hour))
 		c.MarketingToken = "secret-marketing-token"
 	})
 	put("p-chase", func(c *fbsales.Conversation) {
-		c.Name = "Trần Thị B"
+		c.SetName("Trần Thị Lan")
 		c.Source = "ad"
 		c.AdID = "ad-42"
 		rules.OnCustomer(c, "giá bao nhiêu", fbTestNow.Add(-3*hour))
@@ -82,17 +83,17 @@ func newFBTestHandler(t *testing.T) (*FBSalesHandler, *http.ServeMux) {
 		rules.OnBot(c, fbTestNow.Add(-3*hour))
 	})
 	put("p-wait", func(c *fbsales.Conversation) {
-		c.Name = "Lê C"
-		rules.OnCustomer(c, "xin chào", fbTestNow.Add(-50*time.Minute))
+		c.SetName("Lê Khoa")
+		rules.OnCustomer(c, "anh cần hỏi giá", fbTestNow.Add(-50*time.Minute))
 		rules.OnHuman(c, fbTestNow.Add(-40*time.Minute))
 		rules.OnCustomer(c, "còn căn không", fbTestNow.Add(-time.Minute))
 	})
 	put("p-stop", func(c *fbsales.Conversation) {
-		c.Name = "Phạm D"
+		c.SetName("Phạm D")
 		rules.OnCustomer(c, "đừng nhắn nữa", fbTestNow.Add(-2*hour))
 	})
 	put("p-old", func(c *fbsales.Conversation) {
-		c.Name = "Hoàng E"
+		c.SetName("Cún Con")
 		rules.OnCustomer(c, "hello", fbTestNow.Add(-3*24*hour))
 	})
 	h := NewFBSalesHandler(st, rules, func(context.Context) []FBSalesPage {
@@ -173,13 +174,32 @@ func TestFBSalesCustomers_List(t *testing.T) {
 			if !c.InWindow || c.NextChaseAt == nil || c.Phone != "" {
 				t.Errorf("chasing customer: in_window=%v next=%v", c.InWindow, c.NextChaseAt)
 			}
+			if c.CallName != "chị Lan" || c.Gender != "nữ" || c.GenderSource != "tên" || c.GivenName != "Lan" {
+				t.Errorf("chasing customer name: %+v", c)
+			}
+			if c.CustomerMsgs != 1 || c.BotMsgs != 1 || c.StaffMsgs != 0 || c.PageMsgs != 1 {
+				t.Errorf("chasing customer counts: %d/%d/%d/%d", c.CustomerMsgs, c.BotMsgs, c.StaffMsgs, c.PageMsgs)
+			}
 		case "p-phone":
 			if c.Phone != "0901234567" || !c.MarketingOptIn || c.NextChaseAt != nil {
 				t.Errorf("phone customer: %+v", c)
 			}
+			if c.CallName != "anh Tuấn" || c.GenderSource != "tên" {
+				t.Errorf("phone customer name: %q %q", c.CallName, c.GenderSource)
+			}
+		case "p-wait":
+			if c.Gender != "nam" || c.GenderSource != "khách tự xưng" || c.CallName != "anh Khoa" {
+				t.Errorf("self-stated gender: %+v", c)
+			}
+			if c.CustomerMsgs != 2 || c.StaffMsgs != 1 || c.PageMsgs != 1 {
+				t.Errorf("waiting customer counts: %d/%d/%d", c.CustomerMsgs, c.StaffMsgs, c.PageMsgs)
+			}
 		case "p-old":
 			if c.InWindow {
 				t.Error("3-day-old inbox customer is out of the window")
+			}
+			if c.CallName != "anh/chị" || c.Gender != "" {
+				t.Errorf("unknown gender: %q %q", c.CallName, c.Gender)
 			}
 		}
 	}
@@ -209,6 +229,30 @@ func TestFBSalesCustomers_Filters(t *testing.T) {
 		t.Fatalf("name search: %s", w.Body.String())
 	}
 
+	for _, tc := range []struct {
+		gender string
+		want   []string
+	}{
+		{"nam", []string{"p-phone", "p-wait"}},
+		{"nu", []string{"p-chase"}},
+		{"unknown", []string{"p-old", "p-stop"}},
+	} {
+		body = fbListBody{}
+		w = fbAdminGet(t, mux, "/v1/fbsales/customers?gender="+tc.gender)
+		_ = json.Unmarshal(w.Body.Bytes(), &body)
+		var got []string
+		for _, c := range body.Customers {
+			got = append(got, c.PSID)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, tc.want) || body.Counts["all"] != len(tc.want) {
+			t.Errorf("gender=%s: %v (all=%d)", tc.gender, got, body.Counts["all"])
+		}
+	}
+	if w := fbAdminGet(t, mux, "/v1/fbsales/customers?gender=x"); w.Code != http.StatusBadRequest {
+		t.Fatalf("bad gender: %d", w.Code)
+	}
+
 	if w := fbAdminGet(t, mux, "/v1/fbsales/customers?status=bogus"); w.Code != http.StatusBadRequest {
 		t.Fatalf("bad status: %d", w.Code)
 	}
@@ -233,6 +277,9 @@ func TestFBSalesCustomers_One(t *testing.T) {
 	if c.AdID != "ad-42" || c.Source != "ad" || len(c.Transcript) != 2 ||
 		c.Transcript[0] != "Khách: giá bao nhiêu" || !strings.HasPrefix(c.Transcript[1], "Bot: ") {
 		t.Fatalf("record: %+v", c)
+	}
+	if c.CallName != "chị Lan" || c.Gender != "nữ" || c.CustomerMsgs != 1 || c.PageMsgs != 1 {
+		t.Fatalf("detail name/counts: %+v", c)
 	}
 	if w := fbAdminGet(t, mux, "/v1/fbsales/customers/p-phone"); strings.Contains(w.Body.String(), "secret-marketing-token") {
 		t.Fatal("marketing token leaked")
@@ -286,7 +333,7 @@ func TestFBSalesCustomers_Auth(t *testing.T) {
 			if w.Code != tc.want {
 				t.Errorf("%s %s: %d, want %d", tc.name, path, w.Code, tc.want)
 			}
-			if strings.Contains(w.Body.String(), "Trần Thị B") {
+			if strings.Contains(w.Body.String(), "Trần Thị Lan") {
 				t.Errorf("%s %s: data leaked", tc.name, path)
 			}
 		}

@@ -22,7 +22,10 @@
     "lastStaff": "Последнее от сотрудника",
     "chases": "Напоминаний",
     "nextChase": "Следующее",
-    "inWindow": "Можно писать"
+    "inWindow": "Можно писать",
+    "callName": "Обращение",
+    "customerMsgs": "От клиента",
+    "pageMsgs": "От страницы"
   },
   "source": {
     "ad": "Реклама в Messenger",
@@ -60,5 +63,19 @@
   "noMatchTitle": "Нет подходящих клиентов",
   "noMatchDescription": "Попробуйте другой статус или запрос.",
   "noPageTitle": "Нет страниц с продажами",
-  "noPageDescription": "Включите продажи (sales.enabled) для канала Facebook, чтобы видеть клиентов здесь."
+  "noPageDescription": "Включите продажи (sales.enabled) для канала Facebook, чтобы видеть клиентов здесь.",
+  "gender": {
+    "label": "Пол",
+    "all": "Любой пол",
+    "nam": "Мужской",
+    "nu": "Женский",
+    "unknown": "Неизвестно"
+  },
+  "genderSource": {
+    "name": "Угадан по имени в Facebook",
+    "self": "Клиент сам назвал себя (anh/chị)",
+    "unknown": "Пол неизвестен, бот пишет \"anh/chị\""
+  },
+  "pageMsgsSplit": "бот {{bot}} · сотр. {{staff}}",
+  "pageMsgsSplitLong": "Бот отправил {{bot}}, сотрудники — {{staff}}"
 }

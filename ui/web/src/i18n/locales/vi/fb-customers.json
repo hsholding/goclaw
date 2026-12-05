@@ -22,7 +22,10 @@
     "lastStaff": "Nhân viên nhắn gần nhất",
     "chases": "Lần nhắc",
     "nextChase": "Nhắc tiếp lúc",
-    "inWindow": "Còn được nhắn"
+    "inWindow": "Còn được nhắn",
+    "callName": "Gọi là",
+    "customerMsgs": "Tin khách",
+    "pageMsgs": "Tin trang"
   },
   "source": {
     "ad": "Quảng cáo Messenger",
@@ -60,5 +63,19 @@
   "noMatchTitle": "Không có khách phù hợp",
   "noMatchDescription": "Thử trạng thái khác hoặc từ khóa khác.",
   "noPageTitle": "Chưa có trang nào bật bán hàng",
-  "noPageDescription": "Bật bán hàng (sales.enabled) cho một kênh Facebook để xem khách ở đây."
+  "noPageDescription": "Bật bán hàng (sales.enabled) cho một kênh Facebook để xem khách ở đây.",
+  "gender": {
+    "label": "Giới tính",
+    "all": "Mọi giới tính",
+    "nam": "Nam",
+    "nu": "Nữ",
+    "unknown": "Chưa rõ"
+  },
+  "genderSource": {
+    "name": "Đoán theo tên Facebook",
+    "self": "Khách tự xưng (anh/chị)",
+    "unknown": "Chưa biết giới tính nên bot gọi \"anh/chị\""
+  },
+  "pageMsgsSplit": "bot {{bot}} · NV {{staff}}",
+  "pageMsgsSplitLong": "Bot gửi {{bot}}, nhân viên gửi {{staff}}"
 }

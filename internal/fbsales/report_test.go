@@ -8,7 +8,8 @@ import (
 )
 
 func reportFixture(now time.Time) []*Conversation {
-	chasing := &Conversation{PSID: "chase", Name: "Lan", Source: "comment",
+	chasing := &Conversation{PSID: "chase", Name: "Lan", GivenName: "Lan", Gender: "nữ", GenderSource: "tên",
+		CustomerMsgs: 4, BotMsgs: 3, StaffMsgs: 1, Source: "comment",
 		FirstCustomerAt: now.Add(-3 * time.Hour), LastCustomerAt: now.Add(-3 * time.Hour), LastBotAt: now.Add(-170 * time.Minute)}
 	for _, l := range []string{"Khách: một", "Bot: chào", "Khách: hai", "Khách (bình luận): ba", "Nhân viên: dạ", "Khách: bốn"} {
 		chasing.Transcript = append(chasing.Transcript, l)
@@ -17,7 +18,7 @@ func reportFixture(now time.Time) []*Conversation {
 		{PSID: "closed", Name: "Cũ", Source: "inbox",
 			FirstCustomerAt: now.Add(-72 * time.Hour), LastCustomerAt: now.Add(-72 * time.Hour)},
 		chasing,
-		{PSID: "phone", Name: "Hùng", Source: "ad", AdID: "123", Phone: "0912345678", Reported: true,
+		{PSID: "phone", Name: "Hùng", GivenName: "Hùng", Gender: "nam", GenderSource: "khách tự xưng", Source: "ad", AdID: "123", Phone: "0912345678", Reported: true,
 			FirstCustomerAt: now.Add(-time.Hour), AdStartAt: now.Add(-time.Hour), LastCustomerAt: now.Add(-time.Hour)},
 		{PSID: "wait", Source: "inbox", FirstCustomerAt: now.Add(-10 * time.Minute), LastCustomerAt: now.Add(-time.Minute),
 			LastHumanAt: now.Add(-5 * time.Minute), AnswerAt: now.Add(4 * time.Minute), Pending: "còn không"},
@@ -37,7 +38,9 @@ func TestDailyReportStatusesAndColumns(t *testing.T) {
 		t.Fatalf("sheets = %+v", sheets)
 	}
 	cust := sheets[0]
-	if len(cust.Headers) != 14 || cust.Headers[2] != "SĐT" || cust.Headers[13] != "3 câu khách gần nhất" {
+	if len(cust.Headers) != 19 || cust.Headers[1] != "Gọi là" || cust.Headers[2] != "Giới tính" || cust.Headers[4] != "SĐT" ||
+		cust.Headers[11] != "Tin khách gửi" || cust.Headers[12] != "Tin trang gửi (bot)" ||
+		cust.Headers[13] != "Tin trang gửi (nhân viên)" || cust.Headers[18] != "3 câu khách gần nhất" {
 		t.Fatalf("headers = %v", cust.Headers)
 	}
 	if len(cust.Rows) != len(convs) {
@@ -47,7 +50,10 @@ func TestDailyReportStatusesAndColumns(t *testing.T) {
 	var order []string
 	for _, row := range cust.Rows {
 		got[row[0].(string)] = row
-		order = append(order, row[1].(string))
+		if len(row) != len(cust.Headers) {
+			t.Fatalf("row has %d cells, headers %d", len(row), len(cust.Headers))
+		}
+		order = append(order, row[3].(string))
 	}
 	// Report order: phone, chasing (×2), waiting, stopped, closed.
 	want := []string{StatusPhone, StatusChasing, StatusChasing, StatusWaiting, StatusStopped, StatusClosed}
@@ -55,32 +61,40 @@ func TestDailyReportStatusesAndColumns(t *testing.T) {
 		t.Fatalf("order = %v", order)
 	}
 	hung := got["Hùng"]
-	if hung[2] != "0912345678" || hung[3] != "Quảng cáo Messenger (mã QC 123)" || hung[12] != "Có" {
+	if hung[4] != "0912345678" || hung[5] != "Quảng cáo Messenger (mã QC 123)" || hung[17] != "Có" {
 		t.Errorf("phone row = %v", hung)
 	}
-	if hung[4] != PersonaFor("phone").Name {
-		t.Errorf("persona = %v", hung[4])
+	if hung[1] != "anh Hùng" || hung[2] != "Nam (khách tự xưng)" {
+		t.Errorf("call name / gender = %v / %v", hung[1], hung[2])
+	}
+	if hung[6] != PersonaFor("phone").Name {
+		t.Errorf("persona = %v", hung[6])
 	}
 	lan := got["Lan"]
-	if lan[3] != "Bình luận" || lan[12] != "Chưa" {
+	if lan[5] != "Bình luận" || lan[17] != "Chưa" {
 		t.Errorf("chasing row = %v", lan)
 	}
-	if lan[10] == nil {
+	if lan[1] != "chị Lan" || lan[2] != "Nữ (theo tên)" {
+		t.Errorf("call name / gender = %v / %v", lan[1], lan[2])
+	}
+	if lan[11] != 4 || lan[12] != 3 || lan[13] != 1 {
+		t.Errorf("message counts = %v %v %v", lan[11], lan[12], lan[13])
+	}
+	if lan[15] == nil {
 		t.Errorf("a chased customer must show the next chase")
 	}
-	if !strings.HasPrefix(lan[11].(string), "Còn") {
-		t.Errorf("window = %v", lan[11])
+	if !strings.HasPrefix(lan[16].(string), "Còn") {
+		t.Errorf("window = %v", lan[16])
 	}
-	if lan[13] != "hai\nba\nbốn" {
-		t.Errorf("last customer lines = %q", lan[13])
+	if lan[18] != "hai\nba\nbốn" {
+		t.Errorf("last customer lines = %q", lan[18])
 	}
-	if lan[5] != "05:00 05/12/2026" {
-		t.Errorf("first contact = %v", lan[5])
+	if lan[7] != "05:00 05/12/2026" {
+		t.Errorf("first contact = %v", lan[7])
 	}
-	if old := got["Cũ"]; old[11] != "Hết" || old[10] != nil {
+	if old := got["Cũ"]; old[16] != "Hết" || old[15] != nil || old[1] != "anh/chị" || old[2] != "Chưa rõ" || old[11] != 0 {
 		t.Errorf("closed row = %v", old)
 	}
-
 	sum := map[string]any{}
 	for _, row := range sheets[1].Rows {
 		if k, _ := row[0].(string); k != "" {

@@ -1921,12 +1921,15 @@ Read-only list of the fan-page customers the Facebook sales bot knows (pages who
 | Method | Path | Description |
 |--------|------|-------------|
 | `GET` | `/v1/fbsales/pages` | Pages with sales on: `{"pages":[{"page_id","name"}]}` |
-| `GET` | `/v1/fbsales/customers?page_id=&status=&q=` | Customer list, newest activity first, plus counts per status |
+| `GET` | `/v1/fbsales/customers?page_id=&status=&gender=&q=` | Customer list, newest activity first, plus counts per status |
 | `GET` | `/v1/fbsales/customers/{psid}?page_id=` | One customer with `transcript` (last 12 lines, `Khách:` / `Bot:` / `Nhân viên:`) and `pending` |
 
 - `page_id` may be omitted when exactly one page has sales on; otherwise the call returns 400 with the `pages` list.
 - `status` is one of `has_phone`, `chasing`, `waiting_staff`, `stopped`, `out_of_window` (or `all`). A customer has one status, decided in that precedence: phone left → `has_phone`; asked to stop → `stopped`; a bot answer is waiting for staff (`answer_at` set) → `waiting_staff`; still chaseable and Meta lets the page write → `chasing`; otherwise `out_of_window`.
 - `q` matches name, PSID, phone (digits, spaces ignored), ad id or persona name. `counts` reflect `q` but not `status`, so the status chips keep their numbers.
+- `gender` is `nam`, `nu` (or `nữ`), `unknown` (gender not known) or empty for all; anything else is 400. Like `q`, it narrows `counts` too.
+- Name and gender per customer: `given_name` (the name the bot calls them by, family name dropped), `gender` (`nam` / `nữ` / empty), `gender_source` (`tên` = guessed from the Facebook display name, `khách tự xưng` = the customer called themself "anh"/"chị", which wins), `call_name` (`fbsales.Conversation.CallName`: "anh Tuấn", "chị Lan", "anh/chị" when unknown).
+- Message counts per customer: `customer_msgs` (sent by the customer), `bot_msgs`, `staff_msgs` (sent by the page: bot / staff), `page_msgs` (= `bot_msgs + staff_msgs`). Counting started with the release that added these fields, so older conversations show lower numbers.
 - Computed fields per customer: `status`, `next_chase_at` (`Rules.NextChase`), `in_window` (inside Meta's 24 h / 7-day ad window), `window_ends_at`, `persona` (`fbsales.PersonaFor`), `marketing_opt_in`, `last_activity_at`. The marketing token itself is never returned.
 
 ---

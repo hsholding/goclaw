@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { useFbCustomer, type FbCustomer } from "./hooks/use-fb-customers";
-import { CopyPhone, FbStatusBadge, splitLine, useFbTime } from "./fb-customer-parts";
+import { CopyPhone, FbGenderBadge, FbStatusBadge, splitLine, useFbTime, useGenderSource } from "./fb-customer-parts";
 
 interface Props {
   pageId?: string;
@@ -21,6 +21,7 @@ const BUBBLE: Record<string, string> = {
 export function FbCustomerDialog({ pageId, row, onOpenChange }: Props) {
   const { t } = useTranslation("fb-customers");
   const fmt = useFbTime();
+  const genderSource = useGenderSource();
   const { customer, loading, error } = useFbCustomer(pageId, row?.psid);
   const c = customer ?? row;
 
@@ -41,6 +42,23 @@ export function FbCustomerDialog({ pageId, row, onOpenChange }: Props) {
             </DialogHeader>
 
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 text-sm">
+              <Field label={t("columns.callName")}>
+                <span className="inline-flex items-center gap-1.5">
+                  {c.call_name || "anh/chị"}
+                  <FbGenderBadge gender={c.gender} />
+                </span>
+              </Field>
+              <Field label={t("gender.label")}>
+                <span className="text-muted-foreground">{genderSource(c)}</span>
+              </Field>
+              <Field label={t("columns.customerMsgs")}>
+                <span className="tabular-nums">{c.customer_msgs ?? 0}</span>
+              </Field>
+              <Field label={t("columns.pageMsgs")}>
+                <span className="tabular-nums">
+                  {c.page_msgs ?? 0} ({t("pageMsgsSplitLong", { bot: c.bot_msgs ?? 0, staff: c.staff_msgs ?? 0 })})
+                </span>
+              </Field>
               <Field label={t("columns.phone")}>{c.phone ? <CopyPhone phone={c.phone} /> : "—"}</Field>
               <Field label={t("detail.reported")}>{c.phone ? (c.reported ? t("yes") : t("no")) : "—"}</Field>
               <Field label={t("columns.firstContact")}>{fmt(c.first_customer_at)}</Field>

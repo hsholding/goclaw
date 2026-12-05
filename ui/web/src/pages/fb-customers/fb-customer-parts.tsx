@@ -1,10 +1,11 @@
 import { useTranslation } from "react-i18next";
 import { Check, Copy } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useClipboard } from "@/hooks/use-clipboard";
 import { useUiStore } from "@/stores/use-ui-store";
 import { resolveTimezone } from "@/lib/format";
-import type { FbStatus } from "./hooks/use-fb-customers";
+import type { FbCustomer, FbStatus } from "./hooks/use-fb-customers";
 
 const STATUS_VARIANT: Record<FbStatus, "success" | "info" | "warning" | "secondary" | "outline"> = {
   has_phone: "success",
@@ -17,6 +18,71 @@ const STATUS_VARIANT: Record<FbStatus, "success" | "info" | "warning" | "seconda
 export function FbStatusBadge({ status }: { status: FbStatus }) {
   const { t } = useTranslation("fb-customers");
   return <Badge variant={STATUS_VARIANT[status] ?? "outline"}>{t(`status.${status}`)}</Badge>;
+}
+
+/** The gender filter key ("nam" / "nu" / "unknown") of a customer. */
+export function genderKey(gender?: string): "nam" | "nu" | "unknown" {
+  if (gender === "nam") return "nam";
+  if (gender === "nữ") return "nu";
+  return "unknown";
+}
+
+/** How the gender was learnt, in the user's language. */
+export function useGenderSource() {
+  const { t } = useTranslation("fb-customers");
+  return (c: Pick<FbCustomer, "gender" | "gender_source">) => {
+    if (genderKey(c.gender) === "unknown") return t("genderSource.unknown");
+    return c.gender_source === "khách tự xưng" ? t("genderSource.self") : t("genderSource.name");
+  };
+}
+
+/** A small gender badge: blue for male, pink for female, grey when unknown. */
+export function FbGenderBadge({ gender }: { gender?: string }) {
+  const { t } = useTranslation("fb-customers");
+  const key = genderKey(gender);
+  const tone =
+    key === "nam"
+      ? "border-sky-500/40 text-sky-700 dark:text-sky-300"
+      : key === "nu"
+        ? "border-pink-500/40 text-pink-700 dark:text-pink-300"
+        : "text-muted-foreground";
+  return (
+    <Badge variant="outline" className={"px-1.5 py-0 text-[10px] font-normal " + tone}>
+      {t(`gender.${key}`)}
+    </Badge>
+  );
+}
+
+/** "anh Tuấn" with a gender badge; hovering shows how the gender was learnt. */
+export function FbCallName({ c }: { c: FbCustomer }) {
+  const source = useGenderSource();
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex items-center gap-1.5" aria-label={`${c.call_name} — ${source(c)}`}>
+          <span>{c.call_name || "anh/chị"}</span>
+          <FbGenderBadge gender={c.gender} />
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{source(c)}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** Page messages: "12 (bot 10 · NV 2)". */
+export function FbPageMsgs({ c }: { c: FbCustomer }) {
+  const { t } = useTranslation("fb-customers");
+  const page = c.page_msgs ?? (c.bot_msgs ?? 0) + (c.staff_msgs ?? 0);
+  return (
+    <span className="tabular-nums">
+      {page}
+      {page > 0 && (
+        <span className="ml-1 text-xs text-muted-foreground">
+          ({t("pageMsgsSplit", { bot: c.bot_msgs ?? 0, staff: c.staff_msgs ?? 0 })})
+        </span>
+      )}
+    </span>
+  );
 }
 
 /** Short local date-time ("14:05 04/12") in the user's timezone; "—" when empty. */

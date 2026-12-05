@@ -56,9 +56,22 @@ var fbStatuses = []string{fbStatusHasPhone, fbStatusChasing, fbStatusWaitingStaf
 // fbCustomer is one customer as the dashboard shows it. The marketing token
 // is never part of it; only whether the customer opted in.
 type fbCustomer struct {
-	PageID          string     `json:"page_id"`
-	PSID            string     `json:"psid"`
-	Name            string     `json:"name,omitempty"`
+	PageID string `json:"page_id"`
+	PSID   string `json:"psid"`
+	Name   string `json:"name,omitempty"`
+	// GivenName is the name the bot calls the customer by; Gender is "nam",
+	// "nữ" or "" and GenderSource how it was learnt ("tên" = from the display
+	// name, "khách tự xưng" = the customer said "anh"/"chị"). CallName is the
+	// form of address the bot uses ("anh Tuấn", "chị Lan", "anh/chị").
+	GivenName    string `json:"given_name,omitempty"`
+	Gender       string `json:"gender,omitempty"`
+	GenderSource string `json:"gender_source,omitempty"`
+	CallName     string `json:"call_name"`
+	// Message counts: sent by the customer, and by the page (bot + staff).
+	CustomerMsgs    int        `json:"customer_msgs"`
+	BotMsgs         int        `json:"bot_msgs"`
+	StaffMsgs       int        `json:"staff_msgs"`
+	PageMsgs        int        `json:"page_msgs"`
 	Source          string     `json:"source"`
 	AdID            string     `json:"ad_id,omitempty"`
 	PostID          string     `json:"post_id,omitempty"`
@@ -132,6 +145,14 @@ func (h *FBSalesHandler) view(c *fbsales.Conversation, now time.Time, detail boo
 		PageID:          c.PageID,
 		PSID:            c.PSID,
 		Name:            c.Name,
+		GivenName:       c.GivenName,
+		Gender:          c.Gender,
+		GenderSource:    c.GenderSource,
+		CallName:        c.CallName(),
+		CustomerMsgs:    c.CustomerMsgs,
+		BotMsgs:         c.BotMsgs,
+		StaffMsgs:       c.StaffMsgs,
+		PageMsgs:        c.BotMsgs + c.StaffMsgs,
 		Source:          c.Source,
 		AdID:            c.AdID,
 		PostID:          c.PostID,
@@ -224,6 +245,33 @@ func fbMatches(c fbCustomer, q string) bool {
 
 var nonDigitRe = regexp.MustCompile(`\D`)
 
+// fbGenderFilter reads the gender parameter: "" (any), "nam", "nu" (or
+// "nữ") and "unknown". ok is false for anything else.
+func fbGenderFilter(v string) (gender string, ok bool) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "", "all":
+		return "", true
+	case "nam":
+		return "nam", true
+	case "nu", "nữ":
+		return "nữ", true
+	case "unknown":
+		return "unknown", true
+	}
+	return "", false
+}
+
+// fbGenderMatches reports whether a customer passes the gender filter.
+func fbGenderMatches(c fbCustomer, gender string) bool {
+	switch gender {
+	case "":
+		return true
+	case "unknown":
+		return c.Gender != "nam" && c.Gender != "nữ"
+	}
+	return c.Gender == gender
+}
+
 func (h *FBSalesHandler) handleList(w http.ResponseWriter, r *http.Request) {
 	if !requireMasterScope(w, r) {
 		return
@@ -235,6 +283,11 @@ func (h *FBSalesHandler) handleList(w http.ResponseWriter, r *http.Request) {
 	status := strings.TrimSpace(r.URL.Query().Get("status"))
 	if status != "" && status != "all" && !slices.Contains(fbStatuses, status) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid status"})
+		return
+	}
+	gender, ok := fbGenderFilter(r.URL.Query().Get("gender"))
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid gender"})
 		return
 	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -251,7 +304,7 @@ func (h *FBSalesHandler) handleList(w http.ResponseWriter, r *http.Request) {
 	customers := []fbCustomer{}
 	for _, c := range convs {
 		v := h.view(c, now, false)
-		if !fbMatches(v, q) {
+		if !fbMatches(v, q) || !fbGenderMatches(v, gender) {
 			continue
 		}
 		counts["all"]++

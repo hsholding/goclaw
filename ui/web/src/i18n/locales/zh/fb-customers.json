@@ -22,7 +22,10 @@
     "lastStaff": "员工最近消息",
     "chases": "跟进次数",
     "nextChase": "下次跟进",
-    "inWindow": "可发消息"
+    "inWindow": "可发消息",
+    "callName": "称呼",
+    "customerMsgs": "客户消息",
+    "pageMsgs": "主页消息"
   },
   "source": {
     "ad": "Messenger 广告",
@@ -60,5 +63,19 @@
   "noMatchTitle": "没有匹配的客户",
   "noMatchDescription": "请尝试其他状态或搜索词。",
   "noPageTitle": "没有开启销售的主页",
-  "noPageDescription": "在 Facebook 渠道上开启销售（sales.enabled）即可在此查看客户。"
+  "noPageDescription": "在 Facebook 渠道上开启销售（sales.enabled）即可在此查看客户。",
+  "gender": {
+    "label": "性别",
+    "all": "全部性别",
+    "nam": "男",
+    "nu": "女",
+    "unknown": "未知"
+  },
+  "genderSource": {
+    "name": "根据 Facebook 名字推断",
+    "self": "客户自称（anh/chị）",
+    "unknown": "性别未知，机器人称呼 \"anh/chị\""
+  },
+  "pageMsgsSplit": "机器人 {{bot}} · 员工 {{staff}}",
+  "pageMsgsSplitLong": "机器人发送 {{bot}} 条，员工发送 {{staff}} 条"
 }

@@ -66,6 +66,28 @@ func SourceName(c *Conversation) string {
 	}
 }
 
+// GenderName is the customer's gender in words, with how it was learnt:
+// "Nam (theo tên)", "Nữ (khách tự xưng)", or "Chưa rõ".
+func GenderName(c *Conversation) string {
+	var g string
+	switch c.Gender {
+	case "nam":
+		g = "Nam"
+	case "nữ":
+		g = "Nữ"
+	default:
+		return "Chưa rõ"
+	}
+	switch c.GenderSource {
+	case "":
+	case "tên":
+		g += " (theo tên)"
+	default:
+		g += " (" + c.GenderSource + ")"
+	}
+	return g
+}
+
 // Sheet is one sheet of the daily workbook: plain values the gateway hands
 // to the xlsx writer. Strings stay text in Excel (phone numbers keep their 0).
 type Sheet struct {
@@ -76,8 +98,9 @@ type Sheet struct {
 
 // ReportHeaders are the columns of the customer sheet.
 var ReportHeaders = []string{
-	"Tên Facebook", "Trạng thái", "SĐT", "Nguồn", "Người tư vấn",
+	"Tên Facebook", "Gọi là", "Giới tính", "Trạng thái", "SĐT", "Nguồn", "Người tư vấn",
 	"Nhắn lần đầu", "Khách nhắn cuối", "Sale nhắn cuối", "Bot nhắn cuối",
+	"Tin khách gửi", "Tin trang gửi (bot)", "Tin trang gửi (nhân viên)",
 	"Số lần bám đuổi", "Lần bám đuổi tới", "Khung Meta", "Đã báo nhóm",
 	"3 câu khách gần nhất",
 }
@@ -142,8 +165,9 @@ func (r Rules) DailyReport(pageName string, convs []*Conversation, now time.Time
 			}
 		}
 		customers.Rows = append(customers.Rows, []any{
-			name, x.status, c.Phone, source, PersonaFor(c.PSID).Name,
+			name, c.CallName(), GenderName(c), x.status, c.Phone, source, PersonaFor(c.PSID).Name,
 			stamp(c.FirstCustomerAt), stamp(c.LastCustomerAt), stamp(c.LastHumanAt), stamp(c.LastBotAt),
+			c.CustomerMsgs, c.BotMsgs, c.StaffMsgs,
 			c.Chases, next, window, yesNo(c.Reported),
 			strings.Join(LastCustomerLines(c, 3), "\n"),
 		})

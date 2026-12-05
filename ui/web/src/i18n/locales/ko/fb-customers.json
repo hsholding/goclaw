@@ -22,7 +22,10 @@
     "lastStaff": "직원 최근 메시지",
     "chases": "후속 연락",
     "nextChase": "다음 연락",
-    "inWindow": "메시지 가능"
+    "inWindow": "메시지 가능",
+    "callName": "호칭",
+    "customerMsgs": "고객 메시지",
+    "pageMsgs": "페이지 메시지"
   },
   "source": {
     "ad": "Messenger 광고",
@@ -60,5 +63,19 @@
   "noMatchTitle": "일치하는 고객 없음",
   "noMatchDescription": "다른 상태나 검색어를 사용해 보세요.",
   "noPageTitle": "판매가 켜진 페이지 없음",
-  "noPageDescription": "Facebook 채널에서 판매(sales.enabled)를 켜면 고객이 여기에 표시됩니다."
+  "noPageDescription": "Facebook 채널에서 판매(sales.enabled)를 켜면 고객이 여기에 표시됩니다.",
+  "gender": {
+    "label": "성별",
+    "all": "모든 성별",
+    "nam": "남성",
+    "nu": "여성",
+    "unknown": "알 수 없음"
+  },
+  "genderSource": {
+    "name": "Facebook 이름으로 추정",
+    "self": "고객이 직접 밝힘 (anh/chị)",
+    "unknown": "성별을 몰라 봇이 \"anh/chị\"라고 부름"
+  },
+  "pageMsgsSplit": "봇 {{bot}} · 직원 {{staff}}",
+  "pageMsgsSplitLong": "봇 {{bot}}개, 직원 {{staff}}개 발송"
 }

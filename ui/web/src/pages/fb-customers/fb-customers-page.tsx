@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { MessagesSquare, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SearchInput } from "@/components/shared/search-input";
@@ -10,8 +11,8 @@ import { TableSkeleton } from "@/components/shared/loading-skeleton";
 import { useMinLoading } from "@/hooks/use-min-loading";
 import { useDeferredLoading } from "@/hooks/use-deferred-loading";
 import { cn } from "@/lib/utils";
-import { FB_STATUSES, useFbCustomers, useFbSalesPages, type FbCustomer } from "./hooks/use-fb-customers";
-import { CopyPhone, FbStatusBadge, useFbTime } from "./fb-customer-parts";
+import { FB_GENDERS, FB_STATUSES, useFbCustomers, useFbSalesPages, type FbCustomer } from "./hooks/use-fb-customers";
+import { CopyPhone, FbCallName, FbPageMsgs, FbStatusBadge, useFbTime } from "./fb-customer-parts";
 import { FbCustomerDialog } from "./fb-customer-dialog";
 
 const TH = "px-3 py-2.5 text-left font-medium text-xs uppercase tracking-wide text-muted-foreground whitespace-nowrap";
@@ -26,12 +27,14 @@ export function FbCustomersPage() {
   const [chosenPage, setChosenPage] = useState("");
   const pageId = chosenPage || pages[0]?.page_id;
   const [status, setStatus] = useState("");
+  const [gender, setGender] = useState("");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<FbCustomer | null>(null);
 
   const { customers, counts, partial, loading, fetching, error, refresh } = useFbCustomers({
     pageId,
     status: status || undefined,
+    gender: gender || undefined,
     q: search.trim() || undefined,
   });
   const spinning = useMinLoading(fetching);
@@ -78,6 +81,19 @@ export function FbCustomersPage() {
               placeholder={t("searchPlaceholder")}
               className="w-full sm:w-72"
             />
+            <Select value={gender || "all"} onValueChange={(v) => setGender(v === "all" ? "" : v)}>
+              <SelectTrigger className="w-full sm:w-[160px] text-base md:text-sm" aria-label={t("gender.label")}>
+                <SelectValue placeholder={t("gender.label")} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{t("gender.all")}</SelectItem>
+                {FB_GENDERS.map((g) => (
+                  <SelectItem key={g} value={g}>
+                    {t(`gender.${g}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="mt-3 flex flex-wrap gap-1.5" role="tablist" aria-label={t("columns.status")}>
@@ -115,68 +131,76 @@ export function FbCustomersPage() {
             ) : customers.length === 0 ? (
               <EmptyState
                 icon={MessagesSquare}
-                title={status || search ? t("noMatchTitle") : t("emptyTitle")}
-                description={status || search ? t("noMatchDescription") : t("emptyDescription")}
+                title={status || gender || search ? t("noMatchTitle") : t("emptyTitle")}
+                description={status || gender || search ? t("noMatchDescription") : t("emptyDescription")}
               />
             ) : (
-              <div className="overflow-x-auto rounded-md border">
-                <table className="w-full min-w-[600px] text-sm">
-                  <thead>
-                    <tr className="border-b bg-muted/50">
-                      <th className={TH}>{t("columns.name")}</th>
-                      <th className={TH}>{t("columns.status")}</th>
-                      <th className={TH}>{t("columns.phone")}</th>
-                      <th className={TH}>{t("columns.source")}</th>
-                      <th className={TH}>{t("columns.persona")}</th>
-                      <th className={TH}>{t("columns.firstContact")}</th>
-                      <th className={TH}>{t("columns.lastCustomer")}</th>
-                      <th className={TH}>{t("columns.lastStaff")}</th>
-                      <th className={cn(TH, "text-right")}>{t("columns.chases")}</th>
-                      <th className={TH}>{t("columns.nextChase")}</th>
-                      <th className={TH}>{t("columns.inWindow")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {customers.map((c) => (
-                      <tr
-                        key={c.psid}
-                        className="cursor-pointer border-b last:border-0 hover:bg-muted/40"
-                        onClick={() => setSelected(c)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            setSelected(c);
-                          }
-                        }}
-                        tabIndex={0}
-                      >
-                        <td className={cn(TD, "font-medium max-w-[220px] truncate")}>
-                          {c.name || <span className="text-muted-foreground">{t("unknownName")}</span>}
-                        </td>
-                        <td className={TD}><FbStatusBadge status={c.status} /></td>
-                        <td className={TD}>{c.phone ? <CopyPhone phone={c.phone} /> : <span className="text-muted-foreground">—</span>}</td>
-                        <td className={TD}>
-                          {t(`source.${c.source}`, c.source)}
-                          {c.ad_id && <span className="ml-1 text-xs text-muted-foreground">#{c.ad_id}</span>}
-                        </td>
-                        <td className={TD}>{c.persona}</td>
-                        <td className={cn(TD, "text-muted-foreground")}>{fmt(c.first_customer_at)}</td>
-                        <td className={TD}>{fmt(c.last_customer_at)}</td>
-                        <td className={cn(TD, "text-muted-foreground")}>{fmt(c.last_human_at)}</td>
-                        <td className={cn(TD, "text-right tabular-nums")}>{c.chases}</td>
-                        <td className={TD}>{fmt(c.next_chase_at)}</td>
-                        <td className={TD}>
-                          {c.in_window ? (
-                            <span className="text-emerald-600 dark:text-emerald-400">{t("yes")}</span>
-                          ) : (
-                            <span className="text-muted-foreground">{t("no")}</span>
-                          )}
-                        </td>
+              <TooltipProvider delayDuration={200}>
+                <div className="overflow-x-auto rounded-md border">
+                  <table className="w-full min-w-[600px] text-sm">
+                    <thead>
+                      <tr className="border-b bg-muted/50">
+                        <th className={TH}>{t("columns.name")}</th>
+                        <th className={TH}>{t("columns.callName")}</th>
+                        <th className={TH}>{t("columns.status")}</th>
+                        <th className={TH}>{t("columns.phone")}</th>
+                        <th className={TH}>{t("columns.source")}</th>
+                        <th className={TH}>{t("columns.persona")}</th>
+                        <th className={cn(TH, "text-right")}>{t("columns.customerMsgs")}</th>
+                        <th className={TH}>{t("columns.pageMsgs")}</th>
+                        <th className={TH}>{t("columns.firstContact")}</th>
+                        <th className={TH}>{t("columns.lastCustomer")}</th>
+                        <th className={TH}>{t("columns.lastStaff")}</th>
+                        <th className={cn(TH, "text-right")}>{t("columns.chases")}</th>
+                        <th className={TH}>{t("columns.nextChase")}</th>
+                        <th className={TH}>{t("columns.inWindow")}</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {customers.map((c) => (
+                        <tr
+                          key={c.psid}
+                          className="cursor-pointer border-b last:border-0 hover:bg-muted/40"
+                          onClick={() => setSelected(c)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              setSelected(c);
+                            }
+                          }}
+                          tabIndex={0}
+                        >
+                          <td className={cn(TD, "font-medium max-w-[220px] truncate")}>
+                            {c.name || <span className="text-muted-foreground">{t("unknownName")}</span>}
+                          </td>
+                          <td className={TD}><FbCallName c={c} /></td>
+                          <td className={TD}><FbStatusBadge status={c.status} /></td>
+                          <td className={TD}>{c.phone ? <CopyPhone phone={c.phone} /> : <span className="text-muted-foreground">—</span>}</td>
+                          <td className={TD}>
+                            {t(`source.${c.source}`, c.source)}
+                            {c.ad_id && <span className="ml-1 text-xs text-muted-foreground">#{c.ad_id}</span>}
+                          </td>
+                          <td className={TD}>{c.persona}</td>
+                          <td className={cn(TD, "text-right tabular-nums")}>{c.customer_msgs ?? 0}</td>
+                          <td className={TD}><FbPageMsgs c={c} /></td>
+                          <td className={cn(TD, "text-muted-foreground")}>{fmt(c.first_customer_at)}</td>
+                          <td className={TD}>{fmt(c.last_customer_at)}</td>
+                          <td className={cn(TD, "text-muted-foreground")}>{fmt(c.last_human_at)}</td>
+                          <td className={cn(TD, "text-right tabular-nums")}>{c.chases}</td>
+                          <td className={TD}>{fmt(c.next_chase_at)}</td>
+                          <td className={TD}>
+                            {c.in_window ? (
+                              <span className="text-emerald-600 dark:text-emerald-400">{t("yes")}</span>
+                            ) : (
+                              <span className="text-muted-foreground">{t("no")}</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </TooltipProvider>
             )}
           </div>
         </>
