@@ -18,7 +18,7 @@ var surnames = map[string]bool{}
 
 func init() {
 	for _, s := range strings.Fields("nguyễn trần lê phạm hoàng huỳnh phan vũ võ đặng bùi đỗ hồ ngô dương lý đinh trương lâm mai tạ lương đoàn cao châu hà tô quách thái kiều mạc la từ âu lưu triệu tăng thân diệp nghiêm khúc văn kim chu đào trịnh hứa lục doãn giang " +
-		"nguyen tran le pham hoang huynh vu vo dang bui do ho ngo duong ly dinh truong lam ta luong doan chau trinh") {
+		"ng nguyen tran le pham hoang huynh vu vo dang bui do ho ngo duong ly dinh truong lam ta luong doan chau trinh") {
 		surnames[s] = true
 	}
 }
