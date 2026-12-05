@@ -88,6 +88,7 @@
     "placeholder": "Dán link cuộc chat Business Suite hoặc link trang cá nhân",
     "save": "Lưu",
     "clear": "Xoá link",
-    "help": "Mở hộp thư, tìm tên khách, mở cuộc chat rồi dán link trên thanh địa chỉ vào đây."
+    "help": "Mở hộp thư, tìm tên khách, mở cuộc chat rồi dán link trên thanh địa chỉ vào đây.",
+    "meta": "Link Meta API"
   }
 }

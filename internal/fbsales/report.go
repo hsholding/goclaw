@@ -102,7 +102,7 @@ var ReportHeaders = []string{
 	"Nhắn lần đầu", "Khách nhắn cuối", "Sale nhắn cuối", "Bot nhắn cuối",
 	"Tin khách gửi", "Tin trang gửi (bot)", "Tin trang gửi (nhân viên)",
 	"Số lần bám đuổi", "Lần bám đuổi tới", "Khung Meta", "Đã báo nhóm",
-	"3 câu khách gần nhất", "Link chat", "Trang cá nhân",
+	"3 câu khách gần nhất", "Link chat", "Trang cá nhân", "Link Meta API",
 }
 
 // DailyReport is the workbook for one page: the customers, newest first
@@ -170,7 +170,7 @@ func (r Rules) DailyReport(pageName string, convs []*Conversation, now time.Time
 			c.CustomerMsgs, c.BotMsgs, c.StaffMsgs,
 			c.Chases, next, window, yesNo(c.Reported),
 			strings.Join(LastCustomerLines(c, 3), "\n"),
-			OpenChatURL(c), ProfileURL(c.FBUserID),
+			OpenChatURL(c), ProfileURL(c.FBUserID), c.MetaLink,
 		})
 	}
 

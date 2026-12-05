@@ -88,6 +88,7 @@
     "placeholder": "Paste the Business Suite chat link or profile link",
     "save": "Save",
     "clear": "Clear link",
-    "help": "Open the inbox, search the customer's name, open the chat, then paste the link from the address bar here."
+    "help": "Open the inbox, search the customer's name, open the chat, then paste the link from the address bar here.",
+    "meta": "Meta API link"
   }
 }

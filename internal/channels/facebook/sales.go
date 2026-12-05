@@ -180,7 +180,7 @@ func (ch *Channel) salesMessaging(ctx context.Context, sb *SalesBackend, event M
 	if first && !fromComment && ch.config.Sales.Greeting != "" && decision != fbsales.Silent {
 		ch.sendGreeting(psid)
 	}
-	if conv != nil && conv.Name == "" {
+	if conv != nil && (conv.Name == "" || conv.MetaLink == "") {
 		ch.learnName(sb, psid)
 	}
 	if newPhone && conv != nil {
@@ -221,13 +221,18 @@ func (ch *Channel) learnName(sb *SalesBackend, psid string) {
 	go func() {
 		ctx, cancel := context.WithTimeout(ch.stopCtx, 20*time.Second)
 		defer cancel()
-		name, err := ch.graphClient.GetUserName(ctx, psid)
-		if err != nil || name == "" {
+		name, link, err := ch.graphClient.GetConversationInfo(ctx, psid)
+		if err != nil || (name == "" && link == "") {
 			slog.Debug("facebook sales: customer name not found", "psid", psid, "error", err)
 			return
 		}
 		if _, err := sb.Store.Update(store.WithTenantID(ctx, ch.TenantID()), ch.pageID, psid, func(c *fbsales.Conversation) error {
-			c.SetName(name)
+			if name != "" {
+				c.SetName(name)
+			}
+			if link != "" {
+				c.MetaLink = link
+			}
 			return nil
 		}); err != nil {
 			slog.Warn("facebook sales: cannot record a customer name", "error", err)

@@ -572,3 +572,17 @@ func TestGraphAPIErrorMessage(t *testing.T) {
 		t.Errorf("Error() = %q, want both code and msg", s)
 	}
 }
+
+func TestMetaLink(t *testing.T) {
+	for in, want := range map[string]string{
+		"/310948635434048/inbox/1482621324933434/?section=messages": "https://www.facebook.com/310948635434048/inbox/1482621324933434/?section=messages",
+		"//evil.example/x":           "",
+		"https://evil.example/x":     "",
+		"":                           "",
+		"https://www.facebook.com/x": "https://www.facebook.com/x",
+	} {
+		if got := metaLink(in); got != want {
+			t.Errorf("metaLink(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

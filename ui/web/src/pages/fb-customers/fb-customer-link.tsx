@@ -42,6 +42,7 @@ export function FbLinkSection({ pageId, c }: { pageId?: string; c: FbCustomer })
           )
         )}
         {c.profile_url && <ExtLink href={c.profile_url}>{t("link.profile")}</ExtLink>}
+        {c.meta_link && <ExtLink href={c.meta_link}>{t("link.meta")}</ExtLink>}
       </div>
       <form
         className="flex flex-col gap-2 sm:flex-row"

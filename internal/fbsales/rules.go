@@ -124,6 +124,9 @@ type Conversation struct {
 	// ParseFBLink.
 	FBLink   string `json:"fb_link,omitempty"`
 	FBUserID string `json:"fb_user_id,omitempty"`
+	// MetaLink is the conversation link Meta's API gives
+	// (https://www.facebook.com/<page>/inbox/<id>/?section=messages).
+	MetaLink string `json:"meta_link,omitempty"`
 
 	// Ant CRM entry (GOCLAW_FB_SALES_CRM=on): set once the phone number has
 	// been entered, so a later capture or a retried report never enters it

@@ -63,6 +63,7 @@ export interface FbCustomer {
   fb_user_id?: string;
   chat_url?: string;
   profile_url?: string;
+  meta_link?: string;
   /** Detail endpoint only. */
   transcript?: string[];
   pending?: string;

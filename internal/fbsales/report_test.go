@@ -38,7 +38,7 @@ func TestDailyReportStatusesAndColumns(t *testing.T) {
 		t.Fatalf("sheets = %+v", sheets)
 	}
 	cust := sheets[0]
-	if len(cust.Headers) != 21 || cust.Headers[19] != "Link chat" || cust.Headers[20] != "Trang cá nhân" || cust.Headers[1] != "Gọi là" || cust.Headers[2] != "Giới tính" || cust.Headers[4] != "SĐT" ||
+	if len(cust.Headers) != 22 || cust.Headers[19] != "Link chat" || cust.Headers[20] != "Trang cá nhân" || cust.Headers[21] != "Link Meta API" || cust.Headers[1] != "Gọi là" || cust.Headers[2] != "Giới tính" || cust.Headers[4] != "SĐT" ||
 		cust.Headers[11] != "Tin khách gửi" || cust.Headers[12] != "Tin trang gửi (bot)" ||
 		cust.Headers[13] != "Tin trang gửi (nhân viên)" || cust.Headers[18] != "3 câu khách gần nhất" {
 		t.Fatalf("headers = %v", cust.Headers)

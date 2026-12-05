@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -211,32 +212,52 @@ func (g *GraphClient) SendPrivateReply(ctx context.Context, commentID, message s
 // profile endpoint is closed to this app, so the name is read from the
 // page's conversation with that person.
 func (g *GraphClient) GetUserName(ctx context.Context, psid string) (string, error) {
+	name, _, err := g.GetConversationInfo(ctx, psid)
+	return name, err
+}
+
+// GetConversationInfo returns the customer's display name and the link Meta
+// gives for the conversation, made absolute on www.facebook.com.
+func (g *GraphClient) GetConversationInfo(ctx context.Context, psid string) (name, link string, err error) {
 	if err := validateFBID(psid); err != nil {
-		return "", err
+		return "", "", err
 	}
 	data, err := g.doRequest(ctx, http.MethodGet,
-		fmt.Sprintf("/%s/conversations?platform=messenger&user_id=%s&fields=participants", g.pageID, psid), nil)
+		fmt.Sprintf("/%s/conversations?platform=messenger&user_id=%s&fields=participants,link", g.pageID, psid), nil)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	var out struct {
 		Data []struct {
+			Link         string `json:"link"`
 			Participants struct {
 				Data []FBUser `json:"data"`
 			} `json:"participants"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(data, &out); err != nil {
-		return "", err
+		return "", "", err
 	}
 	for _, c := range out.Data {
 		for _, p := range c.Participants.Data {
 			if p.ID == psid {
-				return p.Name, nil
+				return p.Name, metaLink(c.Link), nil
 			}
 		}
 	}
-	return "", nil
+	return "", "", nil
+}
+
+// metaLink makes the API's relative conversation link absolute; anything
+// that is not a path on facebook.com is dropped.
+func metaLink(l string) string {
+	switch {
+	case strings.HasPrefix(l, "/") && !strings.HasPrefix(l, "//"):
+		return "https://www.facebook.com" + l
+	case strings.HasPrefix(l, "https://www.facebook.com/"), strings.HasPrefix(l, "https://business.facebook.com/"):
+		return l
+	}
+	return ""
 }
 
 // SendTypingOn sends a typing indicator to the recipient (auto-off after 3s).

@@ -105,6 +105,7 @@ type fbCustomer struct {
 	// the conversation's link (Meta's API only gives the PSID).
 	InboxURL   string `json:"inbox_url,omitempty"`
 	FBLink     string `json:"fb_link,omitempty"`
+	MetaLink   string `json:"meta_link,omitempty"`
 	FBUserID   string `json:"fb_user_id,omitempty"`
 	ChatURL    string `json:"chat_url,omitempty"`
 	ProfileURL string `json:"profile_url,omitempty"`
@@ -191,6 +192,7 @@ func (h *FBSalesHandler) view(c *fbsales.Conversation, now time.Time, detail boo
 		TranscriptLines: len(c.Transcript),
 		InboxURL:        fbsales.InboxURL(c.PageID),
 		FBLink:          c.FBLink,
+		MetaLink:        c.MetaLink,
 		FBUserID:        c.FBUserID,
 		ChatURL:         c.ChatLink(),
 		ProfileURL:      fbsales.ProfileURL(c.FBUserID),
