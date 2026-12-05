@@ -83,10 +83,33 @@ func ProfileURL(userID string) string {
 	return "https://www.facebook.com/" + url.PathEscape(userID)
 }
 
-// OpenChatURL is the best link to a customer's conversation: the direct chat
-// when the real ID is known, else the page inbox.
+// ChatLink is the link staff pasted, when it opens one conversation in
+// Business Suite. Business Suite drops a selected_item_id it was not handed
+// itself and opens the newest chat instead (owner tested 05/12), so a link
+// rebuilt from the ID does not work; only the pasted one does.
+func (c *Conversation) ChatLink() string {
+	s := strings.TrimSpace(c.FBLink)
+	if s == "" {
+		return ""
+	}
+	if !strings.Contains(s, "://") {
+		s = "https://" + s
+	}
+	u, err := url.Parse(s)
+	if err != nil || strings.ToLower(u.Hostname()) != "business.facebook.com" {
+		return ""
+	}
+	if _, ok := ParseFBLink(s); !ok || !fbUserIDRe.MatchString(u.Query().Get("selected_item_id")) {
+		return ""
+	}
+	u.Scheme = "https"
+	return u.String()
+}
+
+// OpenChatURL is the best link to a customer's conversation: the pasted
+// chat link when there is one, else the page inbox.
 func OpenChatURL(c *Conversation) string {
-	if u := ChatURL(c.PageID, c.FBUserID); u != "" {
+	if u := c.ChatLink(); u != "" {
 		return u
 	}
 	return InboxURL(c.PageID)

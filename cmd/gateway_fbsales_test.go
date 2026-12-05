@@ -93,8 +93,9 @@ func TestComposeFBLeadCarriesTheChatLink(t *testing.T) {
 		t.Fatalf("inbox line missing:\n%s", msg)
 	}
 	c.FBUserID = "100006033552285"
+	c.FBLink = "https://business.facebook.com/latest/inbox/all?asset_id=310948635434048&business_id=1049509025861119&mailbox_id=310948635434048&selected_item_id=100006033552285&thread_type=FB_MESSAGE"
 	msg = composeFBLead(c, "")
-	if !strings.Contains(msg, "• Chat: "+fbsales.ChatURL("310948635434048", "100006033552285")) || strings.Contains(msg, "Hộp thư") {
+	if !strings.Contains(msg, "• Chat: "+c.FBLink) || strings.Contains(msg, "Hộp thư") {
 		t.Fatalf("chat line missing:\n%s", msg)
 	}
 }

@@ -54,7 +54,15 @@ func TestFBLinkURLs(t *testing.T) {
 		t.Errorf("OpenChatURL without id = %s", OpenChatURL(c))
 	}
 	c.FBUserID = "100006033552285"
-	if OpenChatURL(c) != inbox+"&selected_item_id=100006033552285" {
+	if OpenChatURL(c) != inbox {
+		t.Errorf("an ID alone must not build a chat link (Business Suite opens another chat): %s", OpenChatURL(c))
+	}
+	c.FBLink = "facebook.com/100006033552285"
+	if OpenChatURL(c) != inbox {
+		t.Errorf("a profile link is not a chat link: %s", OpenChatURL(c))
+	}
+	c.FBLink = "https://business.facebook.com/latest/inbox/all?asset_id=310948635434048&business_id=1049509025861119&mailbox_id=310948635434048&selected_item_id=100006033552285&thread_type=FB_MESSAGE"
+	if OpenChatURL(c) != c.FBLink {
 		t.Errorf("OpenChatURL with id = %s", OpenChatURL(c))
 	}
 }

@@ -18,7 +18,7 @@ func reportFixture(now time.Time) []*Conversation {
 		{PSID: "closed", Name: "Cũ", Source: "inbox",
 			FirstCustomerAt: now.Add(-72 * time.Hour), LastCustomerAt: now.Add(-72 * time.Hour)},
 		chasing,
-		{PageID: "310948635434048", FBUserID: "100006033552285", PSID: "phone", Name: "Hùng", GivenName: "Hùng", Gender: "nam", GenderSource: "khách tự xưng", Source: "ad", AdID: "123", Phone: "0912345678", Reported: true,
+		{PageID: "310948635434048", FBUserID: "100006033552285", FBLink: "https://business.facebook.com/latest/inbox/all?asset_id=310948635434048&business_id=1049509025861119&mailbox_id=310948635434048&selected_item_id=100006033552285&thread_type=FB_MESSAGE", PSID: "phone", Name: "Hùng", GivenName: "Hùng", Gender: "nam", GenderSource: "khách tự xưng", Source: "ad", AdID: "123", Phone: "0912345678", Reported: true,
 			FirstCustomerAt: now.Add(-time.Hour), AdStartAt: now.Add(-time.Hour), LastCustomerAt: now.Add(-time.Hour)},
 		{PSID: "wait", Source: "inbox", FirstCustomerAt: now.Add(-10 * time.Minute), LastCustomerAt: now.Add(-time.Minute),
 			LastHumanAt: now.Add(-5 * time.Minute), AnswerAt: now.Add(4 * time.Minute), Pending: "còn không"},
@@ -86,7 +86,7 @@ func TestDailyReportStatusesAndColumns(t *testing.T) {
 	if !strings.HasPrefix(lan[16].(string), "Còn") {
 		t.Errorf("window = %v", lan[16])
 	}
-	if hung[19] != ChatURL("310948635434048", "100006033552285") || hung[20] != "https://www.facebook.com/100006033552285" {
+	if hung[19] != "https://business.facebook.com/latest/inbox/all?asset_id=310948635434048&business_id=1049509025861119&mailbox_id=310948635434048&selected_item_id=100006033552285&thread_type=FB_MESSAGE" || hung[20] != "https://www.facebook.com/100006033552285" {
 		t.Errorf("links with a known id = %v / %v", hung[19], hung[20])
 	}
 	if lan[19] != InboxURL("310948635434048") || lan[20] != "" {

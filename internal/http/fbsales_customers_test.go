@@ -372,7 +372,7 @@ func TestFBSalesCustomers_FBLink(t *testing.T) {
 	c = fbCustomer{}
 	_ = json.Unmarshal(w.Body.Bytes(), &c)
 	if c.FBUserID != "100006033552285" || c.FBLink != link ||
-		c.ChatURL != fbsales.ChatURL("111", "100006033552285") || c.ProfileURL != "https://www.facebook.com/100006033552285" {
+		c.ChatURL != link || c.ProfileURL != "https://www.facebook.com/100006033552285" {
 		t.Fatalf("after set: %+v", c)
 	}
 	// Only the two fields changed; everything else is kept.

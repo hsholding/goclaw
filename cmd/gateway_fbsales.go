@@ -383,7 +383,7 @@ func composeFBLead(c *fbsales.Conversation, crmLink string) string {
 	// Meta gives only the PSID, so the direct chat link exists once staff
 	// pasted the conversation's link on the dashboard; until then, the inbox
 	// and the name to search for.
-	if chat := fbsales.ChatURL(c.PageID, c.FBUserID); chat != "" {
+	if chat := c.ChatLink(); chat != "" {
 		fmt.Fprintf(&b, "\n• Chat: %s", chat)
 	} else if inbox := fbsales.InboxURL(c.PageID); inbox != "" {
 		fmt.Fprintf(&b, "\n• Hộp thư: %s (tìm tên: %s)", inbox, name)

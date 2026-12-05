@@ -192,7 +192,7 @@ func (h *FBSalesHandler) view(c *fbsales.Conversation, now time.Time, detail boo
 		InboxURL:        fbsales.InboxURL(c.PageID),
 		FBLink:          c.FBLink,
 		FBUserID:        c.FBUserID,
-		ChatURL:         fbsales.ChatURL(c.PageID, c.FBUserID),
+		ChatURL:         c.ChatLink(),
 		ProfileURL:      fbsales.ProfileURL(c.FBUserID),
 	}
 	if detail {
