@@ -48,6 +48,7 @@ func (s *Store) Update(ctx context.Context, pageID, psid string, fn func(c *Conv
 		if err := json.Unmarshal([]byte(raw), c); err != nil {
 			return nil, err
 		}
+		c.fillName()
 	}
 	if err := fn(c); err != nil {
 		return nil, err
@@ -66,7 +67,11 @@ func (s *Store) Get(ctx context.Context, pageID, psid string) (*Conversation, er
 		return nil, err
 	}
 	c := &Conversation{}
-	return c, json.Unmarshal([]byte(raw), c)
+	if err := json.Unmarshal([]byte(raw), c); err != nil {
+		return nil, err
+	}
+	c.fillName()
+	return c, nil
 }
 
 // List returns every conversation of a page, dropping ones that have been
@@ -96,6 +101,7 @@ func (s *Store) List(ctx context.Context, pageID string, now time.Time) ([]*Conv
 			errs = append(errs, err)
 			continue
 		}
+		c.fillName()
 		last := c.LastCustomerAt
 		if c.LastBotAt.After(last) {
 			last = c.LastBotAt

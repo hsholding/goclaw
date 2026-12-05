@@ -17,6 +17,8 @@ func TestGuessName(t *testing.T) {
 		{"Kim Thoa Le", "Thoa", "nữ"},
 		{"Le Phuc", "Phuc", "nam"},
 		{"Thu Van Tran", "Van", "nữ"},
+		{"Hoàng Anh", "Anh", ""},
+		{"Vũ Ngọc Anh", "Anh", "nữ"},
 	}
 	for _, c := range cases {
 		g, s := GuessName(c.full)

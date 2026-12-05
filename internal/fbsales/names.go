@@ -86,8 +86,12 @@ func GuessName(full string) (given, gender string) {
 	}
 	if gender == "" {
 		// An ambiguous given name ("Anh"): the other names may tell ("Lan Anh").
+		family := 0
+		if western {
+			family = len(low) - 1
+		}
 		for i, w := range low {
-			if i == idx || surnames[w] && !femaleNames[w] && !maleNames[w] {
+			if i == idx || (i == family && surnames[w]) || surnames[w] && !femaleNames[w] && !maleNames[w] {
 				continue
 			}
 			if gw := genderOf(w); gw != "" {
@@ -180,5 +184,12 @@ func (c *Conversation) SetName(full string) {
 	c.GivenName = given
 	if c.GenderSource != "khách tự xưng" && gender != "" {
 		c.Gender, c.GenderSource = gender, "tên"
+	}
+}
+
+// fillName reads names saved before given name and gender were kept.
+func (c *Conversation) fillName() {
+	if c.Name != "" && c.GivenName == "" && c.Gender == "" {
+		c.SetName(c.Name)
 	}
 }
