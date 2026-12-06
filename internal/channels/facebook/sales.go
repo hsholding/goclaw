@@ -433,10 +433,20 @@ func chaseInstruction(c *fbsales.Conversation, n int, now time.Time, zone *time.
 		b.WriteString("\nTin này KHÔNG xin số: thân thiện, không trách khách, kết thúc bằng một câu hỏi nhu cầu dễ trả lời.")
 	} else {
 		b.WriteString("\nThân thiện, không trách khách. Kết thúc bằng MỘT câu xin số điện thoại để chuyên viên gọi tư vấn, " +
-			"in đậm bằng **...**, gắn với một lợi ích cho khách và nói KHÁC các câu xin số trước đó " +
-			"(trừ khi khách đã từ chối để số 2 lần — khi đó chỉ hỏi nhu cầu).")
+			"in đậm bằng **...**, gắn với một lợi ích cho khách. " + chaseAsks[(n-1)%len(chaseAsks)] +
+			" Không lặp câu xin số của các tin trước (trừ khi khách đã từ chối để số 2 lần — khi đó chỉ hỏi nhu cầu).")
 	}
 	return b.String()
+}
+
+// chaseAsks rotate how a chase asks for the number.
+var chaseAsks = []string{
+	"Kiểu câu: hỏi khung giờ tiện nghe máy (\"…tiện nghe máy số nào, khoảng mấy giờ ạ?\").",
+	"Kiểu câu: \"…để lại số điện thoại, em nhờ chuyên viên gọi 5 phút…\".",
+	"Kiểu câu: hỏi thẳng số (\"Số điện thoại của mình là gì ạ, …\").",
+	"Kiểu câu: đề nghị gọi trước khi hết ưu đãi/suất (\"…em gọi chị trước khi hết…, chị cho em số nhé?\").",
+	"Kiểu câu: hẹn gọi kèm gửi tài liệu qua Zalo (\"…cho em số, chuyên viên gọi và gửi luôn … qua Zalo\").",
+	"Kiểu câu: hỏi có muốn được gọi không (\"…chị muốn chuyên viên gọi tư vấn nhanh không, số nào tiện ạ?\").",
 }
 
 // chaseOpeners rotate how chases begin, so a customer does not get
