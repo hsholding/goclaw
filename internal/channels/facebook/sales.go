@@ -426,8 +426,40 @@ func chaseInstruction(c *fbsales.Conversation, n int, now time.Time, zone *time.
 		b.WriteString("\nViết MỘT tin ngắn (1–3 câu), nội dung MỚI so với các tin trước " +
 			"(một điểm đáng giá của A&K Tower: tiện ích, pháp lý, ưu đãi, mặt bằng, tiến độ…).")
 	}
-	b.WriteString(" Thân thiện, không trách khách, kết thúc bằng một câu mời để lại số điện thoại hoặc hỏi nhu cầu.")
+	b.WriteString("\n" + chaseOpener(c, n))
+	if n%7 == 0 {
+		// About 85% of chases ask for the number; this one only keeps the
+		// conversation warm.
+		b.WriteString("\nTin này KHÔNG xin số: thân thiện, không trách khách, kết thúc bằng một câu hỏi nhu cầu dễ trả lời.")
+	} else {
+		b.WriteString("\nThân thiện, không trách khách. Kết thúc bằng MỘT câu xin số điện thoại để chuyên viên gọi tư vấn, " +
+			"in đậm bằng **...**, gắn với một lợi ích cho khách và nói KHÁC các câu xin số trước đó " +
+			"(trừ khi khách đã từ chối để số 2 lần — khi đó chỉ hỏi nhu cầu).")
+	}
 	return b.String()
+}
+
+// chaseOpeners rotate how chases begin, so a customer does not get
+// "Dạ anh Tuấn, …" every time. %[1]s is the call name starting a sentence
+// ("Chị Lan"), %[2]s the same inside one ("chị Lan").
+var chaseOpeners = []string{
+	"Mở đầu tin bằng \"%[1]s ơi, …\".",
+	"Mở đầu tin bằng \"Em chào %[2]s ạ, …\".",
+	"Mở đầu thẳng bằng nội dung đáng giá (không chào), gọi \"%[2]s\" ở giữa hoặc cuối câu.",
+	"Mở đầu bằng thời điểm trong ngày (ví dụ \"Sáng nay…\", \"Cuối tuần này…\") rồi gọi \"%[2]s\".",
+	"Mở đầu tin bằng \"%[1]s à, …\".",
+	"Mở đầu tin bằng \"%[1]s ơi, em <tên mình> đây ạ. …\".",
+	"Mở đầu tin bằng \"Dạ %[2]s, …\".",
+}
+
+func chaseOpener(c *fbsales.Conversation, n int) string {
+	name := c.CallName()
+	title := name
+	if r := []rune(name); len(r) > 0 {
+		title = strings.ToUpper(string(r[0])) + string(r[1:])
+	}
+	return fmt.Sprintf(chaseOpeners[(max(n, 1)-1)%len(chaseOpeners)], title, name) +
+		" Không mở đầu giống các tin trước của em trong cuộc trò chuyện."
 }
 
 func humanDuration(d time.Duration) string {
