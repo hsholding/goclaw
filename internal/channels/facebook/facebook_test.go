@@ -244,7 +244,9 @@ func TestFormatForMessenger(t *testing.T) {
 		input string
 		want  string
 	}{
-		{"**bold**", "bold"},
+		{"**bold**", "𝗯𝗼𝗹𝗱"},
+		{"**Số 09**", "𝗦𝗼\u0302\u0301 𝟬𝟵"},
+		{"**đ**", "đ"},
 		{"*italic*", "italic"},
 		{"[link](https://x.com)", "link (https://x.com)"},
 		{"  leading space  ", "leading space"},

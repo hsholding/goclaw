@@ -3,6 +3,8 @@ package facebook
 import (
 	"regexp"
 	"strings"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 const (
@@ -38,9 +40,13 @@ func FormatForComment(text string) string {
 }
 
 // FormatForMessenger sanitizes agent output for Messenger messages.
+// Messenger shows no markdown, so **bold** becomes Unicode bold letters
+// (the sales bot bolds the line asking for the customer's phone number).
 func FormatForMessenger(text string) string {
 	text = reHeader.ReplaceAllString(text, "")
-	text = reBoldDouble.ReplaceAllString(text, "$1")
+	text = reBoldDouble.ReplaceAllStringFunc(text, func(m string) string {
+		return unicodeBold(m[2 : len(m)-2])
+	})
 	text = reBoldSingle.ReplaceAllString(text, "$1")
 	text = reLink.ReplaceAllString(text, "$1 ($2)")
 	text = reCode.ReplaceAllString(text, "$1")
@@ -101,4 +107,24 @@ func truncateRunes(s string, n int) string {
 		return s
 	}
 	return string(runes[:n])
+}
+
+// unicodeBold writes s in Mathematical Sans-Serif Bold. Vietnamese letters
+// are decomposed first so the bold base letter keeps its accents as
+// combining marks; letters with no bold form (đ) stay as they are.
+func unicodeBold(s string) string {
+	var b strings.Builder
+	for _, r := range norm.NFD.String(s) {
+		switch {
+		case r >= 'A' && r <= 'Z':
+			b.WriteRune(0x1D5D4 + r - 'A')
+		case r >= 'a' && r <= 'z':
+			b.WriteRune(0x1D5EE + r - 'a')
+		case r >= '0' && r <= '9':
+			b.WriteRune(0x1D7EC + r - '0')
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
