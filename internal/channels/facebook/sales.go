@@ -419,34 +419,36 @@ func chaseInstruction(c *fbsales.Conversation, n int, now time.Time, zone *time.
 			b.WriteString("\n" + l)
 		}
 	}
+	b.WriteString("\nTin bám đuổi phải NGẮN, đúng 3 phần trên cùng một đoạn: " +
+		"(1) MỘT câu giải thích một ưu thế THẬT của A&K Tower, khác các tin trước — giá đang tốt, chính sách thanh toán " +
+		"(cọc 50 triệu, 0 đồng đến khi nhận nhà, 1%/tháng), mua đầu tư vốn bỏ ra ít, hỗ trợ lãi suất/ân hạn gốc, ưu đãi tháng 12, quà Noel, tiến độ, pháp lý, tiện ích; " +
+		"(2) MỘT câu hỏi ngắn; (3) câu xin số (nếu tin này có xin). Không mẹo chung, không nói chuyện dự án/khu vực khác, " +
+		"không hứa ngừng nhắn. Khách từng nói muốn khu khác hoặc nhu cầu khác: vẫn hướng về A&K bằng góc giá tốt, vốn ít, " +
+		"hỗ trợ nhiều, mua để đầu tư/cho thuê.")
 	if n == 1 {
-		b.WriteString("\nĐây là tin bám đuổi ĐẦU TIÊN: nếu câu hỏi cuối của khách chưa được trả lời bằng thông tin thật " +
-			"(ví dụ mới chỉ được bảo \"để lại SĐT\"), hãy trả lời đúng câu đó trước, ngắn gọn, rồi mới mời để lại số.")
-	} else {
-		b.WriteString("\nViết MỘT tin ngắn (1–3 câu), nội dung MỚI so với các tin trước " +
-			"(một điểm đáng giá của A&K Tower: tiện ích, pháp lý, ưu đãi, mặt bằng, tiến độ…).")
+		b.WriteString("\nĐây là tin bám đuổi ĐẦU TIÊN: nếu câu hỏi cuối của khách chưa được trả lời bằng thông tin thật, " +
+			"câu (1) trả lời đúng câu đó.")
 	}
 	b.WriteString("\n" + chaseOpener(c, n))
 	if n%7 == 0 {
 		// About 85% of chases ask for the number; this one only keeps the
 		// conversation warm.
-		b.WriteString("\nTin này KHÔNG xin số: thân thiện, không trách khách, kết thúc bằng một câu hỏi nhu cầu dễ trả lời.")
+		b.WriteString("\nTin này KHÔNG xin số: chỉ phần (1) và (2).")
 	} else {
-		b.WriteString("\nThân thiện, không trách khách. Kết thúc bằng MỘT câu xin số điện thoại để chuyên viên gọi tư vấn, " +
-			"in đậm bằng **...**, gắn với một lợi ích cho khách. " + chaseAsks[(n-1)%len(chaseAsks)] +
-			" Không lặp câu xin số của các tin trước (trừ khi khách đã từ chối để số 2 lần — khi đó chỉ hỏi nhu cầu).")
+		b.WriteString("\nPhần (3): câu xin số điện thoại NGẮN (tối đa khoảng 15 từ), in đậm bằng **...**. " + chaseAsks[(n-1)%len(chaseAsks)] +
+			" Không lặp câu xin số của các tin trước (khách đã từ chối để số 2 lần thì bỏ phần này).")
 	}
 	return b.String()
 }
 
 // chaseAsks rotate how a chase asks for the number.
 var chaseAsks = []string{
-	"Kiểu câu: hỏi khung giờ tiện nghe máy (\"…tiện nghe máy số nào, khoảng mấy giờ ạ?\").",
-	"Kiểu câu: \"…để lại số điện thoại, em nhờ chuyên viên gọi 5 phút…\".",
-	"Kiểu câu: hỏi thẳng số (\"Số điện thoại của mình là gì ạ, …\").",
-	"Kiểu câu: đề nghị gọi trước khi hết ưu đãi/suất (\"…em gọi chị trước khi hết…, chị cho em số nhé?\").",
-	"Kiểu câu: hẹn gọi kèm gửi tài liệu qua Zalo (\"…cho em số, chuyên viên gọi và gửi luôn … qua Zalo\").",
-	"Kiểu câu: hỏi có muốn được gọi không (\"…chị muốn chuyên viên gọi tư vấn nhanh không, số nào tiện ạ?\").",
+	"Lý do: chuyên viên gọi tư vấn (ví dụ \"**Chị cho em số, chuyên viên gọi tư vấn nhanh nhé?**\").",
+	"Lý do: gửi tài liệu qua Zalo (ví dụ \"**Số Zalo của chị là gì, em gửi bảng giá nhé?**\").",
+	"Lý do: gọi giải thích cụ thể (ví dụ \"**Chị tiện nghe máy số nào, em gọi giải thích kỹ ạ?**\").",
+	"Lý do: gửi tài liệu qua Zalo (ví dụ \"**Chị để số Zalo, em gửi mặt bằng căn đẹp nhé?**\").",
+	"Lý do: chuyên viên gọi tư vấn (ví dụ \"**Số điện thoại của chị là gì ạ, em gọi 5 phút?**\").",
+	"Lý do: gọi giải thích cụ thể (ví dụ \"**Chị cho em số, em gọi tính dòng tiền giúp chị?**\").",
 }
 
 // chaseOpeners rotate how chases begin, so a customer does not get

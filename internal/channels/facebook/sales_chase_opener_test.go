@@ -15,7 +15,7 @@ func TestChaseOpenersRotateAndAsk(t *testing.T) {
 	for n := 1; n <= 14; n++ {
 		s := chaseInstruction(c, n, time.Now(), time.UTC)
 		seen[chaseOpener(c, n)] = true
-		if strings.Contains(s, "xin số điện thoại để chuyên viên gọi") {
+		if strings.Contains(s, "Phần (3): câu xin số") {
 			asks++
 		}
 	}
