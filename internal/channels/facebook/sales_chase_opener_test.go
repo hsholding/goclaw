@@ -32,3 +32,12 @@ func TestChaseOpenersRotateAndAsk(t *testing.T) {
 		t.Errorf("second opener = %s", o)
 	}
 }
+
+func TestGreetedNoteForbidsSecondGreeting(t *testing.T) {
+	n := greetedNote("Dạ em Pháp bên HS Holding xin chào anh/chị ạ")
+	for _, want := range []string{"Dạ em Pháp bên HS Holding xin chào", "KHÔNG chào lại", "KHÔNG giới thiệu lại"} {
+		if !strings.Contains(n, want) {
+			t.Fatalf("note %q lacks %q", n, want)
+		}
+	}
+}

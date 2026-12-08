@@ -177,8 +177,9 @@ func (ch *Channel) salesMessaging(ctx context.Context, sb *SalesBackend, event M
 		decision = fbsales.AnswerNow
 	}
 
+	greeted := ""
 	if first && !fromComment && ch.config.Sales.Greeting != "" && decision != fbsales.Silent {
-		ch.sendGreeting(psid)
+		greeted = ch.sendGreeting(psid)
 	}
 	if conv != nil && (conv.Name == "" || conv.MetaLink == "") {
 		ch.learnName(sb, psid)
@@ -190,6 +191,9 @@ func (ch *Channel) salesMessaging(ctx context.Context, sb *SalesBackend, event M
 	case fbsales.AnswerNow:
 		if fromComment && len(earlier) > 0 {
 			text = commentOriginNote(earlier) + "\n\n" + text
+		}
+		if greeted != "" {
+			text = greetedNote(greeted) + "\n\n" + text
 		}
 		ch.forwardToBot(psid, text, key, "", media...)
 	case fbsales.AnswerLater:
@@ -291,18 +295,28 @@ func (ch *Channel) forwardToBot(psid, text, key, kind string, media ...string) {
 	ch.HandleMessage(psid, psid, persona.Header()+header+"\n"+text, media, metadata, "direct")
 }
 
-func (ch *Channel) sendGreeting(psid string) {
+// greetedNote tells the bot the page has just greeted the customer, so its
+// first answer neither greets nor introduces itself a second time.
+func greetedNote(greeting string) string {
+	return "[Trang vừa tự gửi tin chào này cho khách: \"" + greeting + "\". " +
+		"Tin của em KHÔNG chào lại, KHÔNG giới thiệu lại tên/HS Holding, không mở đầu bằng \"Dạ, em … bên HS Holding\": " +
+		"vào thẳng câu trả lời cho điều khách hỏi.]"
+}
+
+// sendGreeting sends the page's greeting in the background and returns its text.
+func (ch *Channel) sendGreeting(psid string) string {
+	p := fbsales.PersonaFor(psid)
+	text := strings.NewReplacer("{ten}", p.Name).Replace(ch.config.Sales.Greeting)
 	go func() {
 		ctx, cancel := context.WithTimeout(ch.stopCtx, 15*time.Second)
 		defer cancel()
 		ch.botSentAt.Store(psid, time.Now())
-		p := fbsales.PersonaFor(psid)
-		text := strings.NewReplacer("{ten}", p.Name).Replace(ch.config.Sales.Greeting)
 		if _, err := ch.graphClient.SendMessage(ctx, psid, text); err != nil {
 			slog.Warn("facebook sales: greeting not sent", "psid", psid, "error", err)
 			ch.handleAPIError(err)
 		}
 	}()
+	return text
 }
 
 func (ch *Channel) reportPhone(sb *SalesBackend, conv *fbsales.Conversation) {
