@@ -435,6 +435,7 @@ var stopWords = []string{
 	"đừng nhắn", "dung nhan", "không nhắn nữa", "khong nhan nua", "ngừng nhắn", "ngung nhan",
 	"đừng gửi", "dung gui", "không cần nữa", "khong can nua", "stop", "hủy đăng ký", "huy dang ky",
 	"làm phiền", "lam phien", "spam",
+	"ko nhắn nữa", "ko nhan nua", "ko nt nữa", "ko nt nua", "không nt nữa", "khong nt nua", "đừng nt", "dung nt",
 }
 
 // WantsNoMore reports whether the customer asked not to be written to.

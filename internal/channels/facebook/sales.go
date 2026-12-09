@@ -448,7 +448,8 @@ func chaseInstruction(c *fbsales.Conversation, n int, now time.Time, zone *time.
 	}
 	b.WriteString("\nTin bám đuổi chỉ MỘT dòng ngắn (tối đa khoảng 20 chữ), chủ yếu để xin số hoặc mời khách gọi lại. " +
 		"Có thể chêm vài chữ về ưu đãi (25 suất vốn khởi điểm 50 triệu, 0 đồng tới khi nhận nhà, chính sách 3 không, quà Noel) nhưng không giải thích dài, " +
-		"không gửi link, không nói dự án/khu vực khác, không hứa ngừng nhắn. Không lặp lại câu của các tin trước.")
+		"không gửi link, không nói dự án/khu vực khác, không hứa ngừng nhắn. Không lặp lại câu của các tin trước. " +
+		"Tin này BẮT BUỘC phải gửi — KHÔNG trả NO_REPLY, kể cả khi các tin trước khách chưa trả lời hay khách từng nói chưa mua.")
 	b.WriteString("\n" + chaseOpener(c, n))
 	b.WriteString("\n" + fmt.Sprintf(chaseAsks[(max(n, 1)-1)%len(chaseAsks)], titleCase(c.CallName()), fbsales.PersonaOf(c).Phone) +
 		" Khách đã từ chối để số 2 lần thì chỉ mời gọi lại.")

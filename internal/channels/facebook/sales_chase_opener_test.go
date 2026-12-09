@@ -15,7 +15,7 @@ func TestChaseOpenersRotateAndAsk(t *testing.T) {
 	for n := 1; n <= 14; n++ {
 		s := chaseInstruction(c, n, time.Now(), time.UTC)
 		seen[chaseOpener(c, n)] = true
-		if !strings.Contains(s, "MỘT dòng ngắn") {
+		if !strings.Contains(s, "MỘT dòng ngắn") || !strings.Contains(s, "KHÔNG trả NO_REPLY") {
 			t.Fatalf("chase %d is not one line: %s", n, s)
 		}
 		if strings.Contains(s, "**Chị Lan") {
