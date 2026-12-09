@@ -238,8 +238,14 @@ func (ch *Channel) Send(ctx context.Context, msg bus.OutboundMessage) error {
 		sentAny := false
 		if strings.TrimSpace(msg.Content) != "" {
 			text := FormatForMessenger(msg.Content)
-			for _, part := range splitMessage(text, messengerMaxChars) {
-				if _, err := ch.graphClient.SendMessage(ctx, msg.ChatID, part); err != nil {
+			askPhone := sb != nil && AsksForPhone(msg.Content) && !ch.hasPhone(ctx, sb, msg.ChatID)
+			parts := splitMessage(text, messengerMaxChars)
+			for i, part := range parts {
+				send := ch.graphClient.SendMessage
+				if askPhone && i == len(parts)-1 {
+					send = ch.graphClient.SendMessageAskPhone
+				}
+				if _, err := send(ctx, msg.ChatID, part); err != nil {
 					if !sentAny {
 						ch.botSentAt.Delete(msg.ChatID)
 					}

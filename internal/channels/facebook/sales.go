@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -123,6 +124,10 @@ func (ch *Channel) salesMessaging(ctx context.Context, sb *SalesBackend, event M
 	case event.Message != nil:
 		key = "msg:" + event.Message.MID
 		text = strings.TrimSpace(event.Message.Text)
+		if qr := event.Message.QuickReply; qr != nil && qr.Payload != "" && !strings.Contains(text, qr.Payload) {
+			// The phone number a customer shared with Messenger's button.
+			text = strings.TrimSpace(text + " " + qr.Payload)
+		}
 		if len(event.Message.Attachments) > 0 && !ch.isDup(key+":media") {
 			note := "[Khách gửi " + attachmentWords(event.Message.Attachments) + "]"
 			if text == "" {
@@ -497,4 +502,23 @@ func humanDuration(d time.Duration) string {
 		return fmt.Sprintf("%d giờ", max(h, 1))
 	}
 	return fmt.Sprintf("%d ngày", h/24)
+}
+
+var boldAsk = regexp.MustCompile(`\*\*([^*]+)\*\*`)
+
+// AsksForPhone reports whether a bot message asks for the customer's number:
+// the bot puts that ask in bold, and it mentions "số" (số điện thoại, số Zalo).
+func AsksForPhone(content string) bool {
+	for _, m := range boldAsk.FindAllStringSubmatch(content, -1) {
+		if strings.Contains(strings.ToLower(m[1]), "số") {
+			return true
+		}
+	}
+	return false
+}
+
+// hasPhone reports whether the customer already left a number.
+func (ch *Channel) hasPhone(ctx context.Context, sb *SalesBackend, psid string) bool {
+	c, err := sb.Store.Get(ctx, ch.pageID, psid)
+	return err == nil && c != nil && c.Phone != ""
 }
