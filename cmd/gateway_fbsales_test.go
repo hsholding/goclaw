@@ -161,3 +161,21 @@ func TestFBSalesDailyRunSendsTheWorkbookOnce(t *testing.T) {
 		t.Fatal("not retried after a full queue")
 	}
 }
+
+// The group sees the customer's words in red and the staff's in green.
+func TestComposeFBLeadColoursWhoSaidWhat(t *testing.T) {
+	c := &fbsales.Conversation{Name: "Thanh Vo", Phone: "0901234567"}
+	c.Note("Khách", "Điều kiện CIC thế nào?")
+	c.Note("Bot", "Em chào anh")
+	c.Note("Nhân viên", "Ko bị nợ xấu là dc anh")
+	msg := composeFBLead(c, "")
+	for _, want := range []string{
+		"{red}**🙋 Khách:** Điều kiện CIC thế nào?{/red}",
+		"{green}**👤 Sale:** Ko bị nợ xấu là dc anh{/green}",
+		"🤖 Bot: Em chào anh",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("missing %q in\n%s", want, msg)
+		}
+	}
+}

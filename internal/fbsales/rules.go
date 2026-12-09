@@ -116,7 +116,10 @@ type Conversation struct {
 
 	Phone   string    `json:"phone,omitempty"`
 	PhoneAt time.Time `json:"phone_at,omitzero"`
-	Stopped bool      `json:"stopped,omitempty"` // the customer asked not to be written to
+	// PhoneButtonAt is when Messenger's share-number button was offered
+	// (once per customer).
+	PhoneButtonAt time.Time `json:"phone_button_at,omitzero"`
+	Stopped       bool      `json:"stopped,omitempty"` // the customer asked not to be written to
 
 	// FBLink is the Business Suite or profile link staff pasted for this
 	// customer; FBUserID the real Facebook user ID read from it (Meta's API

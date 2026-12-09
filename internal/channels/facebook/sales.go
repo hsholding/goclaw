@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -123,6 +124,10 @@ func (ch *Channel) salesMessaging(ctx context.Context, sb *SalesBackend, event M
 	case event.Message != nil:
 		key = "msg:" + event.Message.MID
 		text = strings.TrimSpace(event.Message.Text)
+		if qr := event.Message.QuickReply; qr != nil && qr.Payload != "" && !strings.Contains(text, qr.Payload) {
+			// The phone number a customer shared with Messenger's button.
+			text = strings.TrimSpace(text + " " + qr.Payload)
+		}
 		if len(event.Message.Attachments) > 0 && !ch.isDup(key+":media") {
 			note := "[Khách gửi " + attachmentWords(event.Message.Attachments) + "]"
 			if text == "" {
@@ -498,4 +503,42 @@ func humanDuration(d time.Duration) string {
 		return fmt.Sprintf("%d giờ", max(h, 1))
 	}
 	return fmt.Sprintf("%d ngày", h/24)
+}
+
+var boldAsk = regexp.MustCompile(`\*\*([^*]+)\*\*`)
+
+// AsksForPhone reports whether a bot message asks for the customer's number:
+// the bot puts that ask in bold, and it mentions "số" (số điện thoại, số Zalo).
+func AsksForPhone(content string) bool {
+	for _, m := range boldAsk.FindAllStringSubmatch(content, -1) {
+		if strings.Contains(strings.ToLower(m[1]), "số") {
+			return true
+		}
+	}
+	return false
+}
+
+// hasPhone reports whether the customer already left a number.
+// phoneButtonText is the short message that carries Messenger's
+// share-number button; phoneButtonNote is how it shows in the transcript.
+const (
+	phoneButtonText = "Bấm nút bên dưới để gửi số cho em nhanh ạ 👇"
+	phoneButtonNote = "[đã gửi nút chia sẻ số điện thoại]"
+)
+
+// offerPhoneButton sends the share-number button after a message that asks
+// for the number, when the customer has neither left a number nor been
+// offered the button before. It reports whether the button went out.
+func (ch *Channel) offerPhoneButton(ctx context.Context, sb *SalesBackend, psid, content string) bool {
+	if sb == nil || !AsksForPhone(content) {
+		return false
+	}
+	if c, err := sb.Store.Get(ctx, ch.pageID, psid); err != nil || (c != nil && (c.Phone != "" || !c.PhoneButtonAt.IsZero())) {
+		return false
+	}
+	if _, err := ch.graphClient.SendMessageAskPhone(ctx, psid, phoneButtonText); err != nil {
+		slog.Warn("facebook sales: share-number button not sent", "psid", psid, "error", err)
+		return false
+	}
+	return true
 }

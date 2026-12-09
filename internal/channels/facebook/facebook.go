@@ -250,6 +250,11 @@ func (ch *Channel) Send(ctx context.Context, msg bus.OutboundMessage) error {
 				ch.botSentAt.Store(msg.ChatID, time.Now())
 			}
 		}
+		// The share-number button rides on a short extra message, once per
+		// customer: Meta delivers a message carrying it but hides it from the
+		// page inbox and the API, so the answer itself stays plain text that
+		// staff can read.
+		buttonSent := sentAny && ch.offerPhoneButton(ctx, sb, msg.ChatID, msg.Content)
 		sentMedia, mediaErr := ch.sendMessengerMedia(ctx, msg.ChatID, msg.Media)
 		if len(sentMedia) > 0 {
 			sentAny = true
@@ -264,6 +269,10 @@ func (ch *Channel) Send(ctx context.Context, msg bus.OutboundMessage) error {
 			if _, err := sb.Store.Update(ctx, ch.pageID, msg.ChatID, func(c *fbsales.Conversation) error {
 				sb.Rules.OnBot(c, time.Now())
 				c.Note("Bot", msg.Content)
+				if buttonSent {
+					c.PhoneButtonAt = time.Now()
+					c.Note("Bot", phoneButtonNote)
+				}
 				for _, note := range sentMedia {
 					c.Note("Bot", note)
 				}

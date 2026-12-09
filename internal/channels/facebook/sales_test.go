@@ -166,6 +166,26 @@ func TestSalesAPhoneNumberIsReportedOnce(t *testing.T) {
 	}
 }
 
+// A number shared with Messenger's button arrives as a quick reply payload.
+func TestSalesASharedPhoneNumberIsReported(t *testing.T) {
+	ch, sb := salesChannel(t)
+	got := make(chan string, 1)
+	sb.ReportPhone = func(_ context.Context, _ string, c *fbsales.Conversation) error {
+		got <- c.Phone
+		return nil
+	}
+	ch.handleMessagingEvent(context.Background(), WebhookEntry{ID: "111"}, MessagingEvent{Sender: FBUser{ID: "u9"}, Recipient: FBUser{ID: "111"},
+		Timestamp: ms(time.Now()), Message: &IncomingMessage{MID: "qr1", Text: "", QuickReply: &QuickReply{Payload: "+84903123456"}}})
+	select {
+	case p := <-got:
+		if p == "" {
+			t.Fatal("empty phone")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("shared number was not reported")
+	}
+}
+
 // Lead forms are passed on to the CRM byte for byte, with Meta's signature.
 func TestLeadgenIsForwardedWithItsSignature(t *testing.T) {
 	got := make(chan *http.Request, 1)
@@ -240,5 +260,47 @@ func TestSalesCustomerMediaReachesTheBot(t *testing.T) {
 	}
 	if !strings.HasSuffix(m.Media[0].Path, ".m4a") {
 		t.Errorf("a voice note should be saved as .m4a, got %s", m.Media[0].Path)
+	}
+}
+
+// A phone ask goes out as plain text staff can read in the inbox; the
+// share-number button follows on its own short message, once per customer.
+func TestSalesPhoneButtonRidesOnAnExtraMessageOnce(t *testing.T) {
+	ch, sb := salesChannel(t)
+	var mu sync.Mutex
+	var bodies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		bodies = append(bodies, string(b))
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{"recipient_id":"u7","message_id":"m"}`))
+	}))
+	t.Cleanup(srv.Close)
+	swapGraphBase(t, srv.URL)
+	ctx := context.Background()
+	if _, err := sb.Store.Update(ctx, "111", "u7", func(c *fbsales.Conversation) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	ask := bus.OutboundMessage{ChatID: "u7", Content: "Giá từ 1,71 tỷ. **Anh cho em xin số điện thoại nhé?**", Metadata: map[string]string{"fb_mode": "messenger"}}
+	for range 2 {
+		if err := ch.Send(ctx, ask); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(bodies) != 3 {
+		t.Fatalf("want 3 sends (answer, button, answer), got %d: %q", len(bodies), bodies)
+	}
+	if strings.Contains(bodies[0], "quick_replies") || strings.Contains(bodies[2], "quick_replies") {
+		t.Errorf("the answer itself must be plain text: %q", bodies)
+	}
+	if !strings.Contains(bodies[1], "user_phone_number") {
+		t.Errorf("second send should carry the button: %q", bodies[1])
+	}
+	c, _ := sb.Store.Get(ctx, "111", "u7")
+	if c == nil || c.PhoneButtonAt.IsZero() {
+		t.Error("button time not recorded")
 	}
 }

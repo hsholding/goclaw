@@ -394,9 +394,32 @@ func composeFBLead(c *fbsales.Conversation, crmLink string) string {
 	if len(c.Transcript) > 0 {
 		b.WriteString("\n\n**Trò chuyện gần nhất:**")
 		for _, line := range c.Transcript {
-			fmt.Fprintf(&b, "\n%s", line)
+			b.WriteString("\n" + colorTranscriptLine(line))
 		}
 	}
-	b.WriteString("\n\n{small}Anh Thành, anh Pháp hoặc chị Mai giao khách này cho sale giúp em.{/small}")
+	if c.LastHumanAt.IsZero() {
+		b.WriteString("\n\n{small}Anh Thành, anh Pháp hoặc chị Mai giao khách này cho sale giúp em.{/small}")
+	} else {
+		b.WriteString("\n\n{small}Nhân viên đã trả lời khách trên trang — anh/chị xem khách đã có sale nhận chưa giúp em.{/small}")
+	}
 	return b.String()
+}
+
+// colorTranscriptLine colours one transcript line for the Zalo group so the
+// customer's and the staff's words stand out from the bot's (owner, 09/12):
+// customer red, staff green, bot plain.
+func colorTranscriptLine(line string) string {
+	who, text, ok := strings.Cut(line, ": ")
+	if !ok {
+		return line
+	}
+	switch {
+	case strings.HasPrefix(who, "Khách"):
+		return "{red}**🙋 " + who + ":** " + text + "{/red}"
+	case who == "Nhân viên":
+		return "{green}**👤 Sale:** " + text + "{/green}"
+	case who == "Bot":
+		return "🤖 Bot: " + text
+	}
+	return line
 }
