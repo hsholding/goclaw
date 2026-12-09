@@ -11,19 +11,25 @@ import (
 func TestChaseOpenersRotateAndAsk(t *testing.T) {
 	c := &fbsales.Conversation{PSID: "x", GivenName: "Lan", Gender: "nữ", LastCustomerAt: time.Now().Add(-3 * time.Hour)}
 	seen := map[string]bool{}
-	asks := 0
+	asks, calls := 0, 0
 	for n := 1; n <= 14; n++ {
 		s := chaseInstruction(c, n, time.Now(), time.UTC)
 		seen[chaseOpener(c, n)] = true
-		if strings.Contains(s, "Phần (3): câu xin số") {
+		if !strings.Contains(s, "MỘT dòng ngắn") {
+			t.Fatalf("chase %d is not one line: %s", n, s)
+		}
+		if strings.Contains(s, "**Chị Lan") {
 			asks++
+		}
+		if strings.Contains(s, fbsales.PersonaOf(c).Phone) {
+			calls++
 		}
 	}
 	if len(seen) != len(chaseOpeners) {
 		t.Errorf("openers used = %d, want %d", len(seen), len(chaseOpeners))
 	}
-	if asks != 12 {
-		t.Errorf("asks in 14 chases = %d, want 12", asks)
+	if asks < 10 || calls < 6 {
+		t.Errorf("asks = %d, calls = %d in 14 chases", asks, calls)
 	}
 	if o := chaseOpener(c, 1); !strings.Contains(o, "\"Chị Lan ơi") {
 		t.Errorf("first opener = %s", o)
@@ -38,6 +44,16 @@ func TestGreetedNoteForbidsSecondGreeting(t *testing.T) {
 	for _, want := range []string{"Dạ em Pháp bên HS Holding xin chào", "KHÔNG chào lại", "KHÔNG giới thiệu lại"} {
 		if !strings.Contains(n, want) {
 			t.Fatalf("note %q lacks %q", n, want)
+		}
+	}
+}
+
+func TestPersonasHaveTheirOwnNumber(t *testing.T) {
+	want := map[string]string{"Pháp": "0795334444", "Mai": "0936668266", "Thành": "0904808000"}
+	for _, psid := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
+		p := fbsales.PersonaFor(psid)
+		if want[p.Name] != p.Phone || !strings.Contains(p.Header(), p.Phone) {
+			t.Errorf("%s: phone %q header %q", p.Name, p.Phone, p.Header())
 		}
 	}
 }

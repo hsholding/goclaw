@@ -192,8 +192,11 @@ func (ch *Channel) salesMessaging(ctx context.Context, sb *SalesBackend, event M
 		if fromComment && len(earlier) > 0 {
 			text = commentOriginNote(earlier) + "\n\n" + text
 		}
-		if greeted != "" {
+		switch {
+		case greeted != "":
 			text = greetedNote(greeted) + "\n\n" + text
+		case first && !fromComment:
+			text = firstNote + "\n\n" + text
 		}
 		ch.forwardToBot(psid, text, key, "", media...)
 	case fbsales.AnswerLater:
@@ -294,6 +297,16 @@ func (ch *Channel) forwardToBot(psid, text, key, kind string, media ...string) {
 	}
 	ch.HandleMessage(psid, psid, persona.Header()+header+"\n"+text, media, metadata, "direct")
 }
+
+// firstNote shapes the bot's first message to a new customer (owner,
+// 09/12/2026): a short greeting with the 25-slot offer, at most a 10–15 word
+// answer, then the phone ask or an invitation to call.
+const firstNote = "[Hệ thống — tin ĐẦU TIÊN gửi khách này. Viết đúng 3 ý, ngắn: " +
+	"(1) chào đơn giản kèm câu ưu đãi: hiện A&K Tower có 25 suất mua nhà vốn khởi điểm 50 triệu, 0 đồng tới khi nhận nhà, " +
+	"chính sách 3 không: không vốn ban đầu, không lãi suất, không trả gốc; " +
+	"(2) trả lời câu khách hỏi tối đa 10–15 chữ, hoặc bỏ qua nếu khách chỉ chào/câu chung; " +
+	"(3) câu xin số điện thoại in đậm **...**, không cần nêu lý do — hoặc mời khách gọi lại cho em theo số của em. " +
+	"Không gửi link, không liệt kê, không quá 3 câu. Khách đã để số thì không xin, chỉ báo em sẽ gọi.]"
 
 // greetedNote tells the bot the page has just greeted the customer, so its
 // first answer neither greets nor introduces itself a second time.
@@ -433,36 +446,22 @@ func chaseInstruction(c *fbsales.Conversation, n int, now time.Time, zone *time.
 			b.WriteString("\n" + l)
 		}
 	}
-	b.WriteString("\nTin bám đuổi phải NGẮN, đúng 3 phần trên cùng một đoạn: " +
-		"(1) MỘT câu giải thích một ưu thế THẬT của A&K Tower, khác các tin trước — giá đang tốt, chính sách thanh toán " +
-		"(cọc 50 triệu, 0 đồng đến khi nhận nhà, 1%/tháng), mua đầu tư vốn bỏ ra ít, hỗ trợ lãi suất/ân hạn gốc, ưu đãi tháng 12, quà Noel, tiến độ, pháp lý, tiện ích; " +
-		"(2) MỘT câu hỏi ngắn; (3) câu xin số (nếu tin này có xin). Không mẹo chung, không nói chuyện dự án/khu vực khác, " +
-		"không hứa ngừng nhắn. Khách từng nói muốn khu khác hoặc nhu cầu khác: vẫn hướng về A&K bằng góc giá tốt, vốn ít, " +
-		"hỗ trợ nhiều, mua để đầu tư/cho thuê.")
-	if n == 1 {
-		b.WriteString("\nĐây là tin bám đuổi ĐẦU TIÊN: nếu câu hỏi cuối của khách chưa được trả lời bằng thông tin thật, " +
-			"câu (1) trả lời đúng câu đó.")
-	}
+	b.WriteString("\nTin bám đuổi chỉ MỘT dòng ngắn (tối đa khoảng 20 chữ), chủ yếu để xin số hoặc mời khách gọi lại. " +
+		"Có thể chêm vài chữ về ưu đãi (25 suất vốn khởi điểm 50 triệu, 0 đồng tới khi nhận nhà, chính sách 3 không, quà Noel) nhưng không giải thích dài, " +
+		"không gửi link, không nói dự án/khu vực khác, không hứa ngừng nhắn. Không lặp lại câu của các tin trước.")
 	b.WriteString("\n" + chaseOpener(c, n))
-	if n%7 == 0 {
-		// About 85% of chases ask for the number; this one only keeps the
-		// conversation warm.
-		b.WriteString("\nTin này KHÔNG xin số: chỉ phần (1) và (2).")
-	} else {
-		b.WriteString("\nPhần (3): câu xin số điện thoại NGẮN (tối đa khoảng 15 từ), in đậm bằng **...**. " + chaseAsks[(n-1)%len(chaseAsks)] +
-			" Không lặp câu xin số của các tin trước (khách đã từ chối để số 2 lần thì bỏ phần này).")
-	}
+	b.WriteString("\n" + fmt.Sprintf(chaseAsks[(max(n, 1)-1)%len(chaseAsks)], titleCase(c.CallName()), fbsales.PersonaOf(c).Phone) +
+		" Khách đã từ chối để số 2 lần thì chỉ mời gọi lại.")
 	return b.String()
 }
 
 // chaseAsks rotate how a chase asks for the number.
+// %[1]s is the call name starting a sentence, %[2]s the salesperson's number.
 var chaseAsks = []string{
-	"Lý do: chuyên viên gọi tư vấn (ví dụ \"**Chị cho em số, chuyên viên gọi tư vấn nhanh nhé?**\").",
-	"Lý do: gửi tài liệu qua Zalo (ví dụ \"**Số Zalo của chị là gì, em gửi bảng giá nhé?**\").",
-	"Lý do: gọi giải thích cụ thể (ví dụ \"**Chị tiện nghe máy số nào, em gọi giải thích kỹ ạ?**\").",
-	"Lý do: gửi tài liệu qua Zalo (ví dụ \"**Chị để số Zalo, em gửi mặt bằng căn đẹp nhé?**\").",
-	"Lý do: chuyên viên gọi tư vấn (ví dụ \"**Số điện thoại của chị là gì ạ, em gọi 5 phút?**\").",
-	"Lý do: gọi giải thích cụ thể (ví dụ \"**Chị cho em số, em gọi tính dòng tiền giúp chị?**\").",
+	"Dòng này xin số điện thoại, in đậm **...**, không cần lý do (ví dụ \"**%[1]s cho em xin số điện thoại nhé?**\").",
+	"Dòng này mời khách gọi lại cho em (ví dụ \"%[1]s rảnh gọi em số %[2]s nhé ạ.\").",
+	"Dòng này xin số Zalo, in đậm **...** (ví dụ \"**%[1]s để em xin số Zalo nhé?**\").",
+	"Dòng này xin số hoặc mời gọi lại, in đậm phần xin số (ví dụ \"**%[1]s cho em số, hoặc gọi em %[2]s ạ?**\").",
 }
 
 // chaseOpeners rotate how chases begin, so a customer does not get
@@ -480,12 +479,15 @@ var chaseOpeners = []string{
 
 func chaseOpener(c *fbsales.Conversation, n int) string {
 	name := c.CallName()
-	title := name
-	if r := []rune(name); len(r) > 0 {
-		title = strings.ToUpper(string(r[0])) + string(r[1:])
-	}
-	return fmt.Sprintf(chaseOpeners[(max(n, 1)-1)%len(chaseOpeners)], title, name) +
+	return fmt.Sprintf(chaseOpeners[(max(n, 1)-1)%len(chaseOpeners)], titleCase(name), name) +
 		" Không mở đầu giống các tin trước của em trong cuộc trò chuyện."
+}
+
+func titleCase(s string) string {
+	if r := []rune(s); len(r) > 0 {
+		return strings.ToUpper(string(r[0])) + string(r[1:])
+	}
+	return s
 }
 
 func humanDuration(d time.Duration) string {
