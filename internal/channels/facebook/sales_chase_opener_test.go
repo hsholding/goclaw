@@ -57,3 +57,17 @@ func TestPersonasHaveTheirOwnNumber(t *testing.T) {
 		}
 	}
 }
+
+// The owner's offer sentence goes out word for word in the first message
+// (09/12: the model had rewritten "3 không" into 24/36-month loan terms).
+func TestFirstNoteQuotesTheOfferVerbatim(t *testing.T) {
+	for _, want := range []string{
+		"NGUYÊN VĂN",
+		"25 suất mua nhà với vốn khởi điểm 50 triệu, 0 đồng tới khi nhận nhà, chính sách 3 không: không vốn ban đầu, không lãi suất, không trả gốc",
+		"KHÔNG nhắc 24 tháng",
+	} {
+		if !strings.Contains(firstNote, want) {
+			t.Errorf("firstNote is missing %q", want)
+		}
+	}
+}

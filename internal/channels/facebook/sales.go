@@ -302,8 +302,9 @@ func (ch *Channel) forwardToBot(psid, text, key, kind string, media ...string) {
 // 09/12/2026): a short greeting with the 25-slot offer, at most a 10–15 word
 // answer, then the phone ask or an invitation to call.
 const firstNote = "[Hệ thống — tin ĐẦU TIÊN gửi khách này. Viết đúng 3 ý, ngắn: " +
-	"(1) chào đơn giản kèm câu ưu đãi: hiện A&K Tower có 25 suất mua nhà vốn khởi điểm 50 triệu, 0 đồng tới khi nhận nhà, " +
-	"chính sách 3 không: không vốn ban đầu, không lãi suất, không trả gốc; " +
+	"(1) chào đơn giản (gọi khách theo tên nếu biết) kèm câu ưu đãi chép NGUYÊN VĂN, không đổi chữ, không giải thích thêm: " +
+	"\"hiện dự án đang có 25 suất mua nhà với vốn khởi điểm 50 triệu, 0 đồng tới khi nhận nhà, chính sách 3 không: không vốn ban đầu, không lãi suất, không trả gốc\" " +
+	"(KHÔNG nhắc 24 tháng, 36 tháng, hồ sơ vay, ngân hàng trong tin này); " +
 	"(2) trả lời câu khách hỏi tối đa 10–15 chữ, hoặc bỏ qua nếu khách chỉ chào/câu chung; " +
 	"(3) câu xin số điện thoại in đậm **...**, không cần nêu lý do — hoặc mời khách gọi lại cho em theo số của em. " +
 	"Không gửi link, không liệt kê, không quá 3 câu. Khách đã để số thì không xin, chỉ báo em sẽ gọi.]"
