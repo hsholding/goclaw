@@ -164,24 +164,9 @@ func (g *GraphClient) ReplyToComment(ctx context.Context, commentID, message str
 
 // SendMessage sends a Messenger message to the given recipient. Returns message ID.
 func (g *GraphClient) SendMessage(ctx context.Context, recipientID, message string) (string, error) {
-	return g.sendText(ctx, recipientID, map[string]any{"text": message})
-}
-
-// SendMessageAskPhone sends a Messenger message with Messenger's "share phone
-// number" quick reply: Messenger fills in the number on the person's account
-// and one tap sends it back as a message. Messenger hides the button when the
-// account has no number.
-func (g *GraphClient) SendMessageAskPhone(ctx context.Context, recipientID, message string) (string, error) {
-	return g.sendText(ctx, recipientID, map[string]any{
-		"text":          message,
-		"quick_replies": []map[string]string{{"content_type": "user_phone_number"}},
-	})
-}
-
-func (g *GraphClient) sendText(ctx context.Context, recipientID string, msg map[string]any) (string, error) {
 	body := map[string]any{
 		"recipient": map[string]string{"id": recipientID},
-		"message":   msg,
+		"message":   map[string]string{"text": message},
 	}
 	data, err := g.doRequest(ctx, http.MethodPost, "/me/messages", body)
 	if err != nil {

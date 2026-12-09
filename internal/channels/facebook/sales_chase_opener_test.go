@@ -57,16 +57,3 @@ func TestPersonasHaveTheirOwnNumber(t *testing.T) {
 		}
 	}
 }
-
-func TestAsksForPhone(t *testing.T) {
-	for s, want := range map[string]bool{
-		"Giá từ 1,71 tỷ. **Chị cho Mai xin số điện thoại nhé?**": true,
-		"**Số Zalo của chị là gì ạ?**":                           true,
-		"Chị rảnh gọi Mai 0936668266 nhé ạ.":                     false,
-		"**Ưu đãi 1,8%** đến 25/12":                              false,
-	} {
-		if got := AsksForPhone(s); got != want {
-			t.Errorf("AsksForPhone(%q) = %v, want %v", s, got, want)
-		}
-	}
-}

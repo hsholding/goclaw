@@ -166,26 +166,6 @@ func TestSalesAPhoneNumberIsReportedOnce(t *testing.T) {
 	}
 }
 
-// A number shared with Messenger's button arrives as a quick reply payload.
-func TestSalesASharedPhoneNumberIsReported(t *testing.T) {
-	ch, sb := salesChannel(t)
-	got := make(chan string, 1)
-	sb.ReportPhone = func(_ context.Context, _ string, c *fbsales.Conversation) error {
-		got <- c.Phone
-		return nil
-	}
-	ch.handleMessagingEvent(context.Background(), WebhookEntry{ID: "111"}, MessagingEvent{Sender: FBUser{ID: "u9"}, Recipient: FBUser{ID: "111"},
-		Timestamp: ms(time.Now()), Message: &IncomingMessage{MID: "qr1", Text: "", QuickReply: &QuickReply{Payload: "+84903123456"}}})
-	select {
-	case p := <-got:
-		if p == "" {
-			t.Fatal("empty phone")
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("shared number was not reported")
-	}
-}
-
 // Lead forms are passed on to the CRM byte for byte, with Meta's signature.
 func TestLeadgenIsForwardedWithItsSignature(t *testing.T) {
 	got := make(chan *http.Request, 1)

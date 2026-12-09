@@ -586,20 +586,3 @@ func TestMetaLink(t *testing.T) {
 		}
 	}
 }
-
-func TestSendMessageAskPhone_AddsPhoneQuickReply(t *testing.T) {
-	var gotBody map[string]any
-	g := newFakeGraph(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		raw, _ := io.ReadAll(r.Body)
-		_ = json.Unmarshal(raw, &gotBody)
-		_, _ = w.Write([]byte(`{"message_id":"mid-7"}`))
-	}))
-	if _, err := g.SendMessageAskPhone(context.Background(), "user-1", "cho em xin số"); err != nil {
-		t.Fatalf("SendMessageAskPhone: %v", err)
-	}
-	msg, _ := gotBody["message"].(map[string]any)
-	qrs, _ := msg["quick_replies"].([]any)
-	if msg["text"] != "cho em xin số" || len(qrs) != 1 || qrs[0].(map[string]any)["content_type"] != "user_phone_number" {
-		t.Errorf("message = %v", msg)
-	}
-}

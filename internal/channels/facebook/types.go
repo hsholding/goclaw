@@ -118,14 +118,6 @@ type IncomingMessage struct {
 	IsEcho   bool      `json:"is_echo,omitempty"`
 	AppID    int64     `json:"app_id,omitempty"`
 	Referral *Referral `json:"referral,omitempty"`
-	// QuickReply is set when the person tapped a quick reply; for the
-	// "share phone number" button its payload is the number.
-	QuickReply *QuickReply `json:"quick_reply,omitempty"`
-}
-
-// QuickReply is the quick reply a person tapped.
-type QuickReply struct {
-	Payload string `json:"payload"`
 }
 
 // Postback holds a Messenger postback event.
