@@ -26,14 +26,18 @@ func TestComposeZProfileReport(t *testing.T) {
 		"• Mở chat: https://business.facebook.com/",
 		"• Facebook khách: https://www.facebook.com/profile.php?id=61592996250140",
 		"{red}**🙋 Khách:** Chị cho em (red)xin bảng giá{/red}",
-		"{green}**👤 Sale:** Dạ em gửi chị ạ{/green}",
+		"{green}**📄 Trang:** Dạ em gửi chị ạ{/green}",
+		"giao khách này cho sale",
 	} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("missing %q in\n%s", want, msg)
 		}
 	}
 	c.Phone, c.PhoneSource = "", ""
-	if msg := composeZProfileReport(fbsales.ZReportLink, &fbsales.ZOutcome{Conv: c, PSID: c.PSID}); !strings.Contains(msg, "chưa để lại số") || strings.Contains(msg, "SĐT") {
+	msg = composeZProfileReport(fbsales.ZReportLink, &fbsales.ZOutcome{Conv: c, PSID: c.PSID})
+	if !strings.Contains(msg, "chưa để lại số") || strings.Contains(msg, "SĐT") || strings.Contains(msg, "Mở chat") ||
+		!strings.Contains(msg, "sale chủ động liên hệ khách qua Facebook cá nhân") || strings.Contains(msg, "giao khách này") ||
+		!strings.Contains(msg, "• Facebook khách: https://www.facebook.com/profile.php?id=61592996250140") {
 		t.Errorf("link report:\n%s", msg)
 	}
 }

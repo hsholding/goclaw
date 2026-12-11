@@ -20,6 +20,10 @@ import (
 const (
 	// ZProfileKeyEnv holds the Bearer key the zProfile machine sends.
 	ZProfileKeyEnv = "GOCLAW_ZPROFILE_KEY"
+	// ZProfileLinkGroupEnv is where customers without a number go, as
+	// "channel:chatID" (owner, 11/12: the group CHIẾN DỊCH AK TOWER, where
+	// any salesperson may write to them on Facebook). Unset: the report group.
+	ZProfileLinkGroupEnv = "GOCLAW_ZPROFILE_LINK_GROUP"
 	// ZProfileAlertEnv is the directory code of who hears that zProfile went
 	// quiet (default HS0001, the owner).
 	ZProfileAlertEnv = "GOCLAW_ZPROFILE_ALERT_TO"
@@ -47,18 +51,28 @@ func wireZProfileLeads(ctx context.Context, h *httpapi.ZProfileLeadHandler, msgB
 		}
 		return ""
 	}
+	linkChannel, linkChat, _ := strings.Cut(strings.TrimSpace(os.Getenv(ZProfileLinkGroupEnv)), ":")
+	if linkChannel == "" || linkChat == "" {
+		linkChannel, linkChat = channel, chatID
+	}
 	send := func(ctx context.Context, kind string, out *fbsales.ZOutcome) error {
-		tenantID, _ := channelMgr.ChannelTenantID(channel)
+		// With a number: the admin group hands the customer to a sale.
+		// Without one: the campaign group, where any sale writes on Facebook.
+		ch, chat := channel, chatID
+		if out.Conv.AnyPhone() == "" {
+			ch, chat = linkChannel, linkChat
+		}
+		tenantID, _ := channelMgr.ChannelTenantID(ch)
 		if !msgBus.TryPublishOutbound(bus.OutboundMessage{
-			Channel:  channel,
-			ChatID:   chatID,
+			Channel:  ch,
+			ChatID:   chat,
 			Content:  composeZProfileReport(kind, out),
 			TenantID: tenantID,
-			Metadata: map[string]string{"group_id": chatID},
+			Metadata: map[string]string{"group_id": chat},
 		}) {
 			return fmt.Errorf("the send queue is full")
 		}
-		slog.Info("zprofile: customer reported", "kind", kind, "psid", out.PSID, "merged", out.Merged)
+		slog.Info("zprofile: customer reported", "kind", kind, "psid", out.PSID, "merged", out.Merged, "to", ch+":"+chat)
 		return nil
 	}
 	w := &zProfileWatch{}
@@ -68,7 +82,7 @@ func wireZProfileLeads(ctx context.Context, h *httpapi.ZProfileLeadHandler, msgB
 		alertTo = "HS0001"
 	}
 	go w.run(ctx, hsStudioSender(msgBus, channelMgr), alertTo)
-	slog.Info("zprofile: receiver wired", "report_to", channel+":"+chatID, "alert_to", alertTo)
+	slog.Info("zprofile: receiver wired", "report_to", channel+":"+chatID, "no_phone_to", linkChannel+":"+linkChat, "alert_to", alertTo)
 }
 
 // zProfileWatch tells the owner when zProfile has been silent for
@@ -154,7 +168,7 @@ func composeZProfileReport(kind string, out *fbsales.ZOutcome) string {
 	case fbsales.ZReportReturned:
 		b.WriteString("🔁 **Khách cũ quay lại nhắn**")
 	case fbsales.ZReportLink:
-		b.WriteString("💬 **Khách Facebook chưa để lại số** — sale nhắn khách qua Facebook")
+		b.WriteString("💬 **Khách Facebook chưa để lại số**")
 	default:
 		b.WriteString("📞 **Khách Facebook có số**")
 	}
@@ -182,7 +196,10 @@ func composeZProfileReport(kind string, out *fbsales.ZOutcome) string {
 	} else {
 		b.WriteString("\n• Nguồn: zProfile")
 	}
-	if link := c.ZThreadLink; link != "" {
+	noPhone := c.AnyPhone() == ""
+	// The chat link opens the page inbox, for the admins; the campaign group
+	// writes from personal Facebook accounts, so it gets the profile only.
+	if link := c.ZThreadLink; link != "" && !noPhone {
 		fmt.Fprintf(&b, "\n• Mở chat: %s", link)
 	}
 	if link := c.ZProfileLink; link != "" {
@@ -198,10 +215,15 @@ func composeZProfileReport(kind string, out *fbsales.ZOutcome) string {
 				b.WriteString("\n" + colorTranscriptLine("Khách: "+oneLine(m, 300)))
 			}
 			if c.ZPageLast != "" {
-				b.WriteString("\n" + colorTranscriptLine("Nhân viên: "+oneLine(c.ZPageLast, 300)))
+				// Bot or staff: zProfile cannot tell, so "Trang".
+				b.WriteString("\n{green}**📄 Trang:** " + oneLine(c.ZPageLast, 300) + "{/green}")
 			}
 		}
-		b.WriteString("\n\n{small}Anh Thành, anh Pháp hoặc chị Mai giao khách này cho sale giúp em.{/small}")
+		if noPhone {
+			b.WriteString("\n\n**Khách nhắn tin không để số điện thoại — sale chủ động liên hệ khách qua Facebook cá nhân, chào dự án A&K. Không giới hạn sale.**")
+		} else {
+			b.WriteString("\n\n{small}Anh Thành, anh Pháp hoặc chị Mai giao khách này cho sale giúp em.{/small}")
+		}
 	} else if len(c.ZMessages) > 0 {
 		b.WriteString("\n" + colorTranscriptLine("Khách: "+oneLine(c.ZMessages[len(c.ZMessages)-1], 300)))
 	}

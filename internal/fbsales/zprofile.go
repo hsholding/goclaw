@@ -124,8 +124,11 @@ func (c *Conversation) WasReported() (bool, time.Time) {
 // IngestZProfile stores one zProfile delivery on the page and decides what
 // the group should hear. It finds the customer by, in order: a record that
 // zProfile already sent with this thread, the bot customer whose pasted
-// Facebook link has this ID, and the same phone number. A same name at about
-// the same time is only flagged (MaybeSame), never merged.
+// Facebook link has this ID, the same phone number, and the same name whose
+// conversation holds, word for word, the page's last message zProfile saw
+// (the bot writes each chase for one customer, so the text identifies them).
+// A same name at about the same time, without that, is only flagged
+// (MaybeSame), never merged.
 func (s *Store) IngestZProfile(ctx context.Context, pageID string, in ZInput, now time.Time) (*ZOutcome, error) {
 	all, err := s.kv.List(ctx)
 	if err != nil {
@@ -133,8 +136,9 @@ func (s *Store) IngestZProfile(ctx context.Context, pageID string, in ZInput, no
 	}
 	prefix := keyPrefix + pageID + "."
 	var byThread, byUID, byPhone, phoneReported *Conversation
-	var sameName []*Conversation
+	var sameName, sameText []*Conversation
 	name := strings.ToLower(strings.TrimSpace(in.Name))
+	pageLast := zNorm(in.PageLastMessage)
 	for k, raw := range all {
 		if !strings.HasPrefix(k, keyPrefix) {
 			continue
@@ -162,9 +166,18 @@ func (s *Store) IngestZProfile(ctx context.Context, pageID string, in ZInput, no
 			in.UID != "" && !c.IsZOnly() && c.FBUserID == in.UID:
 			byUID = c
 		}
-		if name != "" && !c.IsZOnly() && strings.ToLower(strings.TrimSpace(c.Name)) == name && near(c, in.At) {
-			sameName = append(sameName, c)
+		if name != "" && !c.IsZOnly() && strings.ToLower(strings.TrimSpace(c.Name)) == name {
+			switch {
+			case saidByPage(c, pageLast):
+				sameText = append(sameText, c)
+			case near(c, in.At):
+				sameName = append(sameName, c)
+			}
 		}
+	}
+	var byText *Conversation
+	if len(sameText) == 1 {
+		byText = sameText[0]
 	}
 
 	target := byThread
@@ -173,6 +186,9 @@ func (s *Store) IngestZProfile(ctx context.Context, pageID string, in ZInput, no
 	}
 	if target == nil {
 		target = byPhone
+	}
+	if target == nil {
+		target = byText
 	}
 	out := &ZOutcome{PageID: pageID}
 	psid := ZPrefix + in.ThreadID
@@ -192,6 +208,8 @@ func (s *Store) IngestZProfile(ctx context.Context, pageID string, in ZInput, no
 			fold, psid, out.Merged = byThread, byUID.PSID, true
 		} else if byPhone != nil && !byPhone.IsZOnly() {
 			fold, psid, out.Merged = byThread, byPhone.PSID, true
+		} else if byText != nil {
+			fold, psid, out.Merged = byThread, byText.PSID, true
 		}
 	}
 
@@ -308,6 +326,44 @@ func (s *Store) MarkZReported(ctx context.Context, pageID, psid, kind string, no
 		return nil
 	})
 	return err
+}
+
+// zTextMin is the shortest page message that may identify a customer: a
+// "Dạ" or "Vâng ạ" is said to everyone.
+const zTextMin = 40
+
+// zNorm folds a message for comparison: no Markdown stars, single spaces,
+// lower case, at most 120 runes (the transcript keeps 300, zProfile may cut).
+func zNorm(s string) string {
+	s = strings.ToLower(strings.Join(strings.Fields(strings.ReplaceAll(s, "*", "")), " "))
+	s = strings.TrimSuffix(s, "…")
+	if r := []rune(s); len(r) > 120 {
+		s = string(r[:120])
+	}
+	return s
+}
+
+// saidByPage reports whether the bot or staff wrote this message to the
+// customer, as far as the transcript remembers.
+func saidByPage(c *Conversation, norm string) bool {
+	if len([]rune(norm)) < zTextMin {
+		return false
+	}
+	for _, line := range c.Transcript {
+		text, ok := strings.CutPrefix(line, "Bot: ")
+		if !ok {
+			text, ok = strings.CutPrefix(line, "Nhân viên: ")
+		}
+		if !ok {
+			continue
+		}
+		t := zNorm(text)
+		n := min(len([]rune(t)), len([]rune(norm)))
+		if n >= zTextMin && string([]rune(t)[:n]) == string([]rune(norm)[:n]) {
+			return true
+		}
+	}
+	return false
 }
 
 // near reports whether the bot saw the customer write about when zProfile

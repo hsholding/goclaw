@@ -151,3 +151,51 @@ func TestZProfileRecordsAreNeverChased(t *testing.T) {
 		t.Fatalf("page from link: %q", got)
 	}
 }
+
+func TestZProfileMergesBySameNameAndThePagesExactMessage(t *testing.T) {
+	ctx := context.Background()
+	s := NewStore(&mapKV{})
+	chase := "Cuối tuần này, chị Trà muốn tìm hiểu gói thanh toán A&K Tower thì gọi em Thành 0904808000 nhé ạ."
+	_, _ = s.Update(ctx, "p1", "41489235357342238", func(c *Conversation) error {
+		c.Name, c.Source = "Ngọc Trà", "ad"
+		c.FirstCustomerAt, c.LastCustomerAt = zNow.Add(-6*24*time.Hour), zNow.Add(-6*24*time.Hour)
+		c.Note("Khách", "Giá bao nhiêu")
+		c.Note("Bot", "**"+chase+"**")
+		return nil
+	})
+	in := zIn("100026033236805", "")
+	in.Name, in.PageLastMessage = "Ngọc Trà", chase
+	out, _ := s.IngestZProfile(ctx, "p1", in, zNow)
+	if !out.Merged || out.PSID != "41489235357342238" || out.Report != ZReportLink {
+		t.Fatalf("got %+v", out)
+	}
+	// A record made before this rule folds in on the next delivery.
+	s2 := NewStore(&mapKV{})
+	_, _ = s2.Update(ctx, "p1", "zp_100026033236805", func(c *Conversation) error {
+		c.Name, c.ZThreadID, c.LinkReportedAt = "Ngọc Trà", "100026033236805", zNow.Add(-time.Hour)
+		return nil
+	})
+	_, _ = s2.Update(ctx, "p1", "41489235357342238", func(c *Conversation) error {
+		c.Name = "Ngọc Trà"
+		c.Note("Bot", chase)
+		return nil
+	})
+	out, _ = s2.IngestZProfile(ctx, "p1", in, zNow)
+	if out.PSID != "41489235357342238" || out.Report != "" {
+		t.Fatalf("fold: %+v", out)
+	}
+	if z, _ := s2.Get(ctx, "p1", "zp_100026033236805"); z != nil {
+		t.Fatal("not folded")
+	}
+	// A short, common page message identifies nobody.
+	in.PageLastMessage = "Dạ em gửi chị ạ"
+	s3 := NewStore(&mapKV{})
+	_, _ = s3.Update(ctx, "p1", "9", func(c *Conversation) error {
+		c.Name = "Ngọc Trà"
+		c.Note("Bot", "Dạ em gửi chị ạ")
+		return nil
+	})
+	if out, _ = s3.IngestZProfile(ctx, "p1", in, zNow); out.Merged {
+		t.Fatal("merged on a short message")
+	}
+}
