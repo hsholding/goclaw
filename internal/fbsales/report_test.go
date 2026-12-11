@@ -18,7 +18,7 @@ func reportFixture(now time.Time) []*Conversation {
 		{PSID: "closed", Name: "Cũ", Source: "inbox",
 			FirstCustomerAt: now.Add(-72 * time.Hour), LastCustomerAt: now.Add(-72 * time.Hour)},
 		chasing,
-		{PageID: "310948635434048", FBUserID: "100006033552285", FBLink: "https://business.facebook.com/latest/inbox/all?asset_id=310948635434048&business_id=1049509025861119&mailbox_id=310948635434048&selected_item_id=100006033552285&thread_type=FB_MESSAGE", PSID: "phone", Name: "Hùng", GivenName: "Hùng", Gender: "nam", GenderSource: "khách tự xưng", Source: "ad", AdID: "123", Phone: "0912345678", Reported: true,
+		{PageID: "310948635434048", FBUserID: "100006033552285", FBLink: "https://business.facebook.com/latest/inbox/all?asset_id=310948635434048&business_id=1049509025861119&mailbox_id=310948635434048&selected_item_id=100006033552285&thread_type=FB_MESSAGE", PSID: "phone", Name: "Hùng", GivenName: "Hùng", Gender: "nam", GenderSource: "khách tự xưng", Source: "ad", AdID: "123", Ad: AdInfo{Name: "2 VIDEO KHÁNH 4.12 MES", AdSet: "KH_NAM_TRE_26-35_HCM_"}, Phone: "0912345678", Reported: true,
 			FirstCustomerAt: now.Add(-time.Hour), AdStartAt: now.Add(-time.Hour), LastCustomerAt: now.Add(-time.Hour)},
 		{PSID: "wait", Source: "inbox", FirstCustomerAt: now.Add(-10 * time.Minute), LastCustomerAt: now.Add(-time.Minute),
 			LastHumanAt: now.Add(-5 * time.Minute), AnswerAt: now.Add(4 * time.Minute), Pending: "còn không"},
@@ -61,7 +61,7 @@ func TestDailyReportStatusesAndColumns(t *testing.T) {
 		t.Fatalf("order = %v", order)
 	}
 	hung := got["Hùng"]
-	if hung[4] != "0912345678" || hung[5] != "Quảng cáo Messenger (mã QC 123)" || hung[17] != "Có" {
+	if hung[4] != "0912345678" || hung[5] != "Quảng cáo Messenger: 2 VIDEO KHÁNH 4.12 MES (nhóm KH_NAM_TRE_26-35_HCM_)" || hung[17] != "Có" {
 		t.Errorf("phone row = %v", hung)
 	}
 	if hung[1] != "anh Hùng" || hung[2] != "Nam (khách tự xưng)" {

@@ -114,8 +114,8 @@ func (e *CRMEntry) Note(c *Conversation) string {
 	}
 	fmt.Fprintf(&b, "\nTên Facebook: %s", name)
 	src := SourceName(c)
-	if c.AdID != "" {
-		src += " — mã QC " + c.AdID
+	if ad := c.AdLabel(); ad != "" {
+		src += " — " + ad
 	}
 	fmt.Fprintf(&b, "\nNguồn: %s", src)
 	if !c.FirstCustomerAt.IsZero() {

@@ -174,3 +174,28 @@ export function splitLine(line: string): { who: "customer" | "bot" | "staff" | "
       return { who: "other", label, text };
   }
 }
+
+/**
+ * Which ad the customer came from, by name (ad · ad set · campaign), with a
+ * link to watch it.
+ */
+export function FbAdLine({ ad }: { ad: NonNullable<FbCustomer["ad"]> }) {
+  const { t } = useTranslation("fb-customers");
+  return (
+    <div className="text-sm text-muted-foreground">
+      <span className="font-medium text-foreground">{t(ad.video ? "detail.adVideo" : "detail.adNamed")}:</span>{" "}
+      {[ad.name, ad.ad_set, ad.campaign].filter(Boolean).join(" · ")}
+      {ad.link && (
+        <a
+          href={ad.link}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="ml-2 inline-flex items-center gap-1 text-xs text-primary hover:underline"
+        >
+          <ExternalLink className="h-3 w-3" />
+          {t(ad.video ? "detail.watchVideo" : "detail.watchAd")}
+        </a>
+      )}
+    </div>
+  );
+}

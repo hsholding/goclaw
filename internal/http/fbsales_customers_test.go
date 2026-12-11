@@ -78,6 +78,7 @@ func newFBTestHandler(t *testing.T) (*FBSalesHandler, *http.ServeMux) {
 		c.SetName("Trần Thị Lan")
 		c.Source = "ad"
 		c.AdID = "ad-42"
+		c.Ad = fbsales.AdInfo{Name: "2 VIDEO KHÁNH 4.12 MES", AdSet: "KH_NAM_TRE_26-35_HCM_", Link: "https://www.facebook.com/reel/1/", Video: true}
 		rules.OnCustomer(c, "giá bao nhiêu", fbTestNow.Add(-3*hour))
 		c.Note("Bot", "Dạ anh chị cần căn mấy phòng ạ?")
 		rules.OnBot(c, fbTestNow.Add(-3*hour))
@@ -228,6 +229,12 @@ func TestFBSalesCustomers_Filters(t *testing.T) {
 	if len(body.Customers) != 1 || body.Customers[0].PSID != "p-chase" {
 		t.Fatalf("name search: %s", w.Body.String())
 	}
+	body = fbListBody{}
+	w = fbAdminGet(t, mux, "/v1/fbsales/customers?q=video+kh%C3%A1nh")
+	_ = json.Unmarshal(w.Body.Bytes(), &body)
+	if len(body.Customers) != 1 || body.Customers[0].PSID != "p-chase" {
+		t.Fatalf("ad name search: %s", w.Body.String())
+	}
 
 	for _, tc := range []struct {
 		gender string
@@ -273,6 +280,9 @@ func TestFBSalesCustomers_One(t *testing.T) {
 	var c fbCustomer
 	if err := json.Unmarshal(w.Body.Bytes(), &c); err != nil {
 		t.Fatal(err)
+	}
+	if c.Ad == nil || c.Ad.Name != "2 VIDEO KHÁNH 4.12 MES" || c.Ad.AdSet != "KH_NAM_TRE_26-35_HCM_" || !c.Ad.Video {
+		t.Fatalf("ad by name: %+v", c.Ad)
 	}
 	if c.AdID != "ad-42" || c.Source != "ad" || len(c.Transcript) != 2 ||
 		c.Transcript[0] != "Khách: giá bao nhiêu" || !strings.HasPrefix(c.Transcript[1], "Bot: ") {

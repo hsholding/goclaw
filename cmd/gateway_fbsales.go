@@ -371,9 +371,7 @@ func composeFBLead(c *fbsales.Conversation, crmLink string) string {
 	switch c.Source {
 	case "ad":
 		b.WriteString("\n• Nguồn: quảng cáo Messenger")
-		if c.AdID != "" {
-			fmt.Fprintf(&b, " (mã QC %s)", c.AdID)
-		}
+		writeFBLeadAd(&b, c)
 	case "comment":
 		b.WriteString("\n• Nguồn: bình luận bài viết")
 	default:
@@ -403,6 +401,33 @@ func composeFBLead(c *fbsales.Conversation, crmLink string) string {
 		b.WriteString("\n\n{small}Nhân viên đã trả lời khách trên trang — anh/chị xem khách đã có sale nhận chưa giúp em.{/small}")
 	}
 	return b.String()
+}
+
+// writeFBLeadAd says which ad the customer came from (owner, 10/12: "báo
+// được là lấy từ video nào"): its name, campaign, ad set — two ads can share
+// a name — and a link to watch it. Until Meta has told the name, the ID.
+func writeFBLeadAd(b *strings.Builder, c *fbsales.Conversation) {
+	ad := c.Ad
+	if ad.Name == "" {
+		if c.AdID != "" {
+			fmt.Fprintf(b, " (mã QC %s)", c.AdID)
+		}
+		return
+	}
+	label := "Quảng cáo"
+	if ad.Video {
+		label = "Video"
+	}
+	fmt.Fprintf(b, "\n• %s: **%s**", label, ad.Name)
+	if ad.Campaign != "" {
+		fmt.Fprintf(b, "\n• Chiến dịch: %s", ad.Campaign)
+	}
+	if ad.AdSet != "" {
+		fmt.Fprintf(b, "\n• Nhóm QC: %s", ad.AdSet)
+	}
+	if ad.Link != "" {
+		fmt.Fprintf(b, "\n• Xem %s: %s", strings.ToLower(label), ad.Link)
+	}
 }
 
 // colorTranscriptLine colours one transcript line for the Zalo group so the

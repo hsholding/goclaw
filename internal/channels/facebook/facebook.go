@@ -61,6 +61,7 @@ type Channel struct {
 	commentFor        sync.Map // commentID → *commentInfo, until the private reply goes out
 	privateSent       sync.Map // commentID → time.Time: the one private reply was sent
 	personPostReplied sync.Map // "userID:postID" → time.Time of the last private reply claim
+	ads               sync.Map // adID → adLookup: the clicked ads' names (sales_ad.go)
 
 	// postFetcher caches post content to enrich comment context.
 	postFetcher *PostFetcher

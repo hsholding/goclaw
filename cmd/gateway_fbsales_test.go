@@ -86,6 +86,27 @@ func TestComposeFBLeadCarriesTheCRMLink(t *testing.T) {
 	}
 }
 
+func TestComposeFBLeadNamesTheVideo(t *testing.T) {
+	c := &fbsales.Conversation{PSID: "p", Name: "An", Phone: "0912345678", Source: "ad", AdID: "120250286126600497", FirstCustomerAt: time.Now()}
+	if msg := composeFBLead(c, ""); !strings.Contains(msg, "• Nguồn: quảng cáo Messenger (mã QC 120250286126600497)") {
+		t.Fatalf("before the name is known, the ID:\n%s", msg)
+	}
+	c.Ad = fbsales.AdInfo{Name: "Video Upload Mai - on Page HS", AdSet: "KH_All_26-55_KH_Bảo Hiểm - Video Mai - Khách HCM",
+		Campaign: "#A-033 10.10.2026 Page HS - Camp AK Mai Video - Bản HCM", Link: "https://www.facebook.com/reel/1898406951354030/", Video: true}
+	msg := composeFBLead(c, "")
+	want := "• Nguồn: quảng cáo Messenger\n• Video: **Video Upload Mai - on Page HS**\n" +
+		"• Chiến dịch: #A-033 10.10.2026 Page HS - Camp AK Mai Video - Bản HCM\n" +
+		"• Nhóm QC: KH_All_26-55_KH_Bảo Hiểm - Video Mai - Khách HCM\n" +
+		"• Xem video: https://www.facebook.com/reel/1898406951354030/\n• Nhắn lần đầu:"
+	if !strings.Contains(msg, want) || strings.Contains(msg, "mã QC") {
+		t.Fatalf("ad lines:\n%s", msg)
+	}
+	c.Ad.Video, c.Ad.Link, c.Ad.AdSet = false, "", ""
+	if msg := composeFBLead(c, ""); !strings.Contains(msg, "• Quảng cáo: **Video Upload Mai - on Page HS**\n• Chiến dịch:") || strings.Contains(msg, "Nhóm QC") || strings.Contains(msg, "• Xem") {
+		t.Fatalf("not a video, no set, no link:\n%s", msg)
+	}
+}
+
 func TestComposeFBLeadCarriesTheChatLink(t *testing.T) {
 	c := &fbsales.Conversation{PageID: "310948635434048", PSID: "p", Name: "An Nguyễn", Phone: "0912345678", Source: "inbox", FirstCustomerAt: time.Now()}
 	msg := composeFBLead(c, "")

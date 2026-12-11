@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { cn } from "@/lib/utils";
 import { useFbCustomer, type FbCustomer } from "./hooks/use-fb-customers";
 import { FbLinkSection } from "./fb-customer-link";
-import { CopyPhone, FbGenderBadge, FbStatusBadge, splitLine, useFbTime, useGenderSource } from "./fb-customer-parts";
+import { CopyPhone, FbAdLine, FbGenderBadge, FbStatusBadge, splitLine, useFbTime, useGenderSource } from "./fb-customer-parts";
 
 interface Props {
   pageId?: string;
@@ -38,8 +38,9 @@ export function FbCustomerDialog({ pageId, row, onOpenChange }: Props) {
               </DialogTitle>
               <DialogDescription>
                 {t("detail.persona", { name: c.persona })} · {t(`source.${c.source}`, c.source)}
-                {c.ad_id ? ` · ${t("detail.ad", { id: c.ad_id })}` : ""}
+                {!c.ad?.name && c.ad_id ? ` · ${t("detail.ad", { id: c.ad_id })}` : ""}
               </DialogDescription>
+              {c.ad?.name && <FbAdLine ad={c.ad} />}
             </DialogHeader>
 
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 text-sm">

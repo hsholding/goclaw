@@ -41,6 +41,10 @@
   "detail": {
     "persona": "Người tư vấn: {{name}}",
     "ad": "mã QC {{id}}",
+    "adVideo": "Video quảng cáo",
+    "adNamed": "Quảng cáo",
+    "watchVideo": "Xem video",
+    "watchAd": "Xem bài quảng cáo",
     "reported": "Đã báo vào nhóm",
     "lastBot": "Bot nhắn gần nhất",
     "lastChase": "lần cuối {{at}}",

@@ -64,6 +64,33 @@ func DefaultRules(zone *time.Location) Rules {
 	}
 }
 
+// AdInfo is the ad a customer clicked, as the team knows it (owner, 10/12:
+// "báo được là lấy từ video nào"): the ad's name in Ads Manager, its ad set
+// and campaign, and a link to watch the post. Two ads can share a name, so
+// the ad set tells them apart.
+type AdInfo struct {
+	Name     string `json:"name,omitempty"`
+	AdSet    string `json:"ad_set,omitempty"`
+	Campaign string `json:"campaign,omitempty"`
+	Link     string `json:"link,omitempty"`
+	Video    bool   `json:"video,omitempty"`
+}
+
+// AdLabel names the clicked ad in one line for reports: its name and ad
+// set, or its ID while the name is not known yet. Empty when the customer
+// did not come from an ad.
+func (c *Conversation) AdLabel() string {
+	switch {
+	case c.Ad.Name != "" && c.Ad.AdSet != "":
+		return c.Ad.Name + " (nhóm " + c.Ad.AdSet + ")"
+	case c.Ad.Name != "":
+		return c.Ad.Name
+	case c.AdID != "":
+		return "mã QC " + c.AdID
+	}
+	return ""
+}
+
 // Conversation is everything the rules need to know about one customer.
 type Conversation struct {
 	PageID string `json:"page_id"`
@@ -86,6 +113,8 @@ type Conversation struct {
 	// Source is how the conversation began: "ad", "comment" or "inbox".
 	Source string `json:"source"`
 	AdID   string `json:"ad_id,omitempty"`
+	// Ad is the clicked ad in words, read from Meta once by AdID.
+	Ad     AdInfo `json:"ad,omitzero"`
 	PostID string `json:"post_id,omitempty"`
 	// CommentID and PrivateReplyAt are set when the page opened the
 	// conversation with its one private reply to a comment. Until the person

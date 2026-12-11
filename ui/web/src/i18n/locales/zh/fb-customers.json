@@ -41,6 +41,10 @@
   "detail": {
     "persona": "顾问：{{name}}",
     "ad": "广告 {{id}}",
+    "adVideo": "广告视频",
+    "adNamed": "广告",
+    "watchVideo": "观看视频",
+    "watchAd": "查看广告帖子",
     "reported": "已报告到群组",
     "lastBot": "机器人最近消息",
     "lastChase": "上次 {{at}}",

@@ -33,6 +33,8 @@ export interface FbCustomer {
   page_msgs: number;
   source: "ad" | "comment" | "inbox" | string;
   ad_id?: string;
+  /** The clicked ad by name, once Meta has told it. Two ads can share a name; the ad set tells them apart. */
+  ad?: { name: string; ad_set?: string; campaign?: string; link?: string; video?: boolean };
   post_id?: string;
   comment_id?: string;
   private_reply_at?: string;

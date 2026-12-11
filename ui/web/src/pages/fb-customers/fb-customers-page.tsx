@@ -181,7 +181,17 @@ export function FbCustomersPage() {
                           <td className={TD}>{c.phone ? <CopyPhone phone={c.phone} /> : <span className="text-muted-foreground">—</span>}</td>
                           <td className={TD}>
                             {t(`source.${c.source}`, c.source)}
-                            {c.ad_id && <span className="ml-1 text-xs text-muted-foreground">#{c.ad_id}</span>}
+                            {c.ad?.name ? (
+                              <div
+                                className="max-w-[220px] truncate text-xs text-muted-foreground"
+                                title={[c.ad.name, c.ad.ad_set, c.ad.campaign].filter(Boolean).join(" · ")}
+                              >
+                                {c.ad.name}
+                                {c.ad.ad_set && ` · ${c.ad.ad_set}`}
+                              </div>
+                            ) : (
+                              c.ad_id && <span className="ml-1 text-xs text-muted-foreground">#{c.ad_id}</span>
+                            )}
                           </td>
                           <td className={TD}>{c.persona}</td>
                           <td className={cn(TD, "text-right tabular-nums")}>{c.customer_msgs ?? 0}</td>

@@ -354,6 +354,7 @@ func (ch *Channel) reportPhone(sb *SalesBackend, conv *fbsales.Conversation) {
 				})
 			}
 		}
+		ch.fillAd(ctx, sb, conv, time.Now())
 		if err := sb.ReportPhone(ctx, ch.Name(), conv); err != nil {
 			slog.Warn("facebook sales: phone number not reported", "psid", conv.PSID, "error", err)
 			return
@@ -389,6 +390,13 @@ func (ch *Channel) salesTick(sb *SalesBackend, now time.Time) {
 	list, err := sb.Store.List(ctx, ch.pageID, now)
 	if err != nil {
 		slog.Warn("facebook sales: cannot read conversations", "error", err)
+	}
+	// Name the ad each customer came from, for the reports (one Meta call
+	// per ad; failures wait adRetry).
+	for _, c := range list {
+		if c.AdID != "" && c.Ad.Name == "" {
+			ch.fillAd(ctx, sb, c, now)
+		}
 	}
 	for _, c := range list {
 		if sb.Rules.AnswerDue(c, now) {

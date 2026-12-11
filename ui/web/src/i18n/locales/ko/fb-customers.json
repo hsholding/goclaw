@@ -41,6 +41,10 @@
   "detail": {
     "persona": "상담원: {{name}}",
     "ad": "광고 {{id}}",
+    "adVideo": "광고 영상",
+    "adNamed": "광고",
+    "watchVideo": "영상 보기",
+    "watchAd": "광고 게시물 보기",
     "reported": "그룹에 보고됨",
     "lastBot": "봇 최근 메시지",
     "lastChase": "마지막 {{at}}",

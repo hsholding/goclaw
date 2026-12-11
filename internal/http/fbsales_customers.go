@@ -100,6 +100,10 @@ type fbCustomer struct {
 	Persona         string     `json:"persona"`
 	LastActivityAt  *time.Time `json:"last_activity_at,omitempty"`
 	TranscriptLines int        `json:"transcript_lines"`
+	// Ad is the clicked ad by name (video, ad set, campaign, link to watch),
+	// once Meta has told it.
+	Ad *fbsales.AdInfo `json:"ad,omitempty"`
+
 	// Facebook links. InboxURL is the page inbox in Business Suite (always,
 	// to search the customer by name); the rest are known once staff pasted
 	// the conversation's link (Meta's API only gives the PSID).
@@ -112,6 +116,13 @@ type fbCustomer struct {
 	// Detail only.
 	Transcript []string `json:"transcript,omitempty"`
 	Pending    string   `json:"pending,omitempty"`
+}
+
+func fbAd(a fbsales.AdInfo) *fbsales.AdInfo {
+	if a.Name == "" {
+		return nil
+	}
+	return &a
 }
 
 func fbTime(t time.Time) *time.Time {
@@ -168,6 +179,7 @@ func (h *FBSalesHandler) view(c *fbsales.Conversation, now time.Time, detail boo
 		PageMsgs:        c.BotMsgs + c.StaffMsgs,
 		Source:          c.Source,
 		AdID:            c.AdID,
+		Ad:              fbAd(c.Ad),
 		PostID:          c.PostID,
 		CommentID:       c.CommentID,
 		PrivateReplyAt:  fbTime(c.PrivateReplyAt),
@@ -245,13 +257,18 @@ func (h *FBSalesHandler) handlePages(w http.ResponseWriter, r *http.Request) {
 }
 
 // fbMatches reports whether a customer matches the search text: name, PSID,
-// phone (digits only, so "090 123" finds 090123…), ad id or persona.
+// phone (digits only, so "090 123" finds 090123…), ad id, ad / ad set /
+// campaign name or persona.
 func fbMatches(c fbCustomer, q string) bool {
 	if q == "" {
 		return true
 	}
 	q = strings.ToLower(q)
-	for _, f := range []string{c.Name, c.PSID, c.AdID, c.Persona, c.Phone} {
+	fields := []string{c.Name, c.PSID, c.AdID, c.Persona, c.Phone}
+	if c.Ad != nil {
+		fields = append(fields, c.Ad.Name, c.Ad.AdSet, c.Ad.Campaign)
+	}
+	for _, f := range fields {
 		if f != "" && strings.Contains(strings.ToLower(f), q) {
 			return true
 		}

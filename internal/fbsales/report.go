@@ -150,8 +150,8 @@ func (r Rules) DailyReport(pageName string, convs []*Conversation, now time.Time
 			name = "(chưa rõ tên)"
 		}
 		source := SourceName(c)
-		if c.Source == "ad" && c.AdID != "" {
-			source += " (mã QC " + c.AdID + ")"
+		if ad := c.AdLabel(); c.Source == "ad" && ad != "" {
+			source += ": " + ad
 		}
 		var next any
 		if x.status == StatusChasing {

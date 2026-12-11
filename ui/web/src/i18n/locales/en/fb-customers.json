@@ -41,6 +41,10 @@
   "detail": {
     "persona": "Talks to: {{name}}",
     "ad": "ad {{id}}",
+    "adVideo": "Ad video",
+    "adNamed": "Ad",
+    "watchVideo": "Watch video",
+    "watchAd": "View ad post",
     "reported": "Reported to the group",
     "lastBot": "Last bot msg",
     "lastChase": "last {{at}}",
