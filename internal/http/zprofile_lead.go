@@ -248,7 +248,9 @@ func (h *ZProfileLeadHandler) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	// The ledger row is the lock: a second delivery of the same customer
 	// arriving while this one sends is told "already reported".
-	lock := ZProfileLedgerPrefix + out.Report + ":" + page + ":" + out.PSID
+	// Keyed by thread (zProfile's own key), so it holds when the customer is
+	// later merged into the bot's record.
+	lock := ZProfileLedgerPrefix + out.Report + ":" + in.ThreadID
 	switch out.Report {
 	case fbsales.ZReportPhone:
 		lock = ZProfileLedgerPrefix + "phone:" + out.Conv.AnyPhone()
@@ -263,6 +265,11 @@ func (h *ZProfileLeadHandler) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !first {
+		// Reported by an earlier delivery whose mark did not reach the
+		// table: mark it now, so the table says so.
+		if err := h.store.MarkZReported(context.WithoutCancel(ctx), page, out.PSID, out.Report, now); err != nil {
+			slog.Warn("zprofile lead: cannot mark an earlier report", "psid", out.PSID, "error", err)
+		}
 		writeZProfileStatus(w, "already_reported", out)
 		return
 	}

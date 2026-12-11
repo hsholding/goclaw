@@ -23,6 +23,11 @@ const keyPrefix = "fbsales.conv."
 // keepFor is how long a finished or silent conversation is kept.
 const keepFor = 30 * 24 * time.Hour
 
+// zKeepFor is how long a customer zProfile sent is kept after it last saw
+// them: past ZReturnAfter, so a customer coming back is recognised and not
+// reported as new.
+const zKeepFor = 180 * 24 * time.Hour
+
 // Store keeps one record per customer, so a restart neither forgets who a
 // person is talking to nor repeats a chase.
 type Store struct {
@@ -103,10 +108,16 @@ func (s *Store) List(ctx context.Context, pageID string, now time.Time) ([]*Conv
 		}
 		c.fillName()
 		last := c.LastCustomerAt
-		if c.LastBotAt.After(last) {
-			last = c.LastBotAt
+		for _, t := range []time.Time{c.LastBotAt, c.ZSeenAt, c.ZLastMsgAt} {
+			if t.After(last) {
+				last = t
+			}
 		}
-		if now.Sub(last) > keepFor {
+		keep := keepFor
+		if c.ZThreadID != "" {
+			keep = zKeepFor
+		}
+		if now.Sub(last) > keep {
 			_ = s.kv.Delete(ctx, k)
 			continue
 		}

@@ -199,3 +199,22 @@ func TestZProfileMergesBySameNameAndThePagesExactMessage(t *testing.T) {
 		t.Fatal("merged on a short message")
 	}
 }
+
+// The table keeps zProfile's customers: they have no Messenger times, and
+// the 30-day clean-up must not take them.
+func TestZProfileCustomersSurviveTheListCleanUp(t *testing.T) {
+	ctx := context.Background()
+	s := NewStore(&mapKV{})
+	out, _ := s.IngestZProfile(ctx, "p1", zIn("61592996250140", ""), zNow)
+	_ = s.MarkZReported(ctx, "p1", out.PSID, out.Report, zNow)
+	list, _ := s.List(ctx, "p1", zNow.Add(time.Minute))
+	if len(list) != 1 {
+		t.Fatalf("listed %d", len(list))
+	}
+	if list, _ = s.List(ctx, "p1", zNow.Add(60*24*time.Hour)); len(list) != 1 {
+		t.Fatal("gone before a customer could come back")
+	}
+	if list, _ = s.List(ctx, "p1", zNow.Add(200*24*time.Hour)); len(list) != 0 {
+		t.Fatal("kept for ever")
+	}
+}
