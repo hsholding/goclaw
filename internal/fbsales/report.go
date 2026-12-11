@@ -61,6 +61,8 @@ func SourceName(c *Conversation) string {
 		return "Quảng cáo Messenger"
 	case "comment":
 		return "Bình luận"
+	case "zprofile":
+		return "zProfile"
 	default:
 		return "Nhắn trang"
 	}
@@ -103,6 +105,7 @@ var ReportHeaders = []string{
 	"Tin khách gửi", "Tin trang gửi (bot)", "Tin trang gửi (nhân viên)",
 	"Số lần bám đuổi", "Lần bám đuổi tới", "Khung Meta", "Đã báo nhóm",
 	"3 câu khách gần nhất", "Link chat", "Trang cá nhân", "Link Meta API",
+	"Báo nhóm lúc", "Nguồn SĐT", "Nhà mạng", "zProfile thấy lúc", "Có thể bot bỏ sót",
 }
 
 // DailyReport is the workbook for one page: the customers, newest first
@@ -164,13 +167,30 @@ func (r Rules) DailyReport(pageName string, convs []*Conversation, now time.Time
 				window += " (đến " + end.In(r.Zone).Format("15:04 02/01") + ")"
 			}
 		}
+		reportedAt := c.ReportedAt
+		if reportedAt.IsZero() {
+			reportedAt = c.LinkReportedAt
+		}
+		profile := ProfileURL(c.FBUserID)
+		if c.ZProfileLink != "" {
+			profile = c.ZProfileLink
+		}
+		chat := OpenChatURL(c)
+		if c.ChatLink() == "" && c.ZThreadLink != "" {
+			chat = c.ZThreadLink
+		}
+		missed := ""
+		if c.IsZOnly() && c.ZMaybeSame == "" {
+			missed = "Có"
+		}
 		customers.Rows = append(customers.Rows, []any{
-			name, c.CallName(), GenderName(c), x.status, c.Phone, source, PersonaFor(c.PSID).Name,
+			name, c.CallName(), GenderName(c), x.status, c.AnyPhone(), source, PersonaFor(c.PSID).Name,
 			stamp(c.FirstCustomerAt), stamp(c.LastCustomerAt), stamp(c.LastHumanAt), stamp(c.LastBotAt),
 			c.CustomerMsgs, c.BotMsgs, c.StaffMsgs,
-			c.Chases, next, window, yesNo(c.Reported),
+			c.Chases, next, window, yesNo(c.Reported || !c.ReportedAt.IsZero()),
 			strings.Join(LastCustomerLines(c, 3), "\n"),
-			OpenChatURL(c), ProfileURL(c.FBUserID), c.MetaLink,
+			chat, profile, c.MetaLink,
+			stamp(reportedAt), c.PhoneSource, c.Carrier, stamp(c.ZSeenAt), missed,
 		})
 	}
 
@@ -182,6 +202,21 @@ func (r Rules) DailyReport(pageName string, convs []*Conversation, now time.Time
 	for _, s := range Statuses {
 		add(s, counts[s])
 	}
+	var zOnly, zMissed, zBoth int
+	for _, c := range convs {
+		switch {
+		case c.IsZOnly():
+			zOnly++
+			if c.ZMaybeSame == "" {
+				zMissed++
+			}
+		case c.ZThreadID != "":
+			zBoth++
+		}
+	}
+	add("Khách zProfile gửi (bot không có)", zOnly)
+	add("  trong đó có thể bot bỏ sót", zMissed)
+	add("Khách bot và zProfile cùng thấy", zBoth)
 	add("", nil)
 	add("Quy tắc bot đang chạy", nil)
 	for i, line := range r.RulesText() {
@@ -243,6 +278,10 @@ func LastCustomerLines(c *Conversation, n int) []string {
 	}
 	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
 		out[i], out[j] = out[j], out[i]
+	}
+	if len(out) == 0 && len(c.ZMessages) > 0 {
+		// Only zProfile saw this customer: its copy of their messages.
+		out = c.ZMessages[max(0, len(c.ZMessages)-n):]
 	}
 	return out
 }

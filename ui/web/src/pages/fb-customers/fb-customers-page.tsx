@@ -11,8 +11,8 @@ import { TableSkeleton } from "@/components/shared/loading-skeleton";
 import { useMinLoading } from "@/hooks/use-min-loading";
 import { useDeferredLoading } from "@/hooks/use-deferred-loading";
 import { cn } from "@/lib/utils";
-import { FB_GENDERS, FB_STATUSES, useFbCustomers, useFbSalesPages, type FbCustomer } from "./hooks/use-fb-customers";
-import { CopyPhone, FbCallName, FbChatLink, FbPageMsgs, FbStatusBadge, useFbTime } from "./fb-customer-parts";
+import { FB_GENDERS, FB_ORIGINS, FB_REPORT_STATES, FB_STATUSES, useFbCustomers, useFbSalesPages, type FbCustomer } from "./hooks/use-fb-customers";
+import { CopyPhone, FbCallName, FbChatLink, FbPageMsgs, FbProfileLink, FbStatusBadge, useFbTime } from "./fb-customer-parts";
 import { FbCustomerDialog } from "./fb-customer-dialog";
 
 const TH = "px-3 py-2.5 text-left font-medium text-xs uppercase tracking-wide text-muted-foreground whitespace-nowrap";
@@ -28,6 +28,8 @@ export function FbCustomersPage() {
   const pageId = chosenPage || pages[0]?.page_id;
   const [status, setStatus] = useState("");
   const [gender, setGender] = useState("");
+  const [origin, setOrigin] = useState("");
+  const [reported, setReported] = useState("");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<FbCustomer | null>(null);
 
@@ -35,6 +37,8 @@ export function FbCustomersPage() {
     pageId,
     status: status || undefined,
     gender: gender || undefined,
+    origin: origin || undefined,
+    reported: reported || undefined,
     q: search.trim() || undefined,
   });
   const spinning = useMinLoading(fetching);
@@ -94,6 +98,32 @@ export function FbCustomersPage() {
                 ))}
               </SelectContent>
             </Select>
+            <Select value={origin || "all"} onValueChange={(v) => setOrigin(v === "all" ? "" : v)}>
+              <SelectTrigger className="w-full sm:w-[180px] text-base md:text-sm" aria-label={t("origin.label")}>
+                <SelectValue placeholder={t("origin.label")} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{t("origin.all")}</SelectItem>
+                {FB_ORIGINS.map((o) => (
+                  <SelectItem key={o} value={o}>
+                    {t(`origin.${o}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={reported || "all"} onValueChange={(v) => setReported(v === "all" ? "" : v)}>
+              <SelectTrigger className="w-full sm:w-[200px] text-base md:text-sm" aria-label={t("reportState.label")}>
+                <SelectValue placeholder={t("reportState.label")} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{t("reportState.all")}</SelectItem>
+                {FB_REPORT_STATES.map((r) => (
+                  <SelectItem key={r} value={r}>
+                    {t(`reportState.${r}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="mt-3 flex flex-wrap gap-1.5" role="tablist" aria-label={t("columns.status")}>
@@ -131,8 +161,8 @@ export function FbCustomersPage() {
             ) : customers.length === 0 ? (
               <EmptyState
                 icon={MessagesSquare}
-                title={status || gender || search ? t("noMatchTitle") : t("emptyTitle")}
-                description={status || gender || search ? t("noMatchDescription") : t("emptyDescription")}
+                title={status || gender || origin || reported || search ? t("noMatchTitle") : t("emptyTitle")}
+                description={status || gender || origin || reported || search ? t("noMatchDescription") : t("emptyDescription")}
               />
             ) : (
               <TooltipProvider delayDuration={200}>
@@ -145,6 +175,7 @@ export function FbCustomersPage() {
                         <th className={TH}>{t("columns.status")}</th>
                         <th className={TH}>{t("columns.phone")}</th>
                         <th className={TH}>{t("columns.source")}</th>
+                        <th className={TH}>{t("columns.reported")}</th>
                         <th className={TH}>{t("columns.persona")}</th>
                         <th className={cn(TH, "text-right")}>{t("columns.customerMsgs")}</th>
                         <th className={TH}>{t("columns.pageMsgs")}</th>
@@ -174,13 +205,27 @@ export function FbCustomersPage() {
                             <div className="truncate">
                               {c.name || <span className="text-muted-foreground">{t("unknownName")}</span>}
                             </div>
-                            <FbChatLink c={c} />
+                            <div className="flex flex-wrap gap-x-3">
+                              <FbChatLink c={c} />
+                              <FbProfileLink c={c} />
+                            </div>
                           </td>
                           <td className={TD}><FbCallName c={c} /></td>
                           <td className={TD}><FbStatusBadge status={c.status} /></td>
-                          <td className={TD}>{c.phone ? <CopyPhone phone={c.phone} /> : <span className="text-muted-foreground">—</span>}</td>
+                          <td className={TD}>
+                            {c.phone ? <CopyPhone phone={c.phone} /> : <span className="text-muted-foreground">—</span>}
+                            {c.phone_source && (
+                              <div className="text-xs text-muted-foreground">
+                                {c.phone_source}
+                                {c.carrier && ` · ${c.carrier}`}
+                              </div>
+                            )}
+                          </td>
                           <td className={TD}>
                             {t(`source.${c.source}`, c.source)}
+                            {c.origin === "both" && (
+                              <span className="ml-1 text-xs text-muted-foreground">+ zProfile</span>
+                            )}
                             {c.ad?.name ? (
                               <div
                                 className="max-w-[220px] truncate text-xs text-muted-foreground"
@@ -191,6 +236,18 @@ export function FbCustomersPage() {
                               </div>
                             ) : (
                               c.ad_id && <span className="ml-1 text-xs text-muted-foreground">#{c.ad_id}</span>
+                            )}
+                          </td>
+                          <td className={TD}>
+                            {c.report_state === "none" ? (
+                              <span className="text-muted-foreground">{t("reportState.none")}</span>
+                            ) : (
+                              <>
+                                <div>{t(`reportState.${c.report_state}`)}</div>
+                                <div className="text-xs text-muted-foreground">
+                                  {fmt(c.report_state === "phone" ? c.reported_at : c.link_reported_at)}
+                                </div>
+                              </>
                             )}
                           </td>
                           <td className={TD}>{c.persona}</td>

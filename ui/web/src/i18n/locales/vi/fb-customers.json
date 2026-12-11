@@ -25,12 +25,14 @@
     "inWindow": "Còn được nhắn",
     "callName": "Gọi là",
     "customerMsgs": "Tin khách",
-    "pageMsgs": "Tin trang"
+    "pageMsgs": "Tin trang",
+    "reported": "Đã báo nhóm"
   },
   "source": {
     "ad": "Quảng cáo Messenger",
     "comment": "Bình luận bài viết",
-    "inbox": "Nhắn trang"
+    "inbox": "Nhắn trang",
+    "zprofile": "zProfile"
   },
   "speaker": {
     "customer": "Khách",
@@ -93,6 +95,21 @@
     "save": "Lưu",
     "clear": "Xoá link",
     "help": "Mở hộp thư, tìm tên khách, mở cuộc chat rồi dán link trên thanh địa chỉ vào đây.",
-    "meta": "Link Meta API"
+    "meta": "Link Meta API",
+    "openProfile": "Facebook khách"
+  },
+  "origin": {
+    "label": "Nguồn",
+    "all": "Mọi nguồn",
+    "bot": "Bot trang",
+    "zprofile": "zProfile",
+    "both": "Bot + zProfile"
+  },
+  "reportState": {
+    "label": "Báo nhóm",
+    "all": "Mọi trạng thái báo",
+    "phone": "Đã báo số",
+    "link": "Đã báo (chưa có số)",
+    "none": "Chưa báo"
   }
 }

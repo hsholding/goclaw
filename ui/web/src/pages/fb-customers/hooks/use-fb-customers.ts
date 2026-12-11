@@ -7,6 +7,11 @@ export const FB_STATUSES = ["has_phone", "chasing", "waiting_staff", "stopped", 
 export type FbStatus = (typeof FB_STATUSES)[number];
 
 export const FB_GENDERS = ["nam", "nu", "unknown"] as const;
+
+/** Who knows the customer: the page bot, the zProfile machine, or both. */
+export const FB_ORIGINS = ["bot", "zprofile", "both"] as const;
+/** What the admin group heard: the number, the customer without a number, nothing. */
+export const FB_REPORT_STATES = ["phone", "link", "none"] as const;
 export type FbGenderFilter = (typeof FB_GENDERS)[number];
 
 export interface FbSalesPage {
@@ -66,7 +71,18 @@ export interface FbCustomer {
   chat_url?: string;
   profile_url?: string;
   meta_link?: string;
+  origin: (typeof FB_ORIGINS)[number];
+  /** "khách để lại" or "zProfile tự lấy" when zProfile brought the number. */
+  phone_source?: string;
+  carrier?: string;
+  report_state: (typeof FB_REPORT_STATES)[number];
+  reported_at?: string;
+  link_reported_at?: string;
+  returned_at?: string;
+  z_seen_at?: string;
   /** Detail endpoint only. */
+  z_messages?: string[];
+  z_page_last?: string;
   transcript?: string[];
   pending?: string;
 }
@@ -91,17 +107,26 @@ export function useFbSalesPages() {
   return { pages: data ?? [], loading: isLoading };
 }
 
-export function useFbCustomers(filters: { pageId?: string; status?: string; gender?: string; q?: string }) {
+export function useFbCustomers(filters: {
+  pageId?: string;
+  status?: string;
+  gender?: string;
+  origin?: string;
+  reported?: string;
+  q?: string;
+}) {
   const http = useHttp();
   const queryClient = useQueryClient();
-  const { pageId, status, gender, q } = filters;
+  const { pageId, status, gender, origin, reported, q } = filters;
 
   const { data, isLoading, isFetching, error } = useQuery({
-    queryKey: queryKeys.fbCustomers.list({ pageId, status, gender, q }),
+    queryKey: queryKeys.fbCustomers.list({ pageId, status, gender, origin, reported, q }),
     queryFn: async () => {
       const params: Record<string, string> = { page_id: pageId! };
       if (status) params.status = status;
       if (gender) params.gender = gender;
+      if (origin) params.origin = origin;
+      if (reported) params.reported = reported;
       if (q) params.q = q;
       return http.get<ListResponse>("/v1/fbsales/customers", params);
     },

@@ -25,12 +25,14 @@
     "inWindow": "메시지 가능",
     "callName": "호칭",
     "customerMsgs": "고객 메시지",
-    "pageMsgs": "페이지 메시지"
+    "pageMsgs": "페이지 메시지",
+    "reported": "그룹 보고"
   },
   "source": {
     "ad": "Messenger 광고",
     "comment": "게시물 댓글",
-    "inbox": "페이지 메시지"
+    "inbox": "페이지 메시지",
+    "zprofile": "zProfile"
   },
   "speaker": {
     "customer": "고객",
@@ -93,6 +95,21 @@
     "save": "저장",
     "clear": "링크 지우기",
     "help": "받은편지함을 열고 고객 이름을 검색해 대화를 연 다음, 주소창의 링크를 여기에 붙여넣으세요.",
-    "meta": "Meta API 링크"
+    "meta": "Meta API 링크",
+    "openProfile": "고객 Facebook"
+  },
+  "origin": {
+    "label": "출처",
+    "all": "모든 출처",
+    "bot": "페이지 봇",
+    "zprofile": "zProfile",
+    "both": "봇 + zProfile"
+  },
+  "reportState": {
+    "label": "그룹 보고",
+    "all": "모든 보고 상태",
+    "phone": "번호 보고됨",
+    "link": "보고됨(번호 없음)",
+    "none": "보고 안 됨"
   }
 }

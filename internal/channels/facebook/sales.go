@@ -361,6 +361,7 @@ func (ch *Channel) reportPhone(sb *SalesBackend, conv *fbsales.Conversation) {
 		}
 		if _, err := sb.Store.Update(ctx, ch.pageID, conv.PSID, func(c *fbsales.Conversation) error {
 			c.Reported = true
+			c.ReportedAt = time.Now()
 			return nil
 		}); err != nil {
 			slog.Warn("facebook sales: cannot mark a number as reported", "error", err)

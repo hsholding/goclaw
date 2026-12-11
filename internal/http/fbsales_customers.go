@@ -113,7 +113,23 @@ type fbCustomer struct {
 	FBUserID   string `json:"fb_user_id,omitempty"`
 	ChatURL    string `json:"chat_url,omitempty"`
 	ProfileURL string `json:"profile_url,omitempty"`
+	// Where the customer came from: "bot" (the page bot only), "zprofile"
+	// (only the zProfile machine saw them) or "both".
+	Origin string `json:"origin"`
+	// PhoneSource says who brought the number: "khách để lại" or "zProfile
+	// tự lấy" (empty for the bot's own numbers, which customers gave).
+	PhoneSource string `json:"phone_source,omitempty"`
+	Carrier     string `json:"carrier,omitempty"`
+	// ReportState is "phone" (the number went to the group), "link" (the
+	// group heard about the customer without a number) or "none".
+	ReportState    string     `json:"report_state"`
+	ReportedAt     *time.Time `json:"reported_at,omitempty"`
+	LinkReportedAt *time.Time `json:"link_reported_at,omitempty"`
+	ReturnedAt     *time.Time `json:"returned_at,omitempty"`
+	ZSeenAt        *time.Time `json:"z_seen_at,omitempty"`
 	// Detail only.
+	ZMessages  []string `json:"z_messages,omitempty"`
+	ZPageLast  string   `json:"z_page_last,omitempty"`
 	Transcript []string `json:"transcript,omitempty"`
 	Pending    string   `json:"pending,omitempty"`
 }
@@ -160,7 +176,7 @@ func (h *FBSalesHandler) view(c *fbsales.Conversation, now time.Time, detail boo
 		}
 	}
 	last := c.LastCustomerAt
-	for _, t := range []time.Time{c.LastHumanAt, c.LastBotAt} {
+	for _, t := range []time.Time{c.LastHumanAt, c.LastBotAt, c.ZLastMsgAt} {
 		if t.After(last) {
 			last = t
 		}
@@ -188,7 +204,7 @@ func (h *FBSalesHandler) view(c *fbsales.Conversation, now time.Time, detail boo
 		LastHumanAt:     fbTime(c.LastHumanAt),
 		LastBotAt:       fbTime(c.LastBotAt),
 		AnswerAt:        fbTime(c.AnswerAt),
-		Phone:           c.Phone,
+		Phone:           c.AnyPhone(),
 		PhoneAt:         fbTime(c.PhoneAt),
 		Reported:        c.Reported,
 		Stopped:         c.Stopped,
@@ -208,12 +224,51 @@ func (h *FBSalesHandler) view(c *fbsales.Conversation, now time.Time, detail boo
 		FBUserID:        c.FBUserID,
 		ChatURL:         c.ChatLink(),
 		ProfileURL:      fbsales.ProfileURL(c.FBUserID),
+		Origin:          fbOrigin(c),
+		PhoneSource:     c.PhoneSource,
+		Carrier:         c.Carrier,
+		ReportState:     fbReportState(c),
+		ReportedAt:      fbTime(c.ReportedAt),
+		LinkReportedAt:  fbTime(c.LinkReportedAt),
+		ReturnedAt:      fbTime(c.ReturnedAt),
+		ZSeenAt:         fbTime(c.ZSeenAt),
+	}
+	if c.ZProfileLink != "" {
+		out.ProfileURL = c.ZProfileLink
+	}
+	if out.ChatURL == "" && c.ZThreadLink != "" {
+		out.ChatURL = c.ZThreadLink
 	}
 	if detail {
+		out.ZMessages = c.ZMessages
+		out.ZPageLast = c.ZPageLast
 		out.Transcript = c.Transcript
 		out.Pending = c.Pending
 	}
 	return out
+}
+
+// fbOrigin is who knows the customer: the page bot, zProfile, or both.
+func fbOrigin(c *fbsales.Conversation) string {
+	switch {
+	case c.IsZOnly():
+		return "zprofile"
+	case c.ZThreadID != "":
+		return "both"
+	}
+	return "bot"
+}
+
+// fbReportState is what the group heard: the number, the customer without
+// a number, or nothing yet.
+func fbReportState(c *fbsales.Conversation) string {
+	switch {
+	case c.Reported || !c.ReportedAt.IsZero():
+		return "phone"
+	case !c.LinkReportedAt.IsZero():
+		return "link"
+	}
+	return "none"
 }
 
 var fbIDRe = regexp.MustCompile(`^[0-9A-Za-z_-]{1,64}$`)
@@ -326,6 +381,16 @@ func (h *FBSalesHandler) handleList(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid gender"})
 		return
 	}
+	origin := strings.TrimSpace(r.URL.Query().Get("origin"))
+	if origin != "" && origin != "all" && !slices.Contains([]string{"bot", "zprofile", "both"}, origin) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid origin"})
+		return
+	}
+	reported := strings.TrimSpace(r.URL.Query().Get("reported"))
+	if reported != "" && reported != "all" && !slices.Contains([]string{"phone", "link", "none"}, reported) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid reported"})
+		return
+	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	now := h.now()
 	convs, err := h.store.List(r.Context(), page, now)
@@ -340,7 +405,9 @@ func (h *FBSalesHandler) handleList(w http.ResponseWriter, r *http.Request) {
 	customers := []fbCustomer{}
 	for _, c := range convs {
 		v := h.view(c, now, false)
-		if !fbMatches(v, q) || !fbGenderMatches(v, gender) {
+		if !fbMatches(v, q) || !fbGenderMatches(v, gender) ||
+			(origin != "" && origin != "all" && v.Origin != origin) ||
+			(reported != "" && reported != "all" && v.ReportState != reported) {
 			continue
 		}
 		counts["all"]++

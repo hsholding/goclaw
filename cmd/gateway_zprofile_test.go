@@ -5,29 +5,61 @@ import (
 	"testing"
 	"time"
 
-	httpapi "github.com/nextlevelbuilder/goclaw/internal/http"
+	"github.com/nextlevelbuilder/goclaw/internal/fbsales"
 )
 
-func TestComposeZProfileLead(t *testing.T) {
-	phone := "0979671867"
-	l := &httpapi.ZProfileLead{
-		NameInbox: "Thạch Thủy", NameFB: "Thạch Thủy", FBLink: "https://www.facebook.com/x/",
-		Phone: &phone, Timestamp: "2026-12-11T10:35:00",
-		LastMessages: []httpapi.ZProfileLine{
-			{From: "customer", Text: "Số chị {red}0979671867"},
-			{From: "page", Text: "Dạ em gọi chị ngay"},
-		},
+func TestComposeZProfileReport(t *testing.T) {
+	c := &fbsales.Conversation{
+		PSID: "zp_61592996250140", Name: "Thanh Thủy", Phone: "0937595586",
+		PhoneSource: fbsales.PhoneFromZProfile, Carrier: "MobiFone",
+		ZThreadLink:  "https://business.facebook.com/latest/inbox/all?selected_item_id=61592996250140",
+		ZProfileLink: "https://www.facebook.com/profile.php?id=61592996250140",
+		ZLastMsgAt:   time.Date(2026, 12, 11, 10, 35, 0, 0, time.FixedZone("ICT", 7*3600)),
+		ZMessages:    []string{"Chị cho em {red}xin bảng giá"},
+		ZPageLast:    "Dạ em gửi chị ạ",
 	}
-	msg := composeZProfileLead(l, time.Now())
+	msg := composeZProfileReport(fbsales.ZReportPhone, &fbsales.ZOutcome{Conv: c, PSID: c.PSID})
 	for _, want := range []string{
-		"• SĐT: **0979671867**",
-		"• Lúc: 10:35 11/12",
-		"• Facebook khách: https://www.facebook.com/x/",
-		"{red}**🙋 Khách:** Số chị (red)0979671867{/red}",
-		"{green}**👤 Sale:** Dạ em gọi chị ngay{/green}",
+		"📞 **Khách Facebook có số**",
+		"• SĐT: **0937595586** — {orange}zProfile tự lấy, khách chưa tự cho số{/orange} (MobiFone)",
+		"• Khách nhắn: 10:35 11/12",
+		"• Mở chat: https://business.facebook.com/",
+		"• Facebook khách: https://www.facebook.com/profile.php?id=61592996250140",
+		"{red}**🙋 Khách:** Chị cho em (red)xin bảng giá{/red}",
+		"{green}**👤 Sale:** Dạ em gửi chị ạ{/green}",
 	} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("missing %q in\n%s", want, msg)
 		}
+	}
+	c.Phone, c.PhoneSource = "", ""
+	if msg := composeZProfileReport(fbsales.ZReportLink, &fbsales.ZOutcome{Conv: c, PSID: c.PSID}); !strings.Contains(msg, "chưa để lại số") || strings.Contains(msg, "SĐT") {
+		t.Errorf("link report:\n%s", msg)
+	}
+}
+
+func TestZProfileWatchTellsOnceWhenQuietAndWhenBack(t *testing.T) {
+	zone := time.FixedZone("ICT", 7*3600)
+	start := time.Date(2026, 12, 11, 9, 0, 0, 0, zone)
+	w := &zProfileWatch{last: start}
+	if got := w.due(start.Add(time.Hour)); got != "" {
+		t.Fatalf("1h: %q", got)
+	}
+	if got := w.due(start.Add(2*time.Hour + time.Minute)); got != "quiet" {
+		t.Fatalf("2h: %q", got)
+	}
+	if got := w.due(start.Add(3 * time.Hour)); got != "" {
+		t.Fatalf("told twice: %q", got)
+	}
+	w.saw(start.Add(3 * time.Hour))
+	if got := w.due(start.Add(3*time.Hour + time.Minute)); got != "back" {
+		t.Fatalf("back: %q", got)
+	}
+	if got := (&zProfileWatch{}).due(start.Add(5 * time.Hour)); got != "" {
+		t.Fatalf("never heard from: %q", got)
+	}
+	night := &zProfileWatch{last: time.Date(2026, 12, 11, 19, 0, 0, 0, zone)}
+	if got := night.due(time.Date(2026, 12, 11, 22, 0, 0, 0, zone)); got != "" {
+		t.Fatalf("night: %q", got)
 	}
 }

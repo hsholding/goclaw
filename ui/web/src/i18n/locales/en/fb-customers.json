@@ -25,12 +25,14 @@
     "inWindow": "In window",
     "callName": "Called",
     "customerMsgs": "Customer msgs",
-    "pageMsgs": "Page msgs"
+    "pageMsgs": "Page msgs",
+    "reported": "Reported"
   },
   "source": {
     "ad": "Messenger ad",
     "comment": "Post comment",
-    "inbox": "Page inbox"
+    "inbox": "Page inbox",
+    "zprofile": "zProfile"
   },
   "speaker": {
     "customer": "Customer",
@@ -93,6 +95,21 @@
     "save": "Save",
     "clear": "Clear link",
     "help": "Open the inbox, search the customer's name, open the chat, then paste the link from the address bar here.",
-    "meta": "Meta API link"
+    "meta": "Meta API link",
+    "openProfile": "Facebook profile"
+  },
+  "origin": {
+    "label": "Origin",
+    "all": "All origins",
+    "bot": "Page bot",
+    "zprofile": "zProfile",
+    "both": "Bot + zProfile"
+  },
+  "reportState": {
+    "label": "Group report",
+    "all": "Any report state",
+    "phone": "Number reported",
+    "link": "Reported (no number)",
+    "none": "Not reported"
   }
 }

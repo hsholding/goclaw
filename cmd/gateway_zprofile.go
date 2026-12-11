@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/nextlevelbuilder/goclaw/internal/antcrm"
@@ -13,95 +14,197 @@ import (
 	"github.com/nextlevelbuilder/goclaw/internal/channels"
 	"github.com/nextlevelbuilder/goclaw/internal/fbsales"
 	httpapi "github.com/nextlevelbuilder/goclaw/internal/http"
+	"github.com/nextlevelbuilder/goclaw/internal/store"
 )
 
-// ZProfileKeyEnv holds the Bearer key the zProfile machine sends.
-const ZProfileKeyEnv = "GOCLAW_ZPROFILE_KEY"
+const (
+	// ZProfileKeyEnv holds the Bearer key the zProfile machine sends.
+	ZProfileKeyEnv = "GOCLAW_ZPROFILE_KEY"
+	// ZProfileAlertEnv is the directory code of who hears that zProfile went
+	// quiet (default HS0001, the owner).
+	ZProfileAlertEnv = "GOCLAW_ZPROFILE_ALERT_TO"
+	// zProfileQuiet is how long zProfile may say nothing, in working hours,
+	// before the owner is told.
+	zProfileQuiet = 2 * time.Hour
+)
 
-// wireZProfileLeads completes the zProfile receiver once channels exist:
-// a lead goes to the same group as the Facebook bot's numbers
-// (GOCLAW_FBSALES_REPORT_TO), unless the Facebook bot already reported it.
-func wireZProfileLeads(h *httpapi.ZProfileLeadHandler, msgBus *bus.MessageBus, channelMgr *channels.Manager, st *fbsales.Store) {
-	if h == nil || msgBus == nil || channelMgr == nil {
+// wireZProfileLeads completes the zProfile receiver once channels exist.
+// Customers go into the Facebook customer table and the reports to the same
+// group as the Facebook bot's numbers (GOCLAW_FBSALES_REPORT_TO).
+func wireZProfileLeads(ctx context.Context, h *httpapi.ZProfileLeadHandler, msgBus *bus.MessageBus, channelMgr *channels.Manager, st *fbsales.Store, instances store.ChannelInstanceStore) {
+	if h == nil || msgBus == nil || channelMgr == nil || st == nil {
 		return
 	}
 	channel, chatID, _ := strings.Cut(strings.TrimSpace(os.Getenv(FBSalesReportEnv)), ":")
 	if channel == "" || chatID == "" {
-		slog.Warn("zprofile: no report group set; leads are refused until " + FBSalesReportEnv + " is set")
+		slog.Warn("zprofile: no report group set; deliveries are refused until " + FBSalesReportEnv + " is set")
 		return
 	}
-	var known func(context.Context, string) bool
-	if st != nil {
-		known = func(ctx context.Context, phone string) bool {
-			ok, err := st.HasReportedPhone(ctx, phone)
-			if err != nil {
-				slog.Warn("zprofile: cannot check the Facebook bot's numbers", "error", err)
-			}
-			return ok
+	pages := fbSalesPages(instances)
+	page := func(ctx context.Context) string {
+		if ps := pages(ctx); len(ps) > 0 {
+			return ps[0].PageID
 		}
+		return ""
 	}
-	h.SetProcessor(func(ctx context.Context, lead *httpapi.ZProfileLead) error {
+	send := func(ctx context.Context, kind string, out *fbsales.ZOutcome) error {
 		tenantID, _ := channelMgr.ChannelTenantID(channel)
 		if !msgBus.TryPublishOutbound(bus.OutboundMessage{
 			Channel:  channel,
 			ChatID:   chatID,
-			Content:  composeZProfileLead(lead, time.Now()),
+			Content:  composeZProfileReport(kind, out),
 			TenantID: tenantID,
 			Metadata: map[string]string{"group_id": chatID},
 		}) {
 			return fmt.Errorf("the send queue is full")
 		}
-		slog.Info("zprofile: lead reported", "uid", lead.UID)
+		slog.Info("zprofile: customer reported", "kind", kind, "psid", out.PSID, "merged", out.Merged)
 		return nil
-	}, known)
-	slog.Info("zprofile: lead receiver wired", "report_to", channel+":"+chatID)
+	}
+	w := &zProfileWatch{}
+	h.SetProcessor(st, page, send, w.saw)
+	alertTo := strings.ToUpper(strings.TrimSpace(os.Getenv(ZProfileAlertEnv)))
+	if alertTo == "" {
+		alertTo = "HS0001"
+	}
+	go w.run(ctx, hsStudioSender(msgBus, channelMgr), alertTo)
+	slog.Info("zprofile: receiver wired", "report_to", channel+":"+chatID, "alert_to", alertTo)
 }
 
-// composeZProfileLead is the group message, in the same shape and colours
-// as the Facebook bot's report. now is used when the timestamp is missing.
-func composeZProfileLead(l *httpapi.ZProfileLead, now time.Time) string {
-	name := strings.TrimSpace(l.NameInbox)
-	if name == "" {
-		name = strings.TrimSpace(l.NameFB)
+// zProfileWatch tells the owner when zProfile has been silent for
+// zProfileQuiet during working hours, and again when it is back.
+type zProfileWatch struct {
+	mu      sync.Mutex
+	last    time.Time
+	alerted bool
+	back    bool
+}
+
+func (w *zProfileWatch) saw(t time.Time) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.last = t
+	if w.alerted {
+		w.alerted, w.back = false, true
 	}
+}
+
+// due says what to tell the owner now: "quiet", "back" or "".
+func (w *zProfileWatch) due(now time.Time) string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.back {
+		w.back = false
+		return "back"
+	}
+	if w.last.IsZero() {
+		// Nothing heard since the gateway started: zProfile may not be set
+		// up yet, so there is nothing to miss.
+		return ""
+	}
+	h := now.In(antcrm.Zone).Hour()
+	if !w.alerted && h >= 8 && h < 21 && now.Sub(w.last) >= zProfileQuiet {
+		w.alerted = true
+		return "quiet"
+	}
+	return ""
+}
+
+func (w *zProfileWatch) run(ctx context.Context, send func(context.Context, string, string) error, to string) {
+	t := time.NewTicker(5 * time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-t.C:
+			var text string
+			switch w.due(now) {
+			case "quiet":
+				w.mu.Lock()
+				last := w.last
+				w.mu.Unlock()
+				text = "⚠️ **zProfile** (máy desktop-pc) đã " + fmt.Sprintf("%.0f", now.Sub(last).Hours()) +
+					" tiếng chưa gửi gì cho em (lần cuối " + last.In(antcrm.Zone).Format("15:04 02/01") +
+					"). Anh kiểm tra giúp em máy còn chạy không ạ."
+			case "back":
+				text = "✅ zProfile đã gửi lại cho em, máy chạy bình thường."
+			default:
+				continue
+			}
+			sctx, cancel := context.WithTimeout(ctx, time.Minute)
+			if err := send(sctx, to, text); err != nil {
+				slog.Warn("zprofile: watch message not sent", "to", to, "error", err)
+			}
+			cancel()
+		}
+	}
+}
+
+// composeZProfileReport is the group message for one zProfile customer, in
+// the same shape and colours as the Facebook bot's report.
+func composeZProfileReport(kind string, out *fbsales.ZOutcome) string {
+	c := out.Conv
+	name := c.Name
 	if name == "" {
 		name = "(chưa rõ tên)"
 	}
 	var b strings.Builder
-	b.WriteString("📞 **Khách Facebook để lại số** {small}(zProfile){/small}")
+	switch kind {
+	case fbsales.ZReportReturned:
+		b.WriteString("🔁 **Khách cũ quay lại nhắn**")
+	case fbsales.ZReportLink:
+		b.WriteString("💬 **Khách Facebook chưa để lại số** — sale nhắn khách qua Facebook")
+	default:
+		b.WriteString("📞 **Khách Facebook có số**")
+	}
 	fmt.Fprintf(&b, "\n• Tên: %s", oneLine(name, 80))
-	if fb := strings.TrimSpace(l.NameFB); fb != "" && fb != name {
-		fmt.Fprintf(&b, " (Facebook: %s)", oneLine(fb, 80))
-	}
-	if l.Phone != nil {
-		fmt.Fprintf(&b, "\n• SĐT: **%s**", *l.Phone)
-	}
-	at := now
-	ts := strings.TrimSpace(l.Timestamp)
-	if t, err := time.Parse(time.RFC3339, ts); err == nil {
-		at = t
-	} else if t, err := time.ParseInLocation("2006-01-02T15:04:05", ts, antcrm.Zone); err == nil {
-		at = t
-	}
-	fmt.Fprintf(&b, "\n• Lúc: %s", at.In(antcrm.Zone).Format("15:04 02/01"))
-	if link := strings.TrimSpace(l.FBLink); strings.HasPrefix(link, "https://") {
-		fmt.Fprintf(&b, "\n• Facebook khách: %s", link)
-	}
-	lines := l.LastMessages
-	if len(lines) == 0 && strings.TrimSpace(l.FirstMessage) != "" {
-		lines = []httpapi.ZProfileLine{{From: "customer", Text: l.FirstMessage}}
-	}
-	if len(lines) > 0 {
-		b.WriteString("\n\n**Trò chuyện gần nhất:**")
-		for _, m := range lines {
-			if m.IsCustomer() {
-				b.WriteString("\n" + colorTranscriptLine("Khách: "+oneLine(m.Text, 300)))
-			} else {
-				b.WriteString("\n" + colorTranscriptLine("Nhân viên: "+oneLine(m.Text, 300)))
-			}
+	if p := c.AnyPhone(); p != "" {
+		fmt.Fprintf(&b, "\n• SĐT: **%s**", p)
+		switch c.PhoneSource {
+		case fbsales.PhoneFromCustomer:
+			b.WriteString(" — {green}khách để lại{/green}")
+		case fbsales.PhoneFromZProfile:
+			b.WriteString(" — {orange}zProfile tự lấy, khách chưa tự cho số{/orange}")
+		}
+		if c.Carrier != "" {
+			fmt.Fprintf(&b, " (%s)", oneLine(c.Carrier, 40))
 		}
 	}
-	b.WriteString("\n\n{small}Anh Thành, anh Pháp hoặc chị Mai giao khách này cho sale giúp em.{/small}")
+	if kind == fbsales.ZReportReturned && !out.ReportedBefore.IsZero() {
+		fmt.Fprintf(&b, "\n• Đã báo nhóm: %s", out.ReportedBefore.In(antcrm.Zone).Format("02/01/2006"))
+	}
+	if !c.ZLastMsgAt.IsZero() {
+		fmt.Fprintf(&b, "\n• Khách nhắn: %s", c.ZLastMsgAt.In(antcrm.Zone).Format("15:04 02/01"))
+	}
+	if out.Merged {
+		fmt.Fprintf(&b, "\n• Bot trang đã trò chuyện với khách này (tư vấn: %s)", fbsales.PersonaOf(c).Name)
+	} else {
+		b.WriteString("\n• Nguồn: zProfile")
+	}
+	if link := c.ZThreadLink; link != "" {
+		fmt.Fprintf(&b, "\n• Mở chat: %s", link)
+	}
+	if link := c.ZProfileLink; link != "" {
+		fmt.Fprintf(&b, "\n• Facebook khách: %s", link)
+	}
+	if out.MaybeSame != "" {
+		b.WriteString("\n• {small}Có thể trùng một khách bot đang chăm cùng tên, nhắn cùng lúc.{/small}")
+	}
+	if kind != fbsales.ZReportReturned {
+		if len(c.ZMessages) > 0 || c.ZPageLast != "" {
+			b.WriteString("\n\n**Trò chuyện gần nhất:**")
+			for _, m := range c.ZMessages {
+				b.WriteString("\n" + colorTranscriptLine("Khách: "+oneLine(m, 300)))
+			}
+			if c.ZPageLast != "" {
+				b.WriteString("\n" + colorTranscriptLine("Nhân viên: "+oneLine(c.ZPageLast, 300)))
+			}
+		}
+		b.WriteString("\n\n{small}Anh Thành, anh Pháp hoặc chị Mai giao khách này cho sale giúp em.{/small}")
+	} else if len(c.ZMessages) > 0 {
+		b.WriteString("\n" + colorTranscriptLine("Khách: "+oneLine(c.ZMessages[len(c.ZMessages)-1], 300)))
+	}
 	return b.String()
 }
 

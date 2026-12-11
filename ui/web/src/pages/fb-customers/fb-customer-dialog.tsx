@@ -24,6 +24,13 @@ export function FbCustomerDialog({ pageId, row, onOpenChange }: Props) {
   const fmt = useFbTime();
   const genderSource = useGenderSource();
   const { customer, loading, error } = useFbCustomer(pageId, row?.psid);
+  // Customers only zProfile saw have no bot transcript: show what it sent.
+  const lines = customer?.transcript?.length
+    ? customer.transcript
+    : [
+        ...(customer?.z_messages ?? []).map((m) => `Khách: ${m}`),
+        ...(customer?.z_page_last ? [`Nhân viên: ${customer.z_page_last}`] : []),
+      ];
   const c = customer ?? row;
 
   return (
@@ -90,10 +97,10 @@ export function FbCustomerDialog({ pageId, row, onOpenChange }: Props) {
                   <p className="text-sm text-muted-foreground">{t("loading")}</p>
                 ) : error ? (
                   <p className="text-sm text-destructive">{error instanceof Error ? error.message : String(error)}</p>
-                ) : !customer?.transcript?.length ? (
+                ) : !lines.length ? (
                   <p className="text-sm text-muted-foreground">{t("detail.noTranscript")}</p>
                 ) : (
-                  customer.transcript.map((line, i) => {
+                  lines.map((line, i) => {
                     const l = splitLine(line);
                     const comment = l.who === "customer" && l.label !== "Khách";
                     return (

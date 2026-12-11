@@ -175,22 +175,3 @@ func (s *Store) CommentClaimed(ctx context.Context, pageID, commentID string) (b
 	raw, err := s.kv.Get(ctx, commentKey(pageID, commentID))
 	return raw != "", err
 }
-
-// HasReportedPhone reports whether any page's customer with this number
-// (0xxxxxxxxx) has already been reported to the group.
-func (s *Store) HasReportedPhone(ctx context.Context, phone string) (bool, error) {
-	all, err := s.kv.List(ctx)
-	if err != nil {
-		return false, err
-	}
-	for k, raw := range all {
-		if !strings.HasPrefix(k, keyPrefix) || !strings.Contains(raw, phone) {
-			continue
-		}
-		var c Conversation
-		if json.Unmarshal([]byte(raw), &c) == nil && c.Phone == phone && c.Reported {
-			return true, nil
-		}
-	}
-	return false, nil
-}

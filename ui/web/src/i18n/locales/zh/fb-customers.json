@@ -25,12 +25,14 @@
     "inWindow": "可发消息",
     "callName": "称呼",
     "customerMsgs": "客户消息",
-    "pageMsgs": "主页消息"
+    "pageMsgs": "主页消息",
+    "reported": "已通知群组"
   },
   "source": {
     "ad": "Messenger 广告",
     "comment": "帖子评论",
-    "inbox": "主页私信"
+    "inbox": "主页私信",
+    "zprofile": "zProfile"
   },
   "speaker": {
     "customer": "客户",
@@ -93,6 +95,21 @@
     "save": "保存",
     "clear": "清除链接",
     "help": "打开收件箱，搜索客户姓名，打开对话，然后把地址栏中的链接粘贴到这里。",
-    "meta": "Meta API 链接"
+    "meta": "Meta API 链接",
+    "openProfile": "客户 Facebook"
+  },
+  "origin": {
+    "label": "来源",
+    "all": "全部来源",
+    "bot": "主页机器人",
+    "zprofile": "zProfile",
+    "both": "机器人 + zProfile"
+  },
+  "reportState": {
+    "label": "群组通知",
+    "all": "全部通知状态",
+    "phone": "已通知号码",
+    "link": "已通知（无号码）",
+    "none": "未通知"
   }
 }

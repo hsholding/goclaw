@@ -145,6 +145,39 @@ type Conversation struct {
 
 	Phone   string    `json:"phone,omitempty"`
 	PhoneAt time.Time `json:"phone_at,omitzero"`
+	// ReportedAt is when the number went to the group (zero for reports
+	// made before 11/12/2026; Reported still says so).
+	ReportedAt time.Time `json:"reported_at,omitzero"`
+	// PhoneSource is PhoneFromCustomer or PhoneFromZProfile when zProfile
+	// brought the number; Carrier is its network as zProfile gave it.
+	PhoneSource string `json:"phone_source,omitempty"`
+	Carrier     string `json:"carrier,omitempty"`
+	// ZPhone is a number zProfile found for a customer the bot is still
+	// chasing: reported, but it does not stop the chase the way a number the
+	// customer gave does.
+	ZPhone string `json:"z_phone,omitempty"`
+
+	// What the zProfile machine saw (zprofile.go). ZThreadID is the Business
+	// Suite selected_item_id, ZThreadLink the link that opens the chat,
+	// ZProfileLink the customer's Facebook profile.
+	ZThreadID    string    `json:"z_thread_id,omitempty"`
+	ZThreadLink  string    `json:"z_thread_link,omitempty"`
+	ZUID         string    `json:"z_uid,omitempty"`
+	ZProfileLink string    `json:"z_profile_link,omitempty"`
+	ZFirstSeenAt time.Time `json:"z_first_seen_at,omitzero"`
+	ZSeenAt      time.Time `json:"z_seen_at,omitzero"`
+	ZLastMsgAt   time.Time `json:"z_last_msg_at,omitzero"`
+	ZMessages    []string  `json:"z_messages,omitempty"`
+	ZPageLast    string    `json:"z_page_last,omitempty"`
+	// ZMaybeSame is the PSID of a bot customer with the same name who wrote
+	// at about the same time: possibly the same person, not merged.
+	ZMaybeSame string `json:"z_maybe_same,omitempty"`
+	// LinkReportedAt is when the group heard about the customer without a
+	// number (staff write via Facebook); ReturnedAt when it heard the
+	// customer came back after a month.
+	LinkReportedAt time.Time `json:"link_reported_at,omitzero"`
+	ReturnedAt     time.Time `json:"returned_at,omitzero"`
+
 	// PhoneButtonAt is when Messenger's share-number button was offered
 	// (once per customer).
 	PhoneButtonAt time.Time `json:"phone_button_at,omitzero"`

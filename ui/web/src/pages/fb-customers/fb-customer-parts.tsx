@@ -100,6 +100,25 @@ export function FbChatLink({ c }: { c: FbCustomer }) {
   );
 }
 
+/** The customer's own Facebook profile, when it is known. */
+export function FbProfileLink({ c }: { c: FbCustomer }) {
+  const { t } = useTranslation("fb-customers");
+  if (!c.profile_url) return null;
+  return (
+    <a
+      href={c.profile_url}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+      className="inline-flex items-center gap-1 text-xs font-normal text-primary hover:underline"
+    >
+      <ExternalLink className="h-3 w-3" />
+      {t("link.openProfile")}
+    </a>
+  );
+}
+
 /** Page messages: "12 (bot 10 · NV 2)". */
 export function FbPageMsgs({ c }: { c: FbCustomer }) {
   const { t } = useTranslation("fb-customers");
