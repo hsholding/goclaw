@@ -819,6 +819,12 @@ func (s *Server) SetHSStudioWebhookHandler(h *httpapi.HSStudioWebhookHandler) {
 	s.handlers = append(s.handlers, h)
 }
 
+// SetZProfileLeadHandler mounts the receiver for leads from the zProfile
+// machine. It is reached over the tailnet only, never opened to the Internet.
+func (s *Server) SetZProfileLeadHandler(h *httpapi.ZProfileLeadHandler) {
+	s.handlers = append(s.handlers, h)
+}
+
 // SetHSStudioDocHandler mounts where HS Studio pulls the approved A&K
 // document, the third path opened to the Internet.
 func (s *Server) SetHSStudioDocHandler(h *httpapi.HSStudioDocHandler) {

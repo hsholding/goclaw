@@ -32,6 +32,7 @@ type gatewayDeps struct {
 	// antCRMWebhook is completed after channels exist — see wireAntCRMNotices.
 	antCRMWebhook    *httpapi.AntCRMWebhookHandler
 	hsStudioWebhook  *httpapi.HSStudioWebhookHandler // likewise — see wireHSStudioNotices
+	zProfileLead     *httpapi.ZProfileLeadHandler    // likewise — see wireZProfileLeads
 	channelMemorySvc *channelmemory.Service
 	agentRouter      *agent.Router
 	toolsReg         *tools.Registry

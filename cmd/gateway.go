@@ -832,6 +832,7 @@ func runGateway() {
 	}
 	wireAntCRMNotices(deps.antCRMWebhook, msgBus, channelMgr, pgStores.Contacts)
 	wireHSStudioNotices(deps.hsStudioWebhook, msgBus, channelMgr, pgStores.Tenants)
+	wireZProfileLeads(deps.zProfileLead, msgBus, channelMgr, fbSalesStore)
 
 	// Wire channel member resolver into permission grant paths (WS + HTTP) so
 	// file_writer grants coming from the Web UI auto-enrich their metadata.

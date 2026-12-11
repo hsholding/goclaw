@@ -287,6 +287,13 @@ func (d *gatewayDeps) wireHTTPHandlersOnServer(
 		d.server.SetHSStudioWebhookHandler(hs)
 		slog.Info("hs studio webhook receiver mounted",
 			"path", "/v1/integrations/hs-studio/webhook", "key_configured", hsKey != "")
+		// Leads from the zProfile machine, over the tailnet. Same ledger,
+		// own prefix; a number is reported once.
+		zpKey := strings.TrimSpace(os.Getenv(ZProfileKeyEnv))
+		zp := httpapi.NewZProfileLeadHandler(zpKey, deliveries)
+		d.zProfileLead = zp
+		d.server.SetZProfileLeadHandler(zp)
+		slog.Info("zprofile lead receiver mounted", "path", "/v1/integrations/zprofile/lead", "key_configured", zpKey != "")
 		// Where HS Studio pulls the approved A&K document, with the same key.
 		if dh := newHSStudioDocHandler(d.pgStores.SystemConfigs); dh != nil {
 			d.server.SetHSStudioDocHandler(dh)
